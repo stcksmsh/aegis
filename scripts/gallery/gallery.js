@@ -18,13 +18,16 @@ const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers
 
 // Answers the page's calls to the agent from `api` ("GET /status" -> JSON, or a function of the
 // request body and `api` that returns JSON). Anything else bound for the agent is a failure.
-function stubAgent(page, api, problems) {
+// Each POST goes in `sent` (passphrases blanked) so the log shows what a click asked for.
+function stubAgent(page, api, problems, sent) {
   page.on("request", (req) => {
     if (!req.url().startsWith(API)) return req.continue();
     if (req.method() === "OPTIONS") return req.respond({ status: 204, headers: CORS });
     const key = `${req.method()} ${new URL(req.url()).pathname.slice("/v1".length)}`;
+    const body = JSON.parse(req.postData() || "{}");
+    if (req.method() === "POST") sent.push(`${key} ${JSON.stringify(body, (k, v) => (/passphrase/i.test(k) && typeof v === "string" ? "***" : v))}`);
     let answer = api[key];
-    if (typeof answer === "function") answer = answer(JSON.parse(req.postData() || "{}"), api);
+    if (typeof answer === "function") answer = answer(body, api);
     if (answer === undefined) {
       problems.push(`no fixture for ${key}`);
       return req.respond({ status: 404, headers: CORS, body: "no fixture" });
@@ -55,6 +58,7 @@ async function capture(browser, state) {
   const f = fixtures(state.lang || "en");
   const api = { ...baseApi(f), ...(state.api ? state.api(f) : {}) };
   const problems = [];
+  const sent = [];
   const file = path.join(OUT, `${state.name}.png`);
   fs.rmSync(file, { force: true }); // a failed state leaves no old picture behind
   const context = await browser.createBrowserContext();
@@ -77,7 +81,7 @@ async function capture(browser, state) {
     page.on("pageerror", (e) => problems.push(`page error: ${e.message}`));
     page.on("console", (m) => m.type() === "error" && problems.push(`console error: ${m.text()}`));
     await page.setRequestInterception(true);
-    stubAgent(page, api, problems);
+    stubAgent(page, api, problems, sent);
 
     await page.goto(PAGE);
     await page.addStyleTag({
@@ -89,6 +93,7 @@ async function capture(browser, state) {
     if (await page.$("#status-banner.alert:not(.hidden)")) problems.push("the offline banner is showing");
     if (problems.length) throw new Error(problems.join("; "));
     await page.screenshot({ path: file, fullPage: !state.size });
+    return sent;
   } finally {
     await context.close();
   }
@@ -110,8 +115,9 @@ async function capture(browser, state) {
   const failed = [];
   for (const state of todo) {
     try {
-      await capture(browser, state);
+      const sent = await capture(browser, state);
       say(`ok   ${state.name}.png`);
+      sent.forEach((line) => say(`       ${line}`));
     } catch (e) {
       failed.push(state.name);
       say(`FAIL ${state.name}: ${e.message.split("\n")[0]}`);

@@ -104,7 +104,6 @@ let preflight = {
 };
 
 const views = Array.from(document.querySelectorAll(".view"));
-const navButtons = Array.from(document.querySelectorAll(".nav-btn"));
 const statusBanner = document.getElementById("status-banner");
 const modalOverlay = document.getElementById("modal-overlay");
 const modalTitle = document.getElementById("modal-title");
@@ -127,7 +126,6 @@ const wizardBack = document.getElementById("wizard-back");
 const wizardNext = document.getElementById("wizard-next");
 const wizardFinish = document.getElementById("run-first-backup");
 const wizardSkip = document.getElementById("wizard-skip");
-const topNav = document.getElementById("top-nav");
 const browseFolder = document.getElementById("browse-folder");
 const loadingOverlay = document.getElementById("loading-overlay");
 const loadingMessage = document.getElementById("loading-message");
@@ -178,15 +176,7 @@ function showView(id) {
   views.forEach((view) => {
     view.classList.toggle("hidden", view.id !== id);
   });
-  navButtons.forEach((btn) => {
-    const active = btn.dataset.view === id;
-    btn.classList.toggle("active", active);
-    if (active) {
-      btn.setAttribute("aria-current", "page");
-    } else {
-      btn.removeAttribute("aria-current");
-    }
-  });
+  document.getElementById("home-btn").classList.toggle("hidden", id === "dashboard" || id === "wizard");
   currentView = id;
   if (id === "setup-drive") {
     fetchDevices();
@@ -242,23 +232,12 @@ function updateActionState(status) {
   const canOperate = agentOnline && resticReady;
 
   setDisabled("run-first-backup", !canOperate || !trusted || currentDriveRunning);
-  const idle = idleConnectedBackups(status);
-  setDisabled("backup-now", !canOperate || idle.length === 0);
-  const backupNow = document.getElementById("backup-now");
-  if (backupNow && backupNow.dataset.busy !== "1") {
-    backupNow.textContent = idle.length > 1 ? t("back_up_all") : t("back_up_now");
-  }
-  setDisabled("restore-btn", !canOperate || !trusted);
   setDisabled("load-snapshots", !canOperate || !trusted);
   setDisabled("restore-run", !canOperate || !trusted);
   setDisabled("restore-selected-run", !canOperate || !trusted);
-  setDisabled("eject-btn", !agentOnline || !driveConnected);
+  setDisabled("eject-drive", !agentOnline || !status?.drive?.mount_path);
   setDisabled("export-recovery", !agentOnline || !trusted);
   document.getElementById("restore-hint")?.classList.toggle("hidden", !agentOnline || (driveConnected && trusted));
-  const setupThisDriveBtn = document.getElementById("setup-this-drive-btn");
-  if (setupThisDriveBtn) {
-    setupThisDriveBtn.classList.toggle("hidden", !driveConnected || trusted);
-  }
   updateDeviceActions();
   updateSetupDriveActions();
 }
@@ -572,20 +551,18 @@ async function fetchStatus() {
     const res = await fetch(`${API}/status`);
     if (!res.ok) throw new Error("status failed");
     currentStatus = await res.json();
-    // Check drive tools as soon as the agent answers, not 5 s later.
+    // Check drive tools and list drives as soon as the agent answers, not seconds later.
     if (!agentOnline) {
       agentOnline = true;
       fetchPreflight();
+      fetchDevices();
     }
     renderStatus(currentStatus);
   } catch (err) {
     agentOnline = false;
     renderBanner(null);
     updateActionState(null);
-    const summaryText = document.getElementById("dashboard-summary-text");
-    if (summaryText) summaryText.textContent = "";
     document.querySelectorAll(".drive-detect-message").forEach((el) => { el.textContent = ""; });
-    document.getElementById("last-run-line")?.classList.add("hidden");
     console.error(err);
   }
 }
@@ -598,6 +575,7 @@ async function fetchDevices() {
     const data = await res.json();
     deviceList = Array.isArray(data.devices) ? data.devices : [];
     renderDevices();
+    if (currentStatus) renderDriveStrip(currentStatus);
   } catch (err) {
     console.error(err);
   }
@@ -676,60 +654,8 @@ document.addEventListener("change", (e) => {
 
 function renderStatus(status) {
   applyPickedInstance(status);
-  const summaryText = document.getElementById("dashboard-summary-text");
-  const summaryVerify = document.getElementById("dashboard-summary-verify");
   const driveDetectEls = document.querySelectorAll(".drive-detect-message");
-
-  const trusted = status.trusted_drives || [];
-  const total = trusted.length;
-  const connected = trusted.filter((d) => d.is_connected).length;
-
-  if (summaryText) {
-    if (status.running) {
-      const n = (status.running_drive_ids || []).length;
-      const msg = status.last_run?.message;
-      if (n > 1) {
-        summaryText.textContent = t("backups_in_progress", { count: n });
-      } else {
-        summaryText.textContent = msg ? t("backup_in_progress_msg", { msg }) : t("backup_in_progress_dots");
-      }
-    } else if (total === 0) {
-      summaryText.textContent = "";
-    } else {
-      // A drive can hold several backups, so count backups rather than drives.
-      const conn = connected === 0 ? t("none_connected") : t("n_connected", { count: connected });
-      summaryText.textContent = `${t("backups_set_up", { count: total })} · ${conn}`;
-    }
-  }
-  if (summaryVerify) summaryVerify.textContent = "";
-  renderLastRun(status);
-
-  const progressWrap = document.getElementById("backup-progress-wrap");
-  const progressBar = document.getElementById("backup-progress-bar");
-  const progressText = document.getElementById("backup-progress-text");
-  const progressMap = status.backup_progress && typeof status.backup_progress === "object" ? status.backup_progress : {};
-  const prog =
-    status.drive?.drive_id && progressMap[status.drive.drive_id]
-      ? progressMap[status.drive.drive_id]
-      : Object.values(progressMap)[0];
-  if (progressWrap && progressBar && progressText) {
-    if (status.running && prog) {
-      const pct = Math.round((prog.percent_done || 0) * 100);
-      progressBar.style.width = `${pct}%`;
-      let text = prog.message || `${pct}%`;
-      const mbTotal = Math.round((prog.total_bytes || 0) / 1024 / 1024);
-      if (mbTotal > 0) {
-        const mbDone = Math.round((prog.bytes_done || 0) / 1024 / 1024);
-        text += ` · ${mbDone} / ${mbTotal} MB`;
-      }
-      progressText.textContent = text;
-      progressWrap.classList.remove("hidden");
-    } else {
-      progressBar.style.width = "0%";
-      progressText.textContent = "";
-      progressWrap.classList.add("hidden");
-    }
-  }
+  const total = (status.trusted_drives || []).length;
 
   const runningDriveIds = status.running_drive_ids || [];
   const currentDriveRunning =
@@ -752,39 +678,6 @@ function renderStatus(status) {
   }
   driveDetectEls.forEach((el) => { el.textContent = driveDetectText; });
 
-  const driveSpaceEl = document.getElementById("dashboard-drive-space");
-  if (driveSpaceEl) {
-    const free = status.drive?.free_bytes;
-    const totalBytes = status.drive?.total_bytes;
-    if (status.drive?.connected && status.drive?.trusted && typeof free === "number" && typeof totalBytes === "number" && totalBytes > 0) {
-      const almostFull = free < totalBytes * 0.1;
-      driveSpaceEl.textContent = t("gb_free", { free: formatGB(free), total: formatGB(totalBytes) });
-      driveSpaceEl.classList.toggle("drive-space-warning", almostFull);
-      driveSpaceEl.classList.remove("hidden");
-    } else {
-      driveSpaceEl.textContent = "";
-      driveSpaceEl.classList.add("hidden");
-      driveSpaceEl.classList.remove("drive-space-warning");
-    }
-  }
-
-  const ctaHint = document.getElementById("dashboard-cta-hint");
-  if (ctaHint) {
-    const canBackup =
-      status.restic_available &&
-      status.drive?.connected &&
-      status.drive?.trusted &&
-      !(status.running_drive_ids || []).includes(status.drive?.drive_id);
-    if (canBackup) {
-      const label = status.drive.label || "drive";
-      ctaHint.textContent = t("ready_click_back_up", { name: label });
-      ctaHint.classList.remove("hidden");
-    } else {
-      ctaHint.textContent = "";
-      ctaHint.classList.add("hidden");
-    }
-  }
-
   syncConfigUI(status);
 
   // The welcome wizard is for the very first start only, not after forgetting the last drive.
@@ -798,7 +691,7 @@ function renderStatus(status) {
   renderBanner(status);
   updateActionState(status);
   applyFirstRunMode(status);
-  renderBackupTargets(status.trusted_drives || [], status);
+  renderHome(status);
 }
 
 function formatWhen(epoch) {
@@ -809,239 +702,242 @@ function formatWhen(epoch) {
   return day;
 }
 
-// "Last backup finished today at 14:02. Everything was saved." The agent's message already says
-// what happened and what to do next; the line is colored by how it went.
-function renderLastRun(status) {
-  const el = document.getElementById("last-run-line");
-  if (!el) return;
-  const run = status.last_run;
-  if (status.running || !run?.finished_epoch) {
-    el.classList.add("hidden");
-    return;
-  }
-  const when = formatWhen(run.finished_epoch);
-  let text =
-    run.status === "Failed"
-      ? t("last_backup_failed", { when, msg: run.message })
-      : t("last_backup_finished", { when, msg: run.message });
-  if (run.drive_almost_full) {
-    text += " " + t("the_drive_is_almost_full_turn");
-  }
-  el.textContent = text;
-  el.classList.remove("hidden", "warn", "alert");
-  if (run.status === "Failed") el.classList.add("alert");
-  else if (run.status === "Partial" || run.drive_almost_full) el.classList.add("warn");
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text != null) node.textContent = text;
+  return node;
 }
 
-function renderBackupTargets(trustedDrives, status) {
-  const list = document.getElementById("backup-targets-list");
-  const empty = document.getElementById("backup-targets-empty");
-  if (!list || !empty) return;
-  // Rebuild only when something shown changed, so keyboard focus isn't lost every refresh.
-  const key = JSON.stringify([trustedDrives, status?.running_drive_ids, status?.backup_progress]);
-  if (list.dataset.key === key) return;
-  list.dataset.key = key;
-  const runningDriveIds = new Set((status && status.running_drive_ids) || []);
-  const progressMap = (status && status.backup_progress && typeof status.backup_progress === "object") ? status.backup_progress : {};
-  const expandedIds = new Set(
-    Array.from(list.querySelectorAll(".backup-target-row.expanded"))
-      .map((row) => row.dataset.driveId)
-      .filter(Boolean)
-  );
-  list.innerHTML = "";
-  const noDrives = !Array.isArray(trustedDrives) || trustedDrives.length === 0;
-  // Nothing to back up to yet: hide drive actions instead of showing them disabled.
-  document.getElementById("backup-now")?.closest(".actions")?.classList.toggle("no-drives", noDrives);
-  if (noDrives) {
-    empty.classList.remove("hidden");
-    return;
+function button(className, text, onClick, disabled = false) {
+  const b = el("button", className, text);
+  b.type = "button";
+  b.disabled = disabled;
+  b.addEventListener("click", onClick);
+  return b;
+}
+
+// The plugged-in drive: its name, free space and Eject. A drive with no backup known here
+// shows too; the header's Add backup sets it up.
+function renderDriveStrip(status) {
+  const strip = document.getElementById("drive-strip");
+  const drive = status.drive;
+  strip.classList.toggle("hidden", !drive?.connected);
+  if (!drive?.connected) return;
+  const dev = deviceList.find((d) => (d.partitions || []).some((p) => (p.mountpoints || []).includes(drive.mount_path)));
+  document.getElementById("drive-strip-name").textContent = t("drive_plugged_in", { name: dev?.model || t("usb_drive") });
+  const free = drive.free_bytes;
+  const total = drive.total_bytes;
+  const known = typeof free === "number" && typeof total === "number" && total > 0;
+  document.getElementById("drive-strip-space").classList.toggle("hidden", !known);
+  strip.classList.toggle("low", known && free < total * 0.1);
+  if (!known) return;
+  document.getElementById("drive-strip-bar").style.width = `${Math.round((1 - free / total) * 100)}%`;
+  document.getElementById("drive-strip-free").textContent = t("gb_free", { free: formatGB(free), total: formatGB(total) });
+}
+
+// The status doesn't say which backup its last run belongs to: remember the one last seen
+// running (or started from its card). With a single backup there is no doubt.
+let lastRunDriveId = null;
+
+function lastRunOf(d, status) {
+  const run = status.last_run;
+  if (!run?.finished_epoch) return null;
+  const backups = status.trusted_drives || [];
+  const owner = lastRunDriveId || (backups.length === 1 ? backups[0].drive_id : null);
+  return owner === d.drive_id ? run : null;
+}
+
+// "running", "problem" (its last run failed after its last good backup), "ready" (drive
+// plugged in) or "away".
+function cardState(d, status) {
+  if ((status.running_drive_ids || []).includes(d.drive_id)) return "running";
+  const run = lastRunOf(d, status);
+  if (run?.status === "Failed" && (d.last_backup_epoch || 0) < run.started_epoch) return "problem";
+  return d.is_connected ? "ready" : "away";
+}
+
+// "Copying 1,204 of 1,940 files. About 4 minutes left." The time is guessed from how long
+// the run took so far, once there is enough of it to go by.
+function progressSentence(prog, run) {
+  if (!prog.total_files) return prog.message || "";
+  let text = t("copying_files", { done: prog.files_done.toLocaleString(LANG), total: prog.total_files.toLocaleString(LANG) });
+  const p = prog.percent_done || 0;
+  if (run && !run.finished_epoch && p >= 0.05 && p < 1) {
+    const elapsed = Date.now() / 1000 - run.started_epoch;
+    text += " " + t("about_minutes_left", { count: Math.max(1, Math.round((elapsed * (1 - p)) / p / 60)) });
   }
-  empty.classList.add("hidden");
-  trustedDrives.forEach((d) => {
-    const row = document.createElement("div");
-    row.className = "backup-target-row";
-    row.dataset.driveId = d.drive_id;
-    row.dataset.driveLabel = d.label || "";
-    if (expandedIds.has(d.drive_id)) {
-      row.classList.add("expanded");
-    }
+  return text;
+}
 
-    const header = document.createElement("button");
-    header.type = "button";
-    header.className = "backup-target-header";
-    header.setAttribute("aria-expanded", String(expandedIds.has(d.drive_id)));
-    const top = document.createElement("div");
-    top.className = "backup-target-top";
-    const name = document.createElement("div");
-    name.className = "backup-target-name";
-    name.textContent = d.label || d.drive_id;
-    const statusBadge = document.createElement("span");
-    const isDrivingBackingUp = runningDriveIds.has(d.drive_id);
-    const waiting = isDrivingBackingUp && /^Waiting/.test(progressMap[d.drive_id]?.message || "");
-    if (isDrivingBackingUp) {
-      statusBadge.className = "backup-target-badge backing-up";
-      statusBadge.textContent = waiting ? t("waiting") : t("backing_up");
+function renderHome(status) {
+  renderDriveStrip(status);
+  const running = status.running_drive_ids || [];
+  const progress = status.backup_progress || {};
+  if (running.length) {
+    lastRunDriveId = running.find((id) => progress[id]?.message !== t("waiting_for_other_backup")) || running[0];
+  }
+  const list = document.getElementById("backup-cards");
+  // An open ⋯ menu stays put; the next refresh after it closes catches up.
+  if (list.querySelector(".card-menu:not(.hidden)")) return;
+  const backups = status.trusted_drives || [];
+  // Rebuild only when something shown changed, so keyboard focus isn't lost every refresh.
+  const shown = JSON.stringify([backups, running, progress, status.last_run, lastRunDriveId, status.restic_available, status.config?.reminder_days]);
+  if (list.dataset.shown === shown) return;
+  list.dataset.shown = shown;
+  document.getElementById("home-empty").classList.toggle("hidden", backups.length > 0);
+  document.getElementById("home-title").classList.toggle("hidden", backups.length === 0);
+  list.replaceChildren(...backups.map((d) => backupCard(d, status)));
+}
+
+function backupCard(d, status) {
+  const state = cardState(d, status);
+  const name = d.label || t("this_backup");
+  const last = d.last_backup_epoch;
+  const canRun = agentOnline && status.restic_available;
+  const card = el("article", `backup-card ${state}`);
+  card.dataset.driveId = d.drive_id;
+  const head = el("div", "card-head");
+  const badge = el("span", "badge");
+  head.append(el("h3", "card-name", name), badge);
+  card.append(head);
+  const actions = el("div", "card-actions");
+  let sentence = "";
+
+  if (state === "running") {
+    const prog = status.backup_progress?.[d.drive_id];
+    const queued = !prog || prog.message === t("waiting_for_other_backup");
+    badge.classList.add("accent");
+    badge.textContent = queued ? t("waiting") : t("backing_up");
+    if (queued) {
+      sentence = prog?.message || "";
     } else {
-      statusBadge.className = d.is_connected ? "backup-target-badge connected" : "backup-target-badge";
-      statusBadge.textContent = d.is_connected ? t("connected") : t("not_connected");
-    }
-    top.appendChild(name);
-    top.appendChild(statusBadge);
-    header.appendChild(top);
-    const summary = document.createElement("div");
-    summary.className = "backup-target-sources";
-    const labels = Array.isArray(d.backup_source_labels) ? d.backup_source_labels : [];
-    const lastBackupStr = formatLastBackup(d.last_backup_epoch);
-    const prog = progressMap[d.drive_id];
-    if (isDrivingBackingUp && prog) {
       const pct = Math.round((prog.percent_done || 0) * 100);
-      const msg = prog.message || t("backing_up_pct", { pct });
-      summary.textContent = labels.length > 0 ? `${labels.join(", ")} · ${msg}` : msg;
-    } else {
-      summary.textContent = labels.length > 0 ? `${labels.join(", ")} · ${t("last_backup_when", { when: lastBackupStr })}` : t("last_backup_when", { when: lastBackupStr });
+      const meter = el("div", "meter");
+      const bar = el("div", "meter-bar");
+      bar.style.width = `${pct}%`;
+      meter.append(bar);
+      card.append(el("div", "card-big", `${pct}%`), meter);
+      sentence = progressSentence(prog, status.last_run);
     }
-    header.appendChild(summary);
-    row.appendChild(header);
-    if (isDrivingBackingUp && prog && !waiting) {
-      const track = document.createElement("div");
-      track.className = "backup-progress-track card-progress";
-      const bar = document.createElement("div");
-      bar.className = "backup-progress-bar";
-      bar.style.width = `${Math.round((prog.percent_done || 0) * 100)}%`;
-      track.appendChild(bar);
-      row.appendChild(track);
+  } else if (state === "problem") {
+    badge.classList.add("danger");
+    badge.textContent = t("didn_t_finish");
+    sentence = lastRunOf(d, status).message;
+    actions.append(button("btn primary", t("try_again"), () => startBackup(d.drive_id), !d.is_connected || !canRun || status.running));
+  } else if (state === "ready") {
+    badge.classList.add(last ? "ok" : "accent");
+    badge.textContent = last ? t("up_to_date") : t("connected");
+    const when = el("div", "card-when");
+    if (last) {
+      when.innerHTML =
+        '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
     }
-    if (d.is_connected) {
-      const quick = document.createElement("div");
-      quick.className = "backup-target-quick";
-      const backupBtn = document.createElement("button");
-      backupBtn.type = "button";
-      backupBtn.className = "btn primary";
-      backupBtn.textContent = t("back_up_now");
-      backupBtn.disabled = isDrivingBackingUp;
-      backupBtn.addEventListener("click", () => startBackup(d.drive_id));
-      const restoreBtn = document.createElement("button");
-      restoreBtn.type = "button";
-      restoreBtn.className = "btn secondary";
-      restoreBtn.textContent = t("restore_dots");
-      restoreBtn.addEventListener("click", () => {
-        if (pickedInstanceId !== d.drive_id) {
-          pickedInstanceId = d.drive_id;
-          document.getElementById("snapshot-list").innerHTML = "";
-          document.getElementById("snapshot-summary").textContent = "";
-          browseTreeReset();
-        }
-        showView("restore");
-        if (currentStatus) renderStatus(currentStatus);
-      });
-      quick.appendChild(backupBtn);
-      quick.appendChild(restoreBtn);
-      row.appendChild(quick);
-    }
+    when.append(el("span", "card-big", last ? formatWhen(last) : t("never")));
+    card.append(when);
+    const run = lastRunOf(d, status);
+    sentence = run && run.status !== "Failed" ? run.message : "";
+    // Backups on one drive run one after another: while one runs, the others wait.
+    actions.append(
+      button("btn primary", t("back_up_now"), () => startBackup(d.drive_id), !canRun || status.running),
+      button("btn secondary", t("restore"), () => openRestore(d.drive_id), !canRun)
+    );
+  } else {
+    const reminder = status.config?.reminder_days || 0;
+    const overdue = reminder > 0 && (!last || Date.now() / 1000 - last >= reminder * 86400);
+    badge.classList.add(overdue ? "warn" : "muted");
+    badge.textContent = formatLastBackup(last);
+    card.append(el("div", "card-big", t("plug_in_its_drive")));
+    sentence = last ? t("last_backup_when", { when: formatWhen(last) }) : "";
+    actions.append(button("btn secondary", t("restore"), () => {}, true));
+  }
 
-    const expanded = document.createElement("div");
-    expanded.className = expandedIds.has(d.drive_id) ? "backup-target-expanded" : "backup-target-expanded hidden";
-    const sourcesList = document.createElement("div");
-    sourcesList.className = "backup-target-sources-list";
-    const sources = Array.isArray(d.backup_sources) ? d.backup_sources : [];
-    if (sources.length > 0) {
-      sources.forEach((src) => {
-        const item = document.createElement("button");
-        item.type = "button";
-        item.className = "backup-source-link";
-        item.textContent = `${src.label} — ${src.path}`;
-        item.title = src.path;
-        item.addEventListener("click", (e) => {
-          e.stopPropagation();
-          openFolderPath(src.path);
-        });
-        sourcesList.appendChild(item);
-      });
-    } else {
-      const fallback = document.createElement("span");
-      fallback.className = "muted";
-      fallback.textContent = labels.length > 0 ? labels.join(", ") : "—";
-      sourcesList.appendChild(fallback);
-    }
-    expanded.appendChild(sourcesList);
-    const driveActions = document.createElement("div");
-    driveActions.className = "backup-target-actions";
-    const canEdit = d.is_connected && !isDrivingBackingUp;
-    const renameBtn = document.createElement("button");
-    renameBtn.type = "button";
-    renameBtn.className = "btn ghost";
-    renameBtn.textContent = t("rename");
-    renameBtn.disabled = !canEdit;
-    renameBtn.title = !d.is_connected ? t("connect_this_drive_to_change_i") : isDrivingBackingUp ? t("backup_in_progress") : "";
-    renameBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      if (!canEdit) return;
-      openModal({
-        title: t("rename"),
-        body: t("change_the_name_aegis_shows_fo"),
-        mode: "rename-drive",
-        drive_id: d.drive_id,
-        drive_label: d.label || "",
-      });
-    });
-    const editFoldersBtn = document.createElement("button");
-    editFoldersBtn.type = "button";
-    editFoldersBtn.className = "btn ghost";
-    editFoldersBtn.textContent = t("edit_folders");
-    editFoldersBtn.disabled = !canEdit;
-    editFoldersBtn.title = !d.is_connected ? t("connect_this_drive_to_change_f") : isDrivingBackingUp ? t("backup_in_progress") : "";
-    editFoldersBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      if (!canEdit) return;
-      openEditFoldersModal(d);
-    });
-    driveActions.appendChild(renameBtn);
-    driveActions.appendChild(editFoldersBtn);
-    expanded.appendChild(driveActions);
-    const discontinueBtn = document.createElement("button");
-    discontinueBtn.type = "button";
-    discontinueBtn.className = "btn ghost backup-target-discontinue";
-    discontinueBtn.textContent = t("forget_on_this_computer");
-    discontinueBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      openModal({
-        title: t("forget_this_drive_on_this_comp"),
-        body:
-          t("forget_body"),
-        mode: "discontinue",
-        drive_id: d.drive_id,
-        drive_label: d.label || "",
-      });
-    });
-    expanded.appendChild(discontinueBtn);
-    const deleteBtn = document.createElement("button");
-    deleteBtn.type = "button";
-    deleteBtn.className = "btn ghost backup-target-discontinue";
-    deleteBtn.textContent = t("delete_from_drive");
-    deleteBtn.disabled = !canEdit;
-    deleteBtn.title = !d.is_connected ? t("connect_this_drive_to_delete_t") : isDrivingBackingUp ? t("backup_in_progress") : "";
-    deleteBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      if (!canEdit) return;
-      openModal({
-        title: t("delete_from_drive_title", { name: d.label || t("this_backup") }),
-        body: t("delete_from_drive_body"),
-        mode: "delete-backup",
-        drive_id: d.drive_id,
-        drive_label: d.label || "",
-      });
-    });
-    expanded.appendChild(deleteBtn);
-    row.appendChild(expanded);
+  if (sentence) card.append(el("p", "card-sentence", sentence));
+  const labels = Array.isArray(d.backup_source_labels) ? d.backup_source_labels : [];
+  if (labels.length) card.append(el("div", "card-folders", labels.join(" · ")));
+  if (state !== "running") actions.append(cardMenu(d));
+  card.append(actions);
+  return card;
+}
 
-    header.addEventListener("click", () => {
-      expanded.classList.toggle("hidden");
-      const open = !expanded.classList.contains("hidden");
-      row.classList.toggle("expanded", open);
-      header.setAttribute("aria-expanded", String(open));
-    });
-    list.appendChild(row);
+function openRestore(driveId) {
+  if (pickedInstanceId !== driveId) {
+    pickedInstanceId = driveId;
+    document.getElementById("snapshot-list").innerHTML = "";
+    document.getElementById("snapshot-summary").textContent = "";
+    browseTreeReset();
+  }
+  showView("restore");
+  if (currentStatus) renderStatus(currentStatus);
+}
+
+// The ⋯ button and its menu. Arrow keys move, Escape closes and returns to the button.
+function cardMenu(d) {
+  const name = d.label || "";
+  const more = el("button", "icon-btn", "⋯");
+  more.type = "button";
+  more.setAttribute("aria-label", t("more_options_for", { name: name || t("this_backup") }));
+  more.setAttribute("aria-haspopup", "menu");
+  more.setAttribute("aria-expanded", "false");
+  const menu = el("div", "card-menu hidden");
+  menu.setAttribute("role", "menu");
+  const close = (focusButton) => {
+    menu.classList.add("hidden");
+    more.setAttribute("aria-expanded", "false");
+    if (focusButton) more.focus();
+  };
+  const item = (text, needsDrive, action) => {
+    const b = button("card-menu-item", text, () => {
+      close(true);
+      action();
+    }, needsDrive && !d.is_connected);
+    b.setAttribute("role", "menuitem");
+    if (b.disabled) b.title = t("plug_in_the_drive_with_this_ba");
+    return b;
+  };
+  const typed = (mode, title, body) => () => openModal({ title, body, mode, drive_id: d.drive_id, drive_label: name });
+  menu.append(
+    item(t("folders_dots"), true, () => openEditFoldersModal(d)),
+    item(t("rename"), true, typed("rename-drive", t("rename"), t("change_the_name_aegis_shows_fo"))),
+    item(t("save_drive_details"), false, async () => {
+      const dir = await pickFolder();
+      if (dir) exportRecoveryKit(d.drive_id, dir);
+    }),
+    item(t("forget_on_this_computer"), false, typed("discontinue", t("forget_this_drive_on_this_comp"), t("forget_body"))),
+    item(t("delete_from_drive"), true, typed("delete-backup", t("delete_from_drive_title", { name: name || t("this_backup") }), t("delete_from_drive_body")))
+  );
+  const items = () => Array.from(menu.querySelectorAll("button:not(:disabled)"));
+  const open = () => {
+    menu.classList.remove("hidden");
+    more.setAttribute("aria-expanded", "true");
+    items()[0]?.focus();
+  };
+  // Keeps focus where it is, so the menu's focusout doesn't close it just before this click.
+  more.addEventListener("mousedown", (e) => e.preventDefault());
+  more.addEventListener("click", () => (menu.classList.contains("hidden") ? open() : close(true)));
+  more.addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowDown") return;
+    e.preventDefault();
+    open();
   });
+  menu.addEventListener("keydown", (e) => {
+    const list = items();
+    const i = list.indexOf(document.activeElement);
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      list[(i + (e.key === "ArrowDown" ? 1 : list.length - 1)) % list.length]?.focus();
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      close(true);
+    }
+  });
+  // Tabbing away or clicking elsewhere closes it.
+  menu.addEventListener("focusout", (e) => {
+    if (!menu.contains(e.relatedTarget) && e.relatedTarget !== more) close(false);
+  });
+  const wrap = el("div", "card-more-wrap");
+  wrap.append(more, menu);
+  return wrap;
 }
 
 // Stored in English; the agent shows them in the current language (display_label).
@@ -1498,8 +1394,7 @@ function updateDeviceActions() {
 }
 
 function applyFirstRunMode(status) {
-  const inWizard = currentView === "wizard";
-  if (topNav) topNav.classList.toggle("hidden", inWizard);
+  document.getElementById("top-actions").classList.toggle("hidden", currentView === "wizard");
 }
 
 // Settings forms are filled from the saved config once, and again after each save, never
@@ -2426,6 +2321,8 @@ async function startBackup(driveId) {
     if (!result) return;
     if (!result.res.ok) {
       uiAlert(result.detail || t("couldn_t_start_the_backup_plea"), t("backup_not_started"));
+    } else {
+      lastRunDriveId = id;
     }
   }
 }
@@ -2731,12 +2628,11 @@ async function ejectDrive() {
   }
 }
 
-async function exportRecoveryKit() {
-  if (!currentStatus?.drive?.drive_id) {
+async function exportRecoveryKit(driveId, destination) {
+  if (!driveId) {
     uiAlert(t("plug_in_your_aegis_drive_first"));
     return;
   }
-  const destination = document.getElementById("recovery-destination").value.trim();
   if (!destination) {
     uiAlert(t("choose_a_folder_to_save_the_dr"));
     return;
@@ -2745,7 +2641,7 @@ async function exportRecoveryKit() {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      drive_id: currentStatus.drive.drive_id,
+      drive_id: driveId,
       destination_dir: destination,
     }),
   });
@@ -2769,9 +2665,13 @@ function showToast(message) {
 
 function setupListeners() {
   console.info("[init] setupListeners called");
-  navButtons.forEach((btn) => {
-    btn.addEventListener("click", () => showView(btn.dataset.view));
-  });
+  [
+    ["add-backup-btn", "setup-drive"],
+    ["home-empty-add", "setup-drive"],
+    ["settings-btn", "settings"],
+    ["open-advanced", "advanced"],
+    ["home-btn", "dashboard"],
+  ].forEach(([id, view]) => document.getElementById(id).addEventListener("click", () => showView(view)));
 
   wirePassphraseToggles();
   wirePassphraseMeter("passphrase", "passphrase-meter-bar", "passphrase-meter-label");
@@ -2851,14 +2751,6 @@ function setupListeners() {
   const setupDriveErasePhrase = document.getElementById("setup-drive-erase-phrase");
   if (setupDriveErasePhrase) setupDriveErasePhrase.addEventListener("input", updateSetupDriveActions);
 
-  const setupThisDriveBtn = document.getElementById("setup-this-drive-btn");
-  if (setupThisDriveBtn) {
-    setupThisDriveBtn.addEventListener("click", () => showView("setup-drive"));
-  }
-  const backupTargetsEmptyAdd = document.getElementById("backup-targets-empty-add");
-  if (backupTargetsEmptyAdd) {
-    backupTargetsEmptyAdd.addEventListener("click", () => showView("setup-drive"));
-  }
 
   const erasePhrase = document.getElementById("erase-phrase");
   if (erasePhrase) erasePhrase.addEventListener("input", updateDeviceActions);
@@ -2895,12 +2787,8 @@ function setupListeners() {
       applyFirstRunMode(currentStatus);
     });
 
-  document.getElementById("backup-now").addEventListener("click", () =>
-    withBusy("backup-now", t("starting"), () => startBackup())
-  );
-  document.getElementById("restore-btn").addEventListener("click", () => showView("restore"));
-  document.getElementById("eject-btn").addEventListener("click", () =>
-    withBusy("eject-btn", t("ejecting"), ejectDrive)
+  document.getElementById("eject-drive").addEventListener("click", () =>
+    withBusy("eject-drive", t("ejecting"), ejectDrive)
   );
 
   document.getElementById("load-snapshots").addEventListener("click", () =>
@@ -2917,7 +2805,9 @@ function setupListeners() {
     withBusy("save-advanced", t("saving"), () => saveConfig(advancedPayload(), "advanced-saved"))
   );
   document.getElementById("export-recovery").addEventListener("click", () =>
-    withBusy("export-recovery", t("saving"), exportRecoveryKit)
+    withBusy("export-recovery", t("saving"), () =>
+      exportRecoveryKit(currentStatus?.drive?.drive_id, document.getElementById("recovery-destination").value.trim())
+    )
   );
 
   const remember = document.getElementById("remember-passphrase");

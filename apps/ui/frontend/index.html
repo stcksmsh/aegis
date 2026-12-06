@@ -11,20 +11,14 @@
       <header class="top-bar" id="top-bar">
         <div class="brand">
           <img class="logo" src="logo.svg" alt="" />
-          <div class="brand-text">
-            <span class="brand-name">Aegis</span>
-            <span class="brand-tag" data-i18n="secure_usb_backup"></span>
-          </div>
+          <span class="brand-name">Aegis</span>
         </div>
-        <div class="top-right">
-        <nav class="nav" id="top-nav">
-          <button class="nav-btn" data-view="dashboard" data-i18n="dashboard"></button>
-          <button class="nav-btn" data-view="setup-drive" data-i18n="add_backup"></button>
-          <button class="nav-btn" data-view="restore" data-i18n="restore"></button>
-          <button class="nav-btn" data-view="settings" data-i18n="settings"></button>
-          <button class="nav-btn" data-view="advanced" data-i18n="advanced"></button>
-        </nav>
-        <button class="theme-btn" id="theme-toggle" type="button" data-i18n-aria="theme_match_system" data-i18n-title="theme_match_system">◐</button>
+        <div class="top-actions" id="top-actions">
+          <button class="btn secondary" id="add-backup-btn" type="button" data-i18n="add_backup"></button>
+          <button class="icon-btn" id="theme-toggle" type="button" data-i18n-aria="theme_match_system" data-i18n-title="theme_match_system">◐</button>
+          <button class="icon-btn" id="settings-btn" type="button" data-i18n-aria="settings" data-i18n-title="settings">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+          </button>
         </div>
       </header>
 
@@ -35,6 +29,7 @@
       </div>
 
       <main>
+        <button class="btn ghost hidden" id="home-btn" type="button" data-i18n="back"></button>
         <section id="wizard" class="view hidden">
           <div class="panel">
             <h1 data-i18n="welcome_to_aegis"></h1>
@@ -223,38 +218,24 @@
         </section>
 
         <section id="dashboard" class="view">
-          <div class="panel">
-            <div class="dashboard-summary" id="dashboard-summary">
-              <span id="dashboard-summary-text" data-i18n="no_backups_set_up"></span>
-              <span class="muted" id="dashboard-summary-verify"></span>
+          <section class="drive-strip hidden" id="drive-strip" data-i18n-aria="plugged_in_drive">
+            <div class="icon-tile" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="7" y="2" width="10" height="7" rx="1"/><rect x="4" y="9" width="16" height="13" rx="2"/></svg>
             </div>
-            <div class="backup-progress-wrap hidden" id="backup-progress-wrap">
-              <div class="backup-progress-track">
-                <div class="backup-progress-bar" id="backup-progress-bar"></div>
-              </div>
-              <p class="backup-progress-text muted" id="backup-progress-text" aria-live="polite"></p>
-            </div>
-            <p class="muted drive-detect-message" data-i18n="waiting_for_drive"></p>
-            <p class="muted hidden" id="dashboard-drive-space"></p>
-            <p class="last-run hidden" id="last-run-line" role="status" aria-live="polite"></p>
-
-            <div class="backup-targets" id="backup-targets-section">
-              <h2 class="step-label" data-i18n="your_backups"></h2>
-              <p class="muted" data-i18n="what_is_backed_up_and_to_which"></p>
-              <div id="backup-targets-list" class="backup-targets-list"></div>
-              <div id="backup-targets-empty" class="empty-state muted">
-                <p data-i18n="no_backups_set_up_yet"></p>
-                <button class="btn primary" id="backup-targets-empty-add" type="button" data-i18n="add_backup"></button>
+            <div class="drive-strip-main">
+              <div class="drive-strip-name" id="drive-strip-name"></div>
+              <div class="drive-strip-space" id="drive-strip-space">
+                <div class="meter"><div class="meter-bar" id="drive-strip-bar"></div></div>
+                <span id="drive-strip-free"></span>
               </div>
             </div>
-
-            <p class="muted dashboard-cta-hint hidden" id="dashboard-cta-hint" aria-live="polite"></p>
-            <div class="actions">
-              <button class="btn primary" id="backup-now" data-i18n="back_up_now"></button>
-              <button class="btn secondary hidden" id="setup-this-drive-btn" type="button" data-i18n="set_up_this_drive"></button>
-              <button class="btn secondary" id="restore-btn" data-i18n="restore_dots"></button>
-              <button class="btn ghost" id="eject-btn" data-i18n="eject_drive"></button>
-            </div>
+            <button class="btn secondary" id="eject-drive" type="button" data-i18n="eject_drive"></button>
+          </section>
+          <h2 class="home-title" id="home-title" data-i18n="your_backups"></h2>
+          <div class="backup-cards" id="backup-cards"></div>
+          <div class="panel empty-state hidden" id="home-empty">
+            <p data-i18n="plug_in_a_usb_drive_to_start"></p>
+            <button class="btn primary" id="home-empty-add" type="button" data-i18n="add_backup"></button>
           </div>
         </section>
 
@@ -338,6 +319,7 @@
               <button class="btn primary" id="save-settings" data-i18n="save_settings"></button>
               <span class="muted" id="settings-saved" role="status"></span>
             </div>
+            <button class="btn ghost" id="open-advanced" type="button" data-i18n="advanced"></button>
           </div>
         </section>
 

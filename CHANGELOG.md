@@ -3,6 +3,7 @@
 ## Unreleased
 
 - New light look; the dark look follows your computer's setting.
+- New home screen: one card per backup that says how it is doing, with its own Back up now, Restore and ⋯ menu; the plugged-in drive shows its free space and Eject at the top; Settings is behind the gear.
 
 ## 1.0.1 (2026-12-06)
 

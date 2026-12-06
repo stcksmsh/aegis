@@ -62,7 +62,7 @@
   setInterval(refreshTray, 3000);
 
   tauri.event?.listen("tray-backup", (event) =>
-    event.payload ? startBackup(event.payload) : document.getElementById("backup-now")?.click()
+    startBackup(event.payload)
   );
   // Eject from the tray: no window and no extra confirm; Aegis notifies the result.
   tauri.event?.listen("tray-eject", async () => {

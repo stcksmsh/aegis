@@ -29,11 +29,19 @@ the state has no fixture for, or the "Can't connect to Aegis" banner is showing.
 |---|---|
 | `home-no-backups.png` | Home, nothing set up yet |
 | `home-waiting-for-drive.png` | Home, 1 backup, its drive not plugged in |
+| `home-waiting-overdue.png` | Home, 1 backup, drive not plugged in for longer than the reminder |
 | `home-up-to-date.png` | Home, 1 backup, drive plugged in, last backup finished today |
 | `home-backing-up.png` | Home, a backup running at 42 % |
 | `home-problem.png` | Home, the last backup failed (drive unplugged during the backup) |
 | `home-three-backups.png` | Home, 3 backups: up to date, backing up, not connected |
-| `home-long-names.png` | Home, a ~60-character backup name and folder name, card opened |
+| `home-low-space.png` | Home, the plugged-in drive has less than 10 % free |
+| `home-new-drive.png` | Home, a USB drive plugged in that has no backup yet |
+| `home-menu-open.png` | Home, a card's ⋯ menu opened with the keyboard |
+| `home-menu-escape.png` | Same menu closed with Escape; fails unless focus is back on ⋯ |
+| `home-menu-rename.png` | Rename from the second card's ⋯ menu, saved |
+| `home-back-up-from-card.png` | Back up now on the second card; only its request starts a backup |
+| `home-restore-from-card.png` | Restore on the second card, its backup list loaded |
+| `home-long-names.png` | Home, a ~60-character backup name, folder name and drive name |
 | `setup-1-folders.png` | First-run setup, step 1: folders |
 | `setup-2-passphrase.png` | First-run setup, step 2: passphrase typed in |
 | `setup-3-drive.png` | First-run setup, step 3: drive chosen, named |
@@ -62,7 +70,7 @@ Add one entry to the `states` list in `states.js`:
   api: (f) => ({                             // answers that differ from baseApi()
     "GET /status": f.status({ backups: [f.backup("b1", "Family laptop"), f.backup("b2", "Work")] }),
   }),
-  go: (ui) => ui.see(".backup-target-row:nth-child(2)"), // reach it; fail if it isn't there
+  go: (ui) => ui.see(".backup-card:nth-child(2)"), // reach it; fail if it isn't there
 }
 ```
 
@@ -70,6 +78,7 @@ Add one entry to the `states` list in `states.js`:
   `f.usb`, and `f.t(key)` for texts the agent sends.
 - An answer can be a function `(body, api) => json`; it may change `api` so later calls see a
   new state (see `firstRun`, where setting up a drive turns the status into "one backup").
+- Each request the page sends with POST is printed under the state's line (passphrases as `***`).
 - `go` gets `ui.see(sel)`, `ui.click(sel)`, `ui.type(sel, text)` and `ui.page` (Puppeteer).
   End it by waiting for something only that state shows.
 - Optional: `lang: "sr"`, `dark: true`, `size: [800, 600]`.
@@ -80,7 +89,7 @@ Add one entry to the `states` list in `states.js`:
 These screens don't exist in the current UI yet; the slice that builds each adds its state:
 
 - Drive with backups found ("This drive already has N backups") — S4
-- Per-backup "⋯" menu and its dialogs — S3, S8
+- Dialogs added to the "⋯" menu — S8
 - Setup steps of the drive-first flow (Drive · Folders · Passphrase · Done) — S4, S5
 - First backup with test restore, "Your backup works" — S6
 - Restore redesign (when / what / where) — S7

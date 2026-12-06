@@ -86,8 +86,9 @@ function fixtures(lang) {
     total_bytes: 2.9e9,
   });
 
-  // GET /status. `newDrive`: a USB drive is plugged in that Aegis hasn't set up.
-  const status = ({ backups = [], firstRun = false, newDrive = false, running = {}, lastRun = null, language = null } = {}) => {
+  // GET /status. `newDrive`: a USB drive is plugged in that Aegis hasn't set up. `free`: free
+  // bytes on the plugged-in drive (of 30.8 GB).
+  const status = ({ backups = [], firstRun = false, newDrive = false, running = {}, lastRun = null, language = null, free = 18.2e9 } = {}) => {
     const here = backups.filter((b) => b.is_connected);
     const drive = here.length
       ? {
@@ -98,7 +99,7 @@ function fixtures(lang) {
           label: here[0].label,
           mount_path: MOUNT,
           devnode: "/dev/sdb1",
-          free_bytes: 18.2e9,
+          free_bytes: free,
           total_bytes: 30.8e9,
         }
       : {
@@ -175,8 +176,25 @@ const upToDate = (f, extra = {}) =>
     lastRun: f.run("Success", f.t("everything_saved"), 3600),
     ...extra,
   });
-const homeUpToDate = (f) => ({ "GET /status": upToDate(f) });
-const seeBackups = (ui) => ui.see(".backup-target-row");
+const homeUpToDate = (f) => ({ "GET /status": upToDate(f), "GET /devices": f.usb() });
+const seeBackups = (ui) => ui.see(".backup-card");
+// Two backups on the plugged-in drive and one whose drive is elsewhere.
+const threeBackups = (f) => [
+  f.backup("b1", "Family laptop", { connected: true, last: NOW - 3600 }),
+  f.backup("b2", "Work documents", { connected: true, last: NOW - 5 * DAY, folders: ["Documents", "Invoices"] }),
+  f.backup("b3", "Old desktop computer", { last: NOW - 40 * DAY, folders: ["Pictures"] }),
+];
+// Opens the second card's ⋯ menu from the keyboard.
+async function openMenu(ui) {
+  await ui.see('.backup-card[data-drive-id="b2"] .card-more-wrap button');
+  await ui.page.focus('.backup-card[data-drive-id="b2"] .card-more-wrap button');
+  await ui.page.keyboard.press("Enter");
+  await ui.see('.backup-card[data-drive-id="b2"] .card-menu:not(.hidden)');
+}
+// Throws unless keyboard focus is on `sel`.
+async function focusIs(ui, sel) {
+  if (!(await ui.page.$eval(sel, (el) => el === document.activeElement))) throw new Error(`focus is not on ${sel}`);
+}
 
 // First run: the welcome steps, with a USB stick plugged in. Setting it up turns the agent's
 // status into "one backup, on this drive".
@@ -218,7 +236,7 @@ const LONG_DRIVE = "SanDisk Extreme PRO USB 3.2 Solid State Flash Drive 1TB Blac
 const states = [
   {
     name: "home-no-backups",
-    go: (ui) => ui.see("#backup-targets-empty:not(.hidden)"),
+    go: (ui) => ui.see("#home-empty:not(.hidden)"),
   },
   {
     name: "home-waiting-for-drive",
@@ -228,9 +246,16 @@ const states = [
         lastRun: f.run("Success", f.t("everything_saved"), 3 * DAY),
       }),
     }),
-    go: seeBackups,
+    go: (ui) => ui.see(".backup-card.away .badge.muted"),
   },
-  { name: "home-up-to-date", api: homeUpToDate, go: (ui) => ui.see("#last-run-line:not(.hidden)") },
+  {
+    name: "home-waiting-overdue",
+    api: (f) => ({
+      "GET /status": f.status({ backups: [f.backup("b1", "Family laptop", { last: NOW - 12 * DAY })] }),
+    }),
+    go: (ui) => ui.see(".backup-card.away .badge.warn"),
+  },
+  { name: "home-up-to-date", api: homeUpToDate, go: (ui) => ui.see(".backup-card.ready .badge.ok") },
   {
     name: "home-backing-up",
     api: (f) => ({
@@ -239,8 +264,9 @@ const states = [
         running: { b1: f.progress(42, 1312, 3120) },
         lastRun: f.run("Success", f.progress(42, 1312, 3120).message, null, "BackingUp"),
       }),
+      "GET /devices": f.usb(),
     }),
-    go: (ui) => ui.see("#backup-progress-wrap:not(.hidden)"),
+    go: (ui) => ui.see(".backup-card.running .meter-bar"),
   },
   {
     name: "home-problem",
@@ -250,22 +276,92 @@ const states = [
         lastRun: f.run("Failed", f.t("unplugged_during_backup"), 3600),
       }),
     }),
-    go: (ui) => ui.see("#last-run-line.alert"),
+    go: (ui) => ui.see(".backup-card.problem .badge.danger"),
   },
   {
     name: "home-three-backups",
     api: (f) => ({
       "GET /status": f.status({
-        backups: [
-          f.backup("b1", "Family laptop", { connected: true, last: NOW - 3600 }),
-          f.backup("b2", "Work documents", { connected: true, last: NOW - 5 * DAY, folders: ["Documents", "Invoices"] }),
-          f.backup("b3", "Old desktop computer", { last: NOW - 40 * DAY, folders: ["Pictures"] }),
-        ],
+        backups: threeBackups(f),
         running: { b2: f.progress(63, 840, 1330) },
         lastRun: f.run("Success", f.progress(63, 840, 1330).message, null, "BackingUp"),
       }),
+      "GET /devices": f.usb(),
     }),
-    go: (ui) => ui.see(".backup-target-row:nth-child(3)"),
+    go: (ui) => ui.see('.backup-card.running[data-drive-id="b2"] ~ .backup-card.away'),
+  },
+  {
+    name: "home-low-space",
+    api: (f) => ({ "GET /status": upToDate(f, { free: 2.1e9 }), "GET /devices": f.usb() }),
+    go: (ui) => ui.see("#drive-strip.low"),
+  },
+  {
+    name: "home-new-drive",
+    api: (f) => ({
+      "GET /status": f.status({ backups: [f.backup("b1", "Family laptop", { last: NOW - 2 * DAY })], newDrive: true }),
+      "GET /devices": f.usb(),
+    }),
+    go: (ui) => ui.see("#drive-strip:not(.hidden) #eject-drive"),
+  },
+  {
+    name: "home-menu-open",
+    api: (f) => ({ "GET /status": f.status({ backups: threeBackups(f) }), "GET /devices": f.usb() }),
+    go: async (ui) => {
+      await openMenu(ui);
+      await focusIs(ui, '.backup-card[data-drive-id="b2"] .card-menu-item');
+    },
+  },
+  {
+    name: "home-menu-escape",
+    api: (f) => ({ "GET /status": f.status({ backups: threeBackups(f) }), "GET /devices": f.usb() }),
+    go: async (ui) => {
+      await openMenu(ui);
+      await ui.page.keyboard.press("Escape");
+      await ui.page.waitForSelector('.backup-card[data-drive-id="b2"] .card-menu.hidden', { timeout: 5000 });
+      await focusIs(ui, '.backup-card[data-drive-id="b2"] .card-more-wrap button');
+    },
+  },
+  {
+    name: "home-menu-rename",
+    api: (f) => ({
+      "GET /status": f.status({ backups: threeBackups(f) }),
+      "GET /devices": f.usb(),
+      "POST /drives/update": (body, api) => {
+        if (body.drive_id !== "b2") return undefined;
+        const backups = threeBackups(f);
+        backups[1].label = body.label;
+        api["GET /status"] = f.status({ backups });
+        return {};
+      },
+    }),
+    go: async (ui) => {
+      await openMenu(ui);
+      await ui.page.keyboard.press("ArrowDown");
+      await ui.page.keyboard.press("Enter");
+      await ui.type("#modal-rename-input", "Work laptop");
+      await ui.click("#modal-confirm");
+      await ui.page.waitForFunction(
+        () => document.querySelector('.backup-card[data-drive-id="b2"] .card-name')?.textContent === "Work laptop",
+        { timeout: 5000 }
+      );
+    },
+  },
+  {
+    name: "home-back-up-from-card",
+    api: (f) => ({
+      "GET /status": f.status({ backups: threeBackups(f) }),
+      "GET /devices": f.usb(),
+      // Only a request for the second backup starts it.
+      "POST /backup/run": (body, api) => {
+        if (body.drive_id !== "b2") return undefined;
+        api["GET /status"] = f.status({ backups: threeBackups(f), running: { b2: f.progress(5, 66, 1330) } });
+        return {};
+      },
+    }),
+    go: async (ui) => {
+      await ui.click('.backup-card[data-drive-id="b2"] .card-actions .btn.primary');
+      await ui.see('.backup-card.running[data-drive-id="b2"]');
+    },
   },
   {
     name: "home-long-names",
@@ -280,10 +376,29 @@ const states = [
         ],
         lastRun: f.run("Success", f.t("everything_saved"), 3600),
       }),
+      "GET /devices": f.usb(LONG_DRIVE),
+    }),
+    go: (ui) =>
+      ui.page.waitForFunction((name) => document.getElementById("drive-strip-name").textContent.includes(name), { timeout: 5000 }, LONG_DRIVE),
+  },
+  {
+    name: "home-restore-from-card",
+    api: (f) => ({
+      "GET /status": f.status({ backups: threeBackups(f) }),
+      "GET /devices": f.usb(),
+      // Only the second backup's list has anything in it.
+      "POST /snapshots": (body) => ({
+        snapshots:
+          body.drive_id === "b2"
+            ? [{ id: "snap0", time: new Date((NOW - 5 * DAY) * 1000).toISOString(), hostname: "ana-laptop", tags: null, paths: ["/home/ana/Documents"] }]
+            : [],
+      }),
+      "POST /snapshots/stats": { total_size: 1.2e9, total_file_count: 1330 },
     }),
     go: async (ui) => {
-      await ui.click(".backup-target-header");
-      await ui.see(".backup-target-expanded:not(.hidden)");
+      await ui.click('.backup-card[data-drive-id="b2"] .card-actions .btn.secondary');
+      await ui.click("#load-snapshots");
+      await ui.see(".snapshot-item");
     },
   },
   { name: "setup-1-folders", api: firstRun, go: setupStep1 },
@@ -315,7 +430,7 @@ const states = [
       "GET /devices": f.usb(),
     }),
     go: async (ui) => {
-      await ui.click('.nav-btn[data-view="setup-drive"]');
+      await ui.click("#add-backup-btn");
       await ui.see("#setup-drive-device-list .partition-row input:checked");
     },
   },
@@ -345,7 +460,7 @@ const states = [
       },
     }),
     go: async (ui) => {
-      await ui.click('.nav-btn[data-view="restore"]');
+      await ui.click('.backup-card[data-drive-id="b1"] .card-actions .btn.secondary');
       await ui.click("#load-snapshots");
       await ui.click(".snapshot-item input");
       await ui.click("#browse-tree > li:first-child .browse-toggle");
@@ -357,7 +472,7 @@ const states = [
     name: "settings",
     api: homeUpToDate,
     go: async (ui) => {
-      await ui.click('.nav-btn[data-view="settings"]');
+      await ui.click("#settings-btn");
       await ui.see("#save-settings");
     },
   },
@@ -365,7 +480,7 @@ const states = [
     name: "home-sr",
     lang: "sr",
     api: (f) => ({ "GET /status": upToDate(f, { language: "sr" }) }),
-    go: (ui) => ui.see('html[lang="sr"] #last-run-line:not(.hidden)'),
+    go: (ui) => ui.see('html[lang="sr"] .backup-card.ready'),
   },
   {
     name: "setup-1-folders-sr",
@@ -373,7 +488,7 @@ const states = [
     api: (f) => ({ ...firstRun(f), "GET /status": f.status({ firstRun: true, newDrive: true, language: "sr" }) }),
     go: (ui) => ui.see('html[lang="sr"] .wizard-step[data-step="0"]:not(.hidden)'),
   },
-  { name: "home-dark", dark: true, api: homeUpToDate, go: (ui) => ui.see('html[data-theme="dark"] .backup-target-row') },
+  { name: "home-dark", dark: true, api: homeUpToDate, go: (ui) => ui.see('html[data-theme="dark"] .backup-card') },
   {
     name: "setup-1-folders-dark",
     dark: true,

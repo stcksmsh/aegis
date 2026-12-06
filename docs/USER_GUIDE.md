@@ -47,14 +47,14 @@ Nothing else to install. Aegis includes everything it needs.
 
 ![Dashboard](images/dashboard.png)
 
-- **Plug in your drive → backup starts automatically** (if Aegis remembers your passphrase and **Start Aegis when I log in** is on). Otherwise open Aegis and click **Back up now** (**Back up all** if the drive holds several backups).
-- Each backup has its own card under **Your backups**, with **Back up now**, **Restore…** and its own progress bar.
+- **Plug in your drive → backup starts automatically** (if Aegis remembers your passphrase and **Start Aegis when I log in** is on). Otherwise open Aegis and click **Back up now** on the backup's card.
+- Each backup has its own card under **Your backups**. The card says how it is doing: **Up to date** with the time of the last backup, **Backing up** with how far along it is and about how long is left, how long ago it was backed up when its drive isn't plugged in (in orange once that is longer than your reminder), or **Didn't finish** with what went wrong and a button to try again. A card whose drive is plugged in has **Back up now** and **Restore**.
+- When a drive is plugged in, a strip at the top shows its name, how much space is free (in orange when less than a tenth is left) and **Eject drive**.
 - The tray / menu bar icon shows the plugged-in drive (for example "DataTraveler 3.0 (57.8 GB)") with its backups: **Back up "name"** for each, **Back up all** when there are several, and **Eject** (ejects right away; a notification says when it's safe to unplug). Plus **Open Aegis** and **Quit Aegis**.
-- The ◐ button in the top right switches the look: match your computer, light, or dark.
-- The dashboard shows how the last backup went, for example "Last backup finished today at 14:02. Everything was saved." If it didn't finish, the same line says why and what to do.
+- At the top right: **Add backup**, the ◐ button, which switches the look (match your computer, light, or dark), and the gear, which opens **Settings**.
 - Closing the window keeps Aegis running in the tray / menu bar so it can notice your drive. To stop it fully: tray icon → **Quit Aegis**.
 - Wait until the backup is done, then click **Eject drive** before unplugging.
-- Click a card's name to see more: **Rename** changes the name Aegis shows for that backup (the drive itself isn't renamed), **Edit folders** changes what is backed up (adding a folder starts a backup right away), **Delete from drive** is explained in [section 4](#several-backups-on-one-drive), **Forget on this computer** in [section 6](#6-moving-backups-to-another-computer).
+- The **⋯** button on a card has more: **Folders…** changes what is backed up (adding a folder starts a backup right away), **Rename** changes the name Aegis shows for that backup (the drive itself isn't renamed), **Save drive details** is explained in [section 5](#5-restoring-without-aegis), **Forget on this computer** in [section 6](#6-moving-backups-to-another-computer), **Delete from drive** in [section 4](#several-backups-on-one-drive).
 - When an update is ready, a bar at the top offers **Install and restart**. Aegis never updates in the middle of a backup or restore.
 - Unplugged mid-backup? No harm. Older backups stay intact; the next backup picks up again.
 
@@ -86,11 +86,11 @@ Install Aegis, plug in the drive, choose **Add backup**, pick the drive and type
 
 One drive can hold separate backups, for example one per company. Each has its own passphrase, and each passphrase opens only its own backup.
 
-To add another one, choose **Add backup** on a drive that already has backups and type a **new** passphrase. Aegis asks before it creates a separate backup, so a mistyped passphrase never starts a new one by accident. Each backup needs its own passphrase: typing the passphrase of a backup you already have adds the folders you chose to that backup (Aegis tells you), it doesn't make a new one. Each backup gets its own card on the dashboard; **Restore…** on a card opens the Restore page for that backup (or pick it under **Backup on this drive** there).
+To add another one, choose **Add backup** on a drive that already has backups and type a **new** passphrase. Aegis asks before it creates a separate backup, so a mistyped passphrase never starts a new one by accident. Each backup needs its own passphrase: typing the passphrase of a backup you already have adds the folders you chose to that backup (Aegis tells you), it doesn't make a new one. Each backup gets its own card under **Your backups**; **Restore** on a card opens the Restore page for that backup (or pick it under **Backup on this drive** there).
 
-Backups on the same drive run one after another (a card says **Waiting** until its turn): a USB drive isn't faster with two at once. You can restore from one backup while another one is backing up.
+Backups on the same drive run one after another (a card says **Waiting** until its turn, and **Back up now** on the other cards waits too): a USB drive isn't faster with two at once. You can restore from one backup while another one is backing up.
 
-No longer need one of them? Plug in the drive, click the card's name, and choose **Delete from drive**, then type its name. That backup and all its saved versions are deleted from the drive; the other backups stay. Erasing the whole drive also removes all its backups from Aegis.
+No longer need one of them? Plug in the drive, click **⋯** on its card, and choose **Delete from drive**, then type its name. That backup and all its saved versions are deleted from the drive; the other backups stay. Erasing the whole drive also removes all its backups from Aegis.
 
 ## 5. Restoring without Aegis
 
@@ -102,7 +102,7 @@ After each backup, Aegis keeps a folder called **AEGIS-RESTORE** on the drive up
 
 Your files go into a new folder on the Desktop called "Aegis restore" followed by the date. Nothing on the computer is overwritten.
 
-**Advanced → Save drive details** also saves a short note about where your backup is on the drive, to keep with your papers. It contains no passphrase.
+**Save drive details** in a card's **⋯** menu (or under **Advanced**) also saves a short note about where your backup is on the drive, to keep with your papers. It contains no passphrase.
 
 Aegis stores backups in the open [restic](https://restic.net) format, so a technical helper can also restore them with your passphrase.
 
@@ -111,9 +111,9 @@ Aegis stores backups in the open [restic](https://restic.net) format, so a techn
 A backup belongs to the data, not to a computer. To let another computer take over (for example, you set it up on your laptop and the office PC should continue):
 
 1. On the new computer: install Aegis, plug in the drive, choose **Add backup**, pick the drive and type the backup's passphrase.
-2. Aegis finds the existing backup and shows which folders the other computer backed up. If the files live in different folders on this computer, open the drive under **Your backups** and choose **Edit folders**.
+2. Aegis finds the existing backup and shows which folders the other computer backed up. If the files live in different folders on this computer, click **⋯** on its card under **Your backups** and choose **Folders…**.
 3. Earlier backups stay on the drive and can still be restored. On the Restore page, each backup shows which computer made it. Cleaning up old backups on one computer never deletes the other computer's backups.
-4. On the old computer: open the drive under **Your backups** and choose **Forget on this computer**. Aegis stops backing up there and forgets the saved passphrase; the backups on the drive are kept. Delete any copies of the files that should not stay on the old computer. **Forget** also works for a drive that is lost or broken: the drive doesn't need to be plugged in.
+4. On the old computer: click **⋯** on the backup's card under **Your backups** and choose **Forget on this computer**. Aegis stops backing up there and forgets the saved passphrase; the backups on the drive are kept. Delete any copies of the files that should not stay on the old computer. **Forget** also works for a drive that is lost or broken: the drive doesn't need to be plugged in.
 
 ### Passphrase sheet
 
@@ -121,7 +121,7 @@ When a new backup is set up, Aegis offers to **Print passphrase sheet**. It show
 
 ## 7. Settings explained
 
-Each page has its own Save button and saves only what is on that page.
+The gear at the top right opens **Settings**; **Advanced** opens from the button at the bottom of Settings. Each page has its own Save button and saves only what is on that page.
 
 **Settings**
 
@@ -155,7 +155,7 @@ Each page has its own Save button and saves only what is on that page.
 | Drive not detected | Unplug and re-plug. Make sure the drive shows up in your file manager. |
 | "Wrong passphrase" | Passphrases are case-sensitive. Check Caps Lock. |
 | "Saved, but some files were skipped" | Some files were open or couldn't be read. Everything else was saved. Close other apps and back up again. |
-| "Saved, but these folders weren't found" | A folder Aegis backs up was moved, renamed or deleted. Everything else was saved. Open the drive under **Your backups** and choose **Edit folders**. |
+| "Saved, but these folders weren't found" | A folder Aegis backs up was moved, renamed or deleted. Everything else was saved. Click **⋯** on its card under **Your backups** and choose **Folders…**. |
 | Can't erase drive | Unplug it, plug it back in, and try again. Still failing? Erase it as **exFAT** with Disk Management (Windows) or Disk Utility (Mac), then try again. |
 | "Your backup drive is almost full" | Less than 10% free space is left on the drive (with **Delete the oldest backups when the drive is full** on, Aegis already deleted what it could). Plug in a bigger drive, free up space on it, or keep fewer old backups in **Advanced → Clean up old backups** (make sure **Automatically delete old backups** is ticked). |
 | "<folder> has far fewer files than at the last backup" | Many files disappeared from that folder since the last backup (more than 30% of them, and at least 50). The backup still ran. If you deleted them on purpose, nothing to do. If not, get them back from an earlier backup: see [section 4](#4-get-files-back). |

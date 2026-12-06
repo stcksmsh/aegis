@@ -166,12 +166,20 @@ impl StubWatcher {
         // Scan already-mounted removable volumes on startup.
         scan_existing_mounts(&state).await;
 
+        let wake = std::sync::Arc::new(tokio::sync::Notify::new());
+        if let Err(err) = crate::usb_events::subscribe(wake.clone()) {
+            warn!("Drive events unavailable, checking for drives every 3 s: {err:#}");
+        }
+        let mut timer = crate::usb_events::RescanTimer::new();
         let mut known: std::collections::HashSet<PathBuf> =
             removable_mount_points().into_iter().collect();
         loop {
-            sleep(Duration::from_secs(3)).await;
+            timer.wait(&wake).await;
             let current: std::collections::HashSet<PathBuf> =
                 removable_mount_points().into_iter().collect();
+            if current != known {
+                timer.settled();
+            }
             for mount in current.difference(&known) {
                 debug!("Removable volume appeared: {}", mount.display());
                 if let Err(err) = handle_added(&state, mount).await {

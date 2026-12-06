@@ -32,6 +32,9 @@ zbus = { version = "5", default-features = false, features = ["blocking-api", "a
 [target.'cfg(not(target_os = "linux"))'.dependencies]
 notify-rust = "4.18.0"
 
+[target.'cfg(target_os = "windows")'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Devices_DeviceAndDriverInstallation", "Win32_System_Ioctl"] }
+
 [lib]
 name = "aegis_agent"
 path = "src/lib.rs"

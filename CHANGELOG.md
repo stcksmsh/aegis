@@ -3,6 +3,7 @@
 ## Unreleased
 
 - On Linux, a plugged-in drive is now noticed about 10 seconds faster.
+- On Windows and macOS, a plugged-in drive is now noticed right away instead of up to 3 seconds later.
 
 ## 1.0.1 (2026-11-22)
 

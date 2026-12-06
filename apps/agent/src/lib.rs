@@ -17,6 +17,8 @@ mod retention;
 mod sheet;
 mod state;
 mod usb;
+#[cfg(any(not(target_os = "linux"), test))]
+mod usb_events;
 
 #[cfg(test)]
 mod compat_tests;

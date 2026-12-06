@@ -33,6 +33,7 @@ dependencies = [
  "tracing-subscriber",
  "udev",
  "which",
+ "windows-sys 0.61.2",
  "zbus 5.19.0",
 ]
 

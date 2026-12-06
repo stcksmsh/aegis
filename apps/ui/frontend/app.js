@@ -790,11 +790,19 @@ function renderHome(status) {
   list.replaceChildren(...backups.map((d) => backupCard(d, status)));
 }
 
+// The agent runs one backup per drive at a time; backups on other drives don't wait.
+function driveBusy(d, status) {
+  const here = status.drive?.instance_ids || [];
+  const sameDrive = here.includes(d.drive_id) ? here : [d.drive_id];
+  return (status.running_drive_ids || []).some((id) => sameDrive.includes(id));
+}
+
 function backupCard(d, status) {
   const state = cardState(d, status);
   const name = d.label || t("this_backup");
   const last = d.last_backup_epoch;
   const canRun = agentOnline && status.restic_available;
+  const busy = driveBusy(d, status);
   const card = el("article", `backup-card ${state}`);
   card.dataset.driveId = d.drive_id;
   const head = el("div", "card-head");
@@ -806,11 +814,14 @@ function backupCard(d, status) {
 
   if (state === "running") {
     const prog = status.backup_progress?.[d.drive_id];
-    const queued = !prog || prog.message === t("waiting_for_other_backup");
+    const queued = prog?.message === t("waiting_for_other_backup");
     badge.classList.add("accent");
     badge.textContent = queued ? t("waiting") : t("backing_up");
     if (queued) {
-      sentence = prog?.message || "";
+      sentence = prog.message;
+    } else if (!prog) {
+      // Started, but no progress reported yet.
+      card.append(el("div", "card-big", t("backing_up_dots")));
     } else {
       const pct = Math.round((prog.percent_done || 0) * 100);
       const meter = el("div", "meter");
@@ -824,7 +835,7 @@ function backupCard(d, status) {
     badge.classList.add("danger");
     badge.textContent = t("didn_t_finish");
     sentence = lastRunOf(d, status).message;
-    actions.append(button("btn primary", t("try_again"), () => startBackup(d.drive_id), !d.is_connected || !canRun || status.running));
+    actions.append(button("btn primary", t("try_again"), () => startBackup(d.drive_id), !d.is_connected || !canRun || busy));
   } else if (state === "ready") {
     badge.classList.add(last ? "ok" : "accent");
     badge.textContent = last ? t("up_to_date") : t("connected");
@@ -837,18 +848,20 @@ function backupCard(d, status) {
     card.append(when);
     const run = lastRunOf(d, status);
     sentence = run && run.status !== "Failed" ? run.message : "";
-    // Backups on one drive run one after another: while one runs, the others wait.
     actions.append(
-      button("btn primary", t("back_up_now"), () => startBackup(d.drive_id), !canRun || status.running),
+      button("btn primary", t("back_up_now"), () => startBackup(d.drive_id), !canRun || busy),
       button("btn secondary", t("restore"), () => openRestore(d.drive_id), !canRun)
     );
   } else {
     const reminder = status.config?.reminder_days || 0;
     const overdue = reminder > 0 && (!last || Date.now() / 1000 - last >= reminder * 86400);
     badge.classList.add(overdue ? "warn" : "muted");
-    badge.textContent = formatLastBackup(last);
+    // Badge: how long ago ("9 days ago"); sentence: the date itself.
+    const days = Math.floor((Date.now() / 1000 - last) / 86400);
+    badge.textContent = last ? new Intl.RelativeTimeFormat(LANG, { numeric: "auto" }).format(-days, "day") : t("never");
     card.append(el("div", "card-big", t("plug_in_its_drive")));
-    sentence = last ? t("last_backup_when", { when: formatWhen(last) }) : "";
+    const date = last ? new Date(last * 1000).toLocaleDateString(LANG, { dateStyle: "long" }) : "";
+    sentence = last ? t("last_backup_when", { when: date }) : "";
     actions.append(button("btn secondary", t("restore"), () => {}, true));
   }
 

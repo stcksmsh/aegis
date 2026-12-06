@@ -269,6 +269,34 @@ const states = [
     go: (ui) => ui.see(".backup-card.running .meter-bar"),
   },
   {
+    // Just started: the agent lists it as running before it reports any progress.
+    name: "home-backing-up-starting",
+    api: (f) => ({
+      "GET /status": f.status({
+        backups: [f.backup("b1", "Family laptop", { connected: true, last: NOW - DAY })],
+        running: { b1: undefined },
+      }),
+      "GET /devices": f.usb(),
+    }),
+    go: (ui) => ui.see(".backup-card.running .badge.accent"),
+  },
+  {
+    // Two drives plugged in; a backup runs on the other one, so this card can still start its own.
+    name: "home-other-drive-busy",
+    api: (f) => {
+      const status = f.status({
+        backups: [
+          f.backup("b1", "Family laptop", { connected: true, last: NOW - DAY }),
+          f.backup("b2", "Work documents", { connected: true, last: NOW - 2 * DAY }),
+        ],
+        running: { b2: f.progress(30, 400, 1330) },
+      });
+      status.drive.instance_ids = ["b1"];
+      return { "GET /status": status, "GET /devices": f.usb() };
+    },
+    go: (ui) => ui.see('.backup-card.ready[data-drive-id="b1"] .btn.primary:not([disabled])'),
+  },
+  {
     name: "home-problem",
     api: (f) => ({
       "GET /status": f.status({
@@ -479,6 +507,13 @@ const states = [
   {
     name: "home-sr",
     lang: "sr",
+    api: (f) => ({ "GET /status": upToDate(f, { language: "sr" }) }),
+    go: (ui) => ui.see('html[lang="sr"] .backup-card.ready'),
+  },
+  {
+    name: "home-sr-800x600",
+    lang: "sr",
+    size: [800, 600],
     api: (f) => ({ "GET /status": upToDate(f, { language: "sr" }) }),
     go: (ui) => ui.see('html[lang="sr"] .backup-card.ready'),
   },

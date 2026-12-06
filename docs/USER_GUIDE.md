@@ -88,7 +88,7 @@ One drive can hold separate backups, for example one per company. Each has its o
 
 To add another one, choose **Add backup** on a drive that already has backups and type a **new** passphrase. Aegis asks before it creates a separate backup, so a mistyped passphrase never starts a new one by accident. Each backup needs its own passphrase: typing the passphrase of a backup you already have adds the folders you chose to that backup (Aegis tells you), it doesn't make a new one. Each backup gets its own card under **Your backups**; **Restore** on a card opens the Restore page for that backup (or pick it under **Backup on this drive** there).
 
-Backups on the same drive run one after another (a card says **Waiting** until its turn, and **Back up now** on the other cards waits too): a USB drive isn't faster with two at once. You can restore from one backup while another one is backing up.
+Backups on the same drive run one after another (a card says **Waiting** until its turn, and **Back up now** on that drive's other cards is greyed out until then): a USB drive isn't faster with two at once. You can restore from one backup while another one is backing up.
 
 No longer need one of them? Plug in the drive, click **⋯** on its card, and choose **Delete from drive**, then type its name. That backup and all its saved versions are deleted from the drive; the other backups stay. Erasing the whole drive also removes all its backups from Aegis.
 

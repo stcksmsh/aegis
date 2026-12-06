@@ -32,6 +32,8 @@ the state has no fixture for, or the "Can't connect to Aegis" banner is showing.
 | `home-waiting-overdue.png` | Home, 1 backup, drive not plugged in for longer than the reminder |
 | `home-up-to-date.png` | Home, 1 backup, drive plugged in, last backup finished today |
 | `home-backing-up.png` | Home, a backup running at 42 % |
+| `home-backing-up-starting.png` | Home, a backup just started, no progress reported yet |
+| `home-other-drive-busy.png` | Home, two drives plugged in, a backup running on the other one; Back up now stays on |
 | `home-problem.png` | Home, the last backup failed (drive unplugged during the backup) |
 | `home-three-backups.png` | Home, 3 backups: up to date, backing up, not connected |
 | `home-low-space.png` | Home, the plugged-in drive has less than 10 % free |
@@ -52,6 +54,7 @@ the state has no fixture for, or the "Can't connect to Aegis" banner is showing.
 | `restore-tree.png` | Restore, backups listed, Documents opened, one file checked |
 | `settings.png` | Settings |
 | `home-sr.png` | Home (up to date) in Serbian |
+| `home-sr-800x600.png` | Home (up to date) in Serbian in an 800×600 window |
 | `setup-1-folders-sr.png` | Setup step 1 in Serbian |
 | `home-dark.png` | Home (up to date), system in dark mode |
 | `setup-1-folders-dark.png` | Setup step 1, system in dark mode |

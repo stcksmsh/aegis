@@ -3049,10 +3049,11 @@ stringsReady.then(() => {
       const option = document.createElement("option");
       option.value = code;
       option.textContent = name;
-      // A file without its own name sends the code: let the browser name it ("sv" -> "svenska").
+      // A file without its own name sends the code: let the browser name it ("sv" -> "Svenska").
       if (name === code) {
         try {
-          option.textContent = new Intl.DisplayNames([code], { type: "language" }).of(code) || code;
+          const own = new Intl.DisplayNames([code], { type: "language" }).of(code) || code;
+          option.textContent = own.charAt(0).toLocaleUpperCase(code) + own.slice(1);
         } catch (_) {
           /* keeps the code */
         }

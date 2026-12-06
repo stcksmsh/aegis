@@ -1821,17 +1821,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn config_update_rejects_languages_not_offered() {
-        for lang in ["es", "xx", "../en"] {
-            let mut config = crate::config::AgentConfig::default();
-            let req: super::ConfigUpdateRequest =
-                serde_json::from_value(serde_json::json!({ "language": lang })).unwrap();
-            req.apply(&mut config);
-            assert_eq!(config.language, None, "{lang} was accepted");
-        }
-    }
-
     #[tokio::test]
     async fn update_hold_waits_for_backups_and_blocks_new_ones() {
         use super::*;

@@ -46,7 +46,7 @@ fn available() -> &'static [Language] {
             if matches!(*code, "en" | "sr-Latn") {
                 continue;
             }
-            let own = flatten(json);
+            let mut own = flatten(json);
             if !qualifies(&en, &own) {
                 continue;
             }
@@ -58,6 +58,9 @@ fn available() -> &'static [Language] {
                 all.push(lang(code, own));
                 all.push(lang("sr-Latn", latin));
             } else {
+                // The drive's restore instructions exist only in English and Serbian (kit.rs),
+                // so every other language points to the English README.txt.
+                own.remove("kit_readme");
                 all.push(lang(code, own));
             }
         }
@@ -371,8 +374,16 @@ mod tests {
     }
 
     #[test]
+    fn restore_instructions_name_a_file_on_the_drive() {
+        assert_eq!(catalog("sv")["kit_readme"], "README.txt");
+        assert_eq!(catalog("sr")["kit_readme"], "PROCITAJ.txt");
+        assert_eq!(catalog("sr-Latn")["kit_readme"], "PROCITAJ.txt");
+    }
+
+    #[test]
     fn mostly_empty_files_are_not_offered() {
-        for code in ["es", "et", "fr"] {
+        // Also what `POST /v1/config` accepts for `language`; anything else is not saved.
+        for code in ["es", "et", "fr", "xx", "../en", ""] {
             assert!(!is_offered(code), "{code} is offered");
         }
         assert_eq!(from_locale("es_ES.UTF-8"), "en");

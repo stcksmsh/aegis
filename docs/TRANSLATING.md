@@ -23,7 +23,8 @@ that Weblate and Crowdin read.
 - Keys ending in `_one`, `_few`, `_other` are plural forms ("1 копија / 2 копије / 5 копија").
   Weblate shows the forms your language needs.
 - `kit_readme` is the name of the restore instructions file on the drive for that language
-  (`README.txt`, `PROCITAJ.txt`).
+  (`README.txt`, `PROCITAJ.txt`). Those instructions exist only in English and Serbian, so every
+  other language uses `README.txt` whatever its translation says.
 - `erase_word` is the word people type to confirm erasing a drive. The English `ERASE` always
   works as well.
 - Plain text only: no HTML. Aegis shows every translation as text.

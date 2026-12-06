@@ -181,6 +181,10 @@ struct SetupDriveRequest {
     /// Create a separate backup when the passphrase opens none of the drive's existing ones.
     #[serde(default)]
     new_instance: bool,
+    /// Open an existing backup only to get files back: nothing is written to the drive, it gets
+    /// no card and is never backed up to (see AgentConfig::restore_drives).
+    #[serde(default)]
+    restore_only: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -788,9 +792,25 @@ async fn setup_drive(
         )
     };
 
+    let no_backup_opened = || {
+        (
+            StatusCode::CONFLICT,
+            "This passphrase doesn't open any backup on this drive. Check it and try again, \
+             or create a separate new backup on this drive."
+                .to_string(),
+        )
+    };
+    if req.restore_only && req.new_instance {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            "restore_only and new_instance exclude each other".to_string(),
+        ));
+    }
+
     debug!("setup drive: reading marker");
     let marker = match read_marker(&mount_path).map_err(|e| internal("read", e))? {
         Some(marker) => marker,
+        None if req.restore_only => return Err(no_backup_opened()),
         None => {
             let marker = DriveMarker::new(Some(final_label.clone()));
             write_marker(&mount_path, &marker).map_err(|e| internal("write", e))?;
@@ -838,6 +858,20 @@ async fn setup_drive(
         }
     }
 
+    if req.restore_only {
+        let (meta, repo_id) = found.ok_or_else(no_backup_opened)?;
+        let drive_id =
+            crate::restore_only::open(&state, &marker, meta, &repo_id, &req.passphrase).await?;
+        return Ok(Json(SetupDriveResponse {
+            drive_id,
+            repository_id: repo_id,
+            existing: true,
+            previous_computers: Vec::new(),
+            joined: false,
+            added_folders: Vec::new(),
+        }));
+    }
+
     let existing = found.is_some();
     let (meta, repo_id) = match found {
         Some(hit) => hit,
@@ -852,14 +886,7 @@ async fn setup_drive(
                 .map_err(|e| internal("register", e))?;
             (meta, repo_id)
         }
-        None => {
-            return Err((
-                StatusCode::CONFLICT,
-                "This passphrase doesn't open any backup on this drive. Check it and try again, \
-                 or create a separate new backup on this drive."
-                    .to_string(),
-            ))
-        }
+        None => return Err(no_backup_opened()),
     };
     let instance_id = meta.instance_id.clone();
 
@@ -949,6 +976,7 @@ async fn setup_drive(
         .config
         .trusted_drives
         .insert(instance_id.clone(), trusted);
+    guard.config.restore_drives.remove(&instance_id);
     guard.config.save().map_err(|_| {
         (
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -1288,6 +1316,7 @@ async fn format_drive(
         let mut guard = state.write().await;
         for id in &erased {
             guard.config.trusted_drives.remove(id);
+            guard.config.restore_drives.remove(id);
             let _ = keychain::delete_passphrase(id);
         }
         guard.drive_status.clear_drive();
@@ -1355,8 +1384,7 @@ async fn list_snapshots(
 ) -> Result<Json<SnapshotsResponse>, (StatusCode, String)> {
     let config = { state.read().await.config.clone() };
     let drive = config
-        .trusted_drives
-        .get(&req.drive_id)
+        .restorable(&req.drive_id)
         .ok_or_else(|| {
             (
                 StatusCode::BAD_REQUEST,
@@ -1389,8 +1417,7 @@ async fn snapshot_stats(
 ) -> Result<Json<SnapshotStatsResponse>, (StatusCode, String)> {
     let config = { state.read().await.config.clone() };
     let drive = config
-        .trusted_drives
-        .get(&req.drive_id)
+        .restorable(&req.drive_id)
         .ok_or_else(|| {
             (
                 StatusCode::BAD_REQUEST,
@@ -1426,8 +1453,7 @@ async fn browse_snapshot(
 ) -> Result<Json<BrowseResponse>, (StatusCode, String)> {
     let config = { state.read().await.config.clone() };
     let drive = config
-        .trusted_drives
-        .get(&req.drive_id)
+        .restorable(&req.drive_id)
         .ok_or_else(|| {
             (
                 StatusCode::BAD_REQUEST,
@@ -1484,8 +1510,7 @@ async fn restore_snapshot(
 
     let config = { state.read().await.config.clone() };
     let drive = config
-        .trusted_drives
-        .get(&req.drive_id)
+        .restorable(&req.drive_id)
         .ok_or_else(|| {
             (
                 StatusCode::BAD_REQUEST,
@@ -1735,6 +1760,33 @@ async fn ensure_mounted_drive(
     drive_id: &str,
 ) -> Result<String, (StatusCode, String)> {
     let guard = state.read().await;
+    // Opened only to get files back: the drive needn't be trusted, but its marker must list it.
+    if !guard.config.trusted_drives.contains_key(drive_id)
+        && guard.config.restore_drives.contains_key(drive_id)
+    {
+        let mount = guard
+            .drive_status
+            .mount_path
+            .clone()
+            .filter(|_| guard.drive_status.connected)
+            .ok_or_else(|| {
+                (
+                    StatusCode::BAD_REQUEST,
+                    crate::i18n::t("plug_in_your_aegis_drive_first"),
+                )
+            })?;
+        let on_drive = read_marker(FsPath::new(&mount))
+            .ok()
+            .flatten()
+            .is_some_and(|m| m.instances.iter().any(|i| i == drive_id));
+        if !on_drive {
+            return Err((
+                StatusCode::BAD_REQUEST,
+                crate::i18n::t("a_different_drive_is_plugged_i"),
+            ));
+        }
+        return Ok(mount);
+    }
     if !guard.drive_status.connected || !guard.drive_status.trusted {
         return Err((
             StatusCode::BAD_REQUEST,
@@ -1866,6 +1918,55 @@ mod tests {
         assert!(state.read().await.running_drive_ids.is_empty());
         assert!(hold(false).await.is_ok());
         assert!(!state.read().await.update_hold);
+    }
+
+    #[tokio::test]
+    async fn restore_only_backup_restores_but_never_backs_up() {
+        use super::*;
+        let root = std::env::temp_dir().join(format!("aegis-ro-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let mut marker = crate::drive::DriveMarker::new(None);
+        marker.instances = vec!["a1".into()];
+        crate::drive::write_marker(&root, &marker).unwrap();
+
+        let state: SharedState = std::sync::Arc::new(tokio::sync::RwLock::new(
+            crate::state::AgentRuntimeState::new(AgentConfig::default(), None),
+        ));
+        {
+            let mut g = state.write().await;
+            let drive: TrustedDrive = serde_json::from_value(serde_json::json!({
+                "drive_id": marker.drive_id, "label": null, "repository_path": ".aegis/repo",
+                "repository_id": null, "last_seen_epoch": null
+            }))
+            .unwrap();
+            g.config.restore_drives.insert("a1".into(), drive);
+            // The drive holds no backup of this computer, so it isn't trusted.
+            g.drive_status.connected = true;
+            g.drive_status.mount_path = Some(root.to_string_lossy().into());
+        }
+
+        let mount = ensure_mounted_drive(&state, "a1").await.unwrap();
+        assert_eq!(mount, root.to_string_lossy());
+        assert!(state.read().await.config.restorable("a1").is_some());
+
+        let backup = start_backup(
+            State(state.clone()),
+            Json(BackupRequest {
+                drive_id: "a1".into(),
+                passphrase: Some("x".into()),
+            }),
+        )
+        .await;
+        assert_eq!(backup.unwrap_err().0, StatusCode::BAD_REQUEST);
+        assert!(state.read().await.running_drive_ids.is_empty());
+        let status = get_status(State(state.clone())).await.0;
+        assert!(status.trusted_drives.is_empty(), "no card");
+
+        // Another drive in the same slot: its marker doesn't list the backup.
+        marker.instances.clear();
+        crate::drive::write_marker(&root, &marker).unwrap();
+        assert!(ensure_mounted_drive(&state, "a1").await.is_err());
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

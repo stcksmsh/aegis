@@ -146,6 +146,7 @@ function showView(id) {
   document.getElementById("home-btn").classList.toggle("hidden", ["dashboard", "setup", "drive-found"].includes(id));
   document.body.dataset.view = id;
   currentView = id;
+  if (id !== "restore") restoreOnlyId = null;
   if (id === "setup") {
     fetchDevices();
     fetchPreflight();
@@ -578,11 +579,17 @@ function formatGB(bytes) {
 // A drive can hold several backups (e.g. one per company). The UI acts on one at a time:
 // the one picked here, else the agent's default (status.drive.drive_id).
 let pickedInstanceId = null;
+// A backup from another computer opened only to get files back ("Get files back"). The agent
+// doesn't list it as one of this drive's backups, so Restore acts on it while that view is open.
+let restoreOnlyId = null;
 
 function applyPickedInstance(status) {
   const ids = status?.drive?.instance_ids || [];
   const trusted = status?.trusted_drives || [];
-  if (pickedInstanceId && ids.includes(pickedInstanceId)) {
+  if (restoreOnlyId && currentView === "restore" && status?.drive) {
+    status.drive.drive_id = restoreOnlyId;
+    status.drive.trusted = !!status.drive.connected;
+  } else if (pickedInstanceId && ids.includes(pickedInstanceId)) {
     status.drive.drive_id = pickedInstanceId;
     const t = trusted.find((d) => d.drive_id === pickedInstanceId);
     if (t) status.drive.label = t.label;
@@ -669,8 +676,9 @@ function leaveDriveFound() {
 
 // "Continue a backup here": the passphrase picks which of the drive's backups; setting the drive
 // up with it adopts that backup (the agent answers existing: true). A passphrase that opens none
-// of them asks again and creates nothing.
-async function continueBackupHere() {
+// of them asks again and creates nothing. "Get files back" (restoreOnly) opens that backup for
+// Restore only: nothing on the drive changes and nothing is ever backed up into it.
+async function continueBackupHere(restoreOnly = false) {
   const mount_path = currentStatus?.drive?.mount_path;
   const config = currentStatus?.config || {};
   let message = t("type_the_passphrase_of_the_bac");
@@ -690,6 +698,7 @@ async function continueBackupHere() {
           passphrase,
           remember_passphrase: !!config.remember_passphrase,
           paranoid_mode: !!config.paranoid_mode,
+          ...(restoreOnly ? { restore_only: true } : {}),
         }),
       });
     } catch (err) {
@@ -705,6 +714,12 @@ async function continueBackupHere() {
     if (!res.ok) return uiAlert(formatErrorMessage(await res.text(), false), t("setup_failed"));
     const data = await res.json();
     leaveDriveFound();
+    if (restoreOnly) {
+      if (!config.paranoid_mode) sessionPassphrase = passphrase;
+      restoreOnlyId = data.drive_id;
+      openRestore(data.drive_id);
+      return fetchStatus();
+    }
     pickedInstanceId = data.drive_id;
     showView("dashboard");
     await fetchStatus();
@@ -2245,7 +2260,8 @@ function setupListeners() {
   ].forEach(([id, view]) => document.getElementById(id).addEventListener("click", () => showView(view)));
   ["add-backup-btn", "home-empty-add"].forEach((id) => document.getElementById(id).addEventListener("click", openSetup));
   document.getElementById("setup-next").addEventListener("click", setupNext);
-  document.getElementById("found-continue").addEventListener("click", continueBackupHere);
+  document.getElementById("found-restore").addEventListener("click", () => continueBackupHere(true));
+  document.getElementById("found-continue").addEventListener("click", () => continueBackupHere());
   document.getElementById("found-new").addEventListener("click", startNewBackupHere);
   document.getElementById("found-not-now").addEventListener("click", () => {
     leaveDriveFound();

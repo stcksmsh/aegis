@@ -447,6 +447,18 @@ async fn handle_removed(state: &SharedState, devnode: &Path) -> anyhow::Result<(
     guard.drive_status.mount_path = None;
     guard.drive_status.devnode = None;
 
+    // A backup opened only to get files back isn't in the drive's instance list here.
+    let restore_only = guard
+        .restore_drive_id
+        .as_ref()
+        .is_some_and(|id| guard.config.restore_drives.contains_key(id));
+    if restore_only {
+        guard.restore_drive_id = None;
+        if let Some(cancel) = guard.restore_cancel_token.take() {
+            cancel.cancel();
+        }
+    }
+
     for id in &was_ids {
         if let Some(cancel) = guard.running_cancel_tokens.remove(id) {
             cancel.cancel();
@@ -892,6 +904,22 @@ mod unknown_backup_tests {
             .trusted_drives
             .insert("cc".into(), known(&marker.drive_id));
         assert_eq!(unknown_backups(&config, &marker), 0);
+    }
+
+    #[test]
+    fn restore_only_backup_is_never_backed_up_to_on_plug_in() {
+        let mut marker = DriveMarker::new(None);
+        marker.instances = vec!["aa".into()];
+        let mut config = AgentConfig::default();
+        config
+            .restore_drives
+            .insert("aa".into(), known(&marker.drive_id));
+        assert!(trusted_instances(&config, &marker).is_empty());
+        assert_eq!(unknown_backups(&config, &marker), 1);
+        config
+            .trusted_drives
+            .insert("aa".into(), known(&marker.drive_id));
+        assert_eq!(trusted_instances(&config, &marker), vec!["aa".to_string()]);
     }
 
     #[test]

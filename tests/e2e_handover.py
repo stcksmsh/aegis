@@ -180,6 +180,37 @@ def main():
         assert drive_instances(mount) == before | {res["drive_id"]}
         assert call("GET", "/status")["drive"]["unknown_backups"] == unknown, call("GET", "/status")["drive"]
 
+    step("computer C opens the backup only to get files back")
+    with Computer(agent, work, "computer-c"):
+        marker = os.path.join(mount, ".aegis", "drive.json")
+        with open(marker, "rb") as f:
+            marker_before = f.read()
+        ro = {"mount_path": mount, "label": None, "passphrase": PASS + "-wrong",
+              "remember_passphrase": False, "paranoid_mode": False, "restore_only": True}
+        call("POST", "/drives/setup", ro, expect=409)
+        res = call("POST", "/drives/setup", {**ro, "passphrase": PASS})
+        assert res["existing"] and res["drive_id"] == drive_id, res
+        with open(marker, "rb") as f:
+            assert f.read() == marker_before, "restore-only must not change the drive"
+        status = call("GET", "/status")
+        assert status["trusted_drives"] == [], status["trusted_drives"]
+        assert status["drive"]["unknown_backups"] == len(drive_instances(mount)), status["drive"]
+
+        snaps = call("POST", "/snapshots", {"drive_id": drive_id, "passphrase": PASS})["snapshots"]
+        assert len(snaps) == 2, snaps
+        target = os.path.join(work, "restored-c")
+        snap_b = by_host(snaps)["computer-b"][0]["id"]
+        call("POST", "/restore", {"drive_id": drive_id, "snapshot_id": snap_b, "target_path": target,
+                                  "include_paths": [], "passphrase": PASS})
+        got = [os.path.join(d, f) for d, _, fs in os.walk(target) for f in fs]
+        assert len(got) == 1 and got[0].endswith("computer-b.txt"), got
+
+        call("POST", "/backup/run", {"drive_id": drive_id, "passphrase": PASS}, expect=400)
+        time.sleep(1)
+        assert not call("GET", "/status")["running"]
+        snaps = call("POST", "/snapshots", {"drive_id": drive_id, "passphrase": PASS})["snapshots"]
+        assert len(snaps) == 2, "no backup may run into a restore-only backup"
+
     step("computer A forgets the drive")
     with Computer(agent, work, "computer-a"):
         call("POST", "/drives/discontinue", {"drive_id": drive_id, "confirm_label": "Firma A"})

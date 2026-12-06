@@ -93,6 +93,11 @@ pub struct AgentConfig {
     /// language.
     #[serde(default)]
     pub language: Option<String>,
+    /// Backups from another computer opened here only to get files back (key = instance id).
+    /// Kept apart from `trusted_drives` so nothing that backs up, reminds or lists backups
+    /// ever sees them; only restore looks them up (`restorable`).
+    #[serde(default)]
+    pub restore_drives: HashMap<String, TrustedDrive>,
     /// Fields written by a newer Aegis; kept as-is on save.
     #[serde(flatten)]
     pub extra: Map<String, Value>,
@@ -167,6 +172,7 @@ impl Default for AgentConfig {
             backup_interval_hours: 0,
             update_policy: UpdatePolicy::Security,
             language: None,
+            restore_drives: HashMap::new(),
             extra: Map::new(),
         }
     }
@@ -240,6 +246,13 @@ impl AgentConfig {
 
     pub fn is_first_run(&self) -> bool {
         self.trusted_drives.is_empty()
+    }
+
+    /// A backup restore may read: one this computer backs up to, or one opened to get files back.
+    pub fn restorable(&self, drive_id: &str) -> Option<&TrustedDrive> {
+        self.trusted_drives
+            .get(drive_id)
+            .or_else(|| self.restore_drives.get(drive_id))
     }
 
     pub fn repository_path_for(&self, drive_id: &str, mount_root: &Path) -> Option<PathBuf> {

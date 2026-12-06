@@ -114,6 +114,10 @@ A backup belongs to the data, not to a computer. To let another computer take ov
 3. Earlier backups stay on the drive and can still be restored. On the Restore page, each backup shows which computer made it. Cleaning up old backups on one computer never deletes the other computer's backups.
 4. On the old computer: click **⋯** on the backup's card under **Your backups** and choose **Forget on this computer**. Aegis stops backing up there and forgets the saved passphrase; the backups on the drive are kept. Delete any copies of the files that should not stay on the old computer. **Forget** also works for a drive that is lost or broken: the drive doesn't need to be plugged in.
 
+### Just getting files back
+
+Only need some files from another computer's backup (for example, after that computer broke)? Plug in the drive and choose **Get files back** on the **This drive already has N backups** screen. Type the backup's passphrase and Aegis opens the Restore page for that backup; restore as in section 4, always into a new folder. A wrong passphrase asks again. Nothing on the drive changes, the backup doesn't get a card under **Your backups**, and this computer never backs up into it. To get more files later, choose **Get files back** again.
+
 ### Passphrase sheet
 
 When a new backup is set up, Aegis offers to **Print passphrase sheet**. It shows a page inside Aegis; click **Print…** to print it (or save it as a PDF): the backup's name, a blank to write the passphrase on by hand, and how to get your files back, in the language Aegis is set to. Keep it in a safe place, never together with the drive.

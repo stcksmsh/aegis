@@ -13,6 +13,7 @@ mod logging;
 mod notifications;
 mod recovery;
 mod restic;
+mod restore_only;
 mod retention;
 mod sheet;
 mod state;

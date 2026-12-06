@@ -115,7 +115,8 @@ Request:
   "passphrase": "...",
   "remember_passphrase": false,
   "paranoid_mode": false,
-  "new_instance": false
+  "new_instance": false,
+  "restore_only": false
 }
 ```
 
@@ -123,6 +124,17 @@ The passphrase is tried against every backup on the drive. If one opens, this co
 If the drive has backups but none opens, the response is `409` unless `new_instance` is true
 (then a separate backup is created). If the passphrase opens a backup this computer already
 uses, the two join: it keeps its name and the given folders are added to its own (`joined: true`).
+
+`restore_only: true` ("Get files back") opens the backup the passphrase opens for restoring only.
+Nothing is written to the drive (no drive marker is created; `409` if none opens) and the global
+`remember_passphrase` / `paranoid_mode` settings are left as they are. The backup is kept in this
+computer's config apart from its own backups: `/snapshots`, `/snapshots/stats`,
+`/snapshots/browse` and `/restore` accept its `drive_id` while the drive is plugged in, but it never
+appears in `trusted_drives`, still counts in `unknown_backups`, and `/backup/run` refuses it (`400`).
+Its passphrase is stored in the system keychain only when `remember_passphrase` is already on.
+Setting the same backup up normally later turns it into one of this computer's backups. Response:
+`existing: true`, `joined: false`, empty `previous_computers`. Not combinable with `new_instance`
+(`400`).
 
 Response:
 ```

@@ -504,6 +504,45 @@ const states = [
     },
   },
   {
+    // Get files back: the passphrase opens that backup for restoring only (restore_only), straight
+    // into Restore, where its versions list with the passphrase just typed.
+    name: "drive-found-get-files-back",
+    api: (f) => ({
+      ...foundDrive(f, 3),
+      "POST /drives/setup": (body) => {
+        const want = {
+          mount_path: MOUNT,
+          label: null,
+          backup_sources: [
+            { label: "Documents", path: "~/Documents" },
+            { label: "Pictures", path: "~/Pictures" },
+            { label: "Desktop", path: "~/Desktop" },
+          ],
+          passphrase: PASS,
+          remember_passphrase: true,
+          paranoid_mode: false,
+          restore_only: true,
+        };
+        if (JSON.stringify(body) !== JSON.stringify(want)) return undefined;
+        return { drive_id: "c7", repository_id: "r7", existing: true, previous_computers: [], joined: false, added_folders: [] };
+      },
+      "POST /snapshots": (body) =>
+        JSON.stringify(body) === JSON.stringify({ drive_id: "c7", passphrase: PASS })
+          ? { snapshots: [{ id: "snapc", time: new Date((NOW - 30 * DAY) * 1000).toISOString(), hostname: "old-laptop", tags: null, paths: ["/home/ana/Documents"] }] }
+          : undefined,
+      "POST /snapshots/stats": { total_size: 4.1e8, total_file_count: 512 },
+    }),
+    go: async (ui) => {
+      await driveFound(ui, 3);
+      await ui.click("#found-restore");
+      await ui.type("#modal-passphrase", PASS);
+      await ui.click("#modal-confirm");
+      await ui.see("#restore:not(.hidden)");
+      await ui.click("#load-snapshots");
+      await ui.see(".snapshot-item");
+    },
+  },
+  {
     // Start new: setup on step 1 with this stick picked.
     name: "drive-found-new-backup",
     api: (f) => foundDrive(f, 3),

@@ -151,7 +151,10 @@ fn from_locale(locale: &str) -> &'static str {
 /// Flattened catalog for `lang` ("a.b_one" keys), English underneath; English if not offered.
 pub fn catalog(lang: &str) -> &'static HashMap<String, String> {
     let all = available();
-    &all.iter().find(|l| l.code == lang).unwrap_or(&all[0]).strings
+    &all.iter()
+        .find(|l| l.code == lang)
+        .unwrap_or(&all[0])
+        .strings
 }
 
 pub(crate) fn flatten(json: &str) -> HashMap<String, String> {

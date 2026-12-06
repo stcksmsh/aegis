@@ -22,7 +22,10 @@ fn main() {
     let mut out = String::from("&[\n");
     for (code, path) in &files {
         println!("cargo:rerun-if-changed={}", path.display());
-        out += &format!("    ({code:?}, include_str!({:?})),\n", path.display().to_string());
+        out += &format!(
+            "    ({code:?}, include_str!({:?})),\n",
+            path.display().to_string()
+        );
     }
     out += "]\n";
     let dest = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("locales.rs");

@@ -79,33 +79,37 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const PASS = "maple-orbit-candle-river";
 
   await page.goto(PAGE);
-  await page.waitForSelector("#wizard:not(.hidden)", { timeout: 30000 });
+  await page.waitForSelector("#setup:not(.hidden) input[name=setup-drive]:checked", { timeout: 30000 });
   await page.mouse.move(mouse.x, mouse.y);
   await cdp.send("Page.startScreencast", { format: "jpeg", quality: 90, everyNthFrame: 1 });
   await sleep(2200);
 
-  // 1. Folders (defaults), 2. passphrase.
-  await click("#wizard-next", 900);
+  // 1. The USB drive.
+  await moveTo(".choice-list");
+  await sleep(1200);
+  await click("#setup-next", 900);
+
+  // 2. Folders (defaults), with a name.
+  await sleep(900);
+  await type("#setup-name", "Family backup");
+  await click("#setup-next", 900);
+
+  // 3. Passphrase.
   await type("#passphrase", PASS);
   await type("#passphrase-confirm", PASS);
   await sleep(700);
-  await click("#wizard-next", 900);
-
-  // 3. The USB drive, with a name.
-  await moveTo(".partition-row");
-  await sleep(600);
-  await type("#drive-label", "Family backup");
-  await click("#wizard-next", 400);
-  await page.waitForSelector("#run-first-backup:not(.hidden)", { visible: true, timeout: 60000 });
-  await sleep(1800);
+  await click("#setup-next", 600);
 
   // The passphrase sheet is offered once: not now.
   await page.waitForSelector("#modal-overlay:not(.hidden)", { visible: true, timeout: 30000 });
   await sleep(2600);
   await click("#modal-cancel", 900);
 
+  // 4. Done: first backup.
+  await page.waitForSelector("#setup-summary li", { visible: true, timeout: 60000 });
+  await sleep(1800);
   // 4. First backup.
-  await click("#run-first-backup", 500);
+  await click("#setup-next", 500);
   await answerPassphrase();
   await page.waitForSelector(".backup-card.ready .badge.ok", { visible: true, timeout: 120000 });
   await sleep(2800);

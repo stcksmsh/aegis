@@ -24,6 +24,18 @@ Response fields:
 - `can_wipe`: boolean — the agent can securely wipe a drive (Linux only for now)
 - `platform`: `"linux" | "macos" | "windows"`
 
+## Devices
+`GET /v1/devices`
+
+Lists the drives offered for setup: `{"devices": [...]}`. Each device has:
+- `path`, `name`, `size`: the disk (on macOS and Windows `path` is the mount path)
+- `model`: string or `null`
+- `removable`: boolean
+- `internal`: boolean — the disk sits inside the computer (SATA, NVMe, SAS, SCSI, RAID, ATA).
+  Windows only, where internal second disks are offered too; `false` on Linux and macOS and
+  whenever Windows can't tell
+- `partitions`: list of `path`, `name`, `size`, `fstype` (string or `null`), `mountpoints`
+
 ## Status
 `GET /v1/status`
 

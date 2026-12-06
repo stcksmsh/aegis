@@ -107,14 +107,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   // 4. First backup.
   await click("#run-first-backup", 500);
   await answerPassphrase();
-  await page.waitForFunction(() => {
-    const el = document.getElementById("last-run-line");
-    return el && !el.classList.contains("hidden") && el.textContent.length > 0;
-  }, { timeout: 120000 });
+  await page.waitForSelector(".backup-card.ready .badge.ok", { visible: true, timeout: 120000 });
   await sleep(2800);
 
   // Restore two files.
-  await click('.nav-btn[data-view="restore"]', 700);
+  await click(".backup-card.ready .btn.secondary", 700);
   await click("#load-snapshots", 600);
   await answerPassphrase();
   await click(".snapshot-item input", 900);

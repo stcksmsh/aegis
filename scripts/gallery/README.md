@@ -42,6 +42,10 @@ the state has no fixture for, or the "Can't connect to Aegis" banner is showing.
 | `home-menu-open.png` | Home, a card's ⋯ menu opened with the keyboard |
 | `home-menu-escape.png` | Same menu closed with Escape; fails unless focus is back on ⋯ |
 | `home-menu-rename.png` | Rename from the second card's ⋯ menu, saved |
+| `home-menu-mouse-folders.png` | Folders… from the second card's ⋯ menu with the mouse, as Safari handles focus; Documents unticked, saved |
+| `home-menu-save-details.png` | Save drive details from the second card's menu (mouse), folder picker answered |
+| `home-menu-forget.png` | Forget on this computer from the second card's menu (mouse), name typed; the card goes |
+| `home-menu-delete.png` | Delete from drive from the second card's menu (mouse), name typed; the card goes |
 | `home-back-up-from-card.png` | Back up now on the second card; only its request starts a backup |
 | `home-restore-from-card.png` | Restore on the second card, its backup list loaded |
 | `home-long-names.png` | Home, a ~60-character backup name, folder name and drive name |

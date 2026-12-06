@@ -918,8 +918,10 @@ function cardMenu(d) {
     more.setAttribute("aria-expanded", "true");
     items()[0]?.focus();
   };
-  // Keeps focus where it is, so the menu's focusout doesn't close it just before this click.
+  // Keeps focus where it is, so the menu's focusout doesn't close it just before the click.
+  // Safari (macOS) drops focus on any mouse press on a button, menu items included.
   more.addEventListener("mousedown", (e) => e.preventDefault());
+  menu.addEventListener("mousedown", (e) => e.preventDefault());
   more.addEventListener("click", () => (menu.classList.contains("hidden") ? open() : close(true)));
   more.addEventListener("keydown", (e) => {
     if (e.key !== "ArrowDown") return;

@@ -196,6 +196,23 @@ async function openMenu(ui) {
 async function focusIs(ui, sel) {
   if (!(await ui.page.$eval(sel, (el) => el === document.activeElement))) throw new Error(`focus is not on ${sel}`);
 }
+// Chooses item `n` of the second card's ⋯ menu with the mouse, the way Safari on macOS does it:
+// a mouse press on a button doesn't focus it and drops the focus, unless the page prevents it.
+async function mouseMenuItem(ui, n) {
+  await ui.page.evaluate(() =>
+    document.addEventListener("mousedown", (e) => {
+      if (!e.defaultPrevented) document.activeElement?.blur();
+    })
+  );
+  await ui.click('.backup-card[data-drive-id="b2"] .card-more-wrap > button');
+  await ui.click(`.backup-card[data-drive-id="b2"] .card-menu:not(.hidden) .card-menu-item:nth-child(${n})`);
+}
+// Status after b2 is gone from this computer.
+const withoutB2 = (f, api) => {
+  api["GET /status"] = f.status({ backups: threeBackups(f).filter((b) => b.drive_id !== "b2") });
+  return {};
+};
+const b2Gone = (ui) => ui.page.waitForFunction(() => !document.querySelector('.backup-card[data-drive-id="b2"]'), { timeout: 5000 });
 
 // First run: the welcome steps, with a USB stick plugged in. Setting it up turns the agent's
 // status into "one backup, on this drive".
@@ -392,6 +409,65 @@ const states = [
         () => document.querySelector('.backup-card[data-drive-id="b2"] .card-name')?.textContent === "Work laptop",
         { timeout: 5000 }
       );
+    },
+  },
+  {
+    // Folders… with the mouse (Safari focus rules), untick Documents, save.
+    name: "home-menu-mouse-folders",
+    api: (f) => ({
+      "GET /status": f.status({ backups: threeBackups(f) }),
+      "GET /devices": f.usb(),
+      "POST /drives/update": (body) => (body.drive_id === "b2" ? {} : undefined),
+    }),
+    go: async (ui) => {
+      await mouseMenuItem(ui, 1);
+      await ui.click("#edit-folders-overlay:not(.hidden) #edit-folders-docs");
+      await ui.click("#edit-folders-save");
+      await ui.page.waitForSelector("#edit-folders-overlay.hidden", { timeout: 5000 });
+    },
+  },
+  {
+    // Save drive details: the folder picker answers ~/Desktop.
+    name: "home-menu-save-details",
+    api: (f) => ({
+      "GET /status": f.status({ backups: threeBackups(f) }),
+      "GET /devices": f.usb(),
+      "POST /recovery-kit": (body) => (body.drive_id === "b2" ? {} : undefined),
+    }),
+    go: async (ui) => {
+      await ui.page.evaluate(() => {
+        window.__TAURI__ = { core: { invoke: async () => "/home/user/Desktop" } };
+      });
+      await mouseMenuItem(ui, 3);
+      await ui.see("#toast:not(.hidden)");
+    },
+  },
+  {
+    name: "home-menu-forget",
+    api: (f) => ({
+      "GET /status": f.status({ backups: threeBackups(f) }),
+      "GET /devices": f.usb(),
+      "POST /drives/discontinue": (body, api) => (body.drive_id === "b2" ? withoutB2(f, api) : undefined),
+    }),
+    go: async (ui) => {
+      await mouseMenuItem(ui, 4);
+      await ui.type("#modal-discontinue-input", "Work documents");
+      await ui.click("#modal-confirm");
+      await b2Gone(ui);
+    },
+  },
+  {
+    name: "home-menu-delete",
+    api: (f) => ({
+      "GET /status": f.status({ backups: threeBackups(f) }),
+      "GET /devices": f.usb(),
+      "POST /drives/delete-backup": (body, api) => (body.drive_id === "b2" ? withoutB2(f, api) : undefined),
+    }),
+    go: async (ui) => {
+      await mouseMenuItem(ui, 5);
+      await ui.type("#modal-discontinue-input", "Work documents");
+      await ui.click("#modal-confirm");
+      await b2Gone(ui);
     },
   },
   {

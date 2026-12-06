@@ -49,22 +49,30 @@ the state has no fixture for, or the "Can't connect to Aegis" banner is showing.
 | `home-back-up-from-card.png` | Back up now on the second card; only its request starts a backup |
 | `home-restore-from-card.png` | Restore on the second card, its backup list loaded |
 | `home-long-names.png` | Home, a ~60-character backup name, folder name and drive name |
-| `setup-1-folders.png` | First-run setup, step 1: folders |
-| `setup-2-passphrase.png` | First-run setup, step 2: passphrase typed in |
-| `setup-3-drive.png` | First-run setup, step 3: drive chosen, named |
-| `setup-3-drive-long-names.png` | Step 3 with a ~60-character drive name and backup name |
-| `setup-4-sheet-offer.png` | After setting up the drive: the "Print passphrase sheet" offer |
-| `setup-4-done.png` | First-run setup, step 4: what happens next |
-| `add-backup.png` | Add backup, a new USB drive plugged in |
+| `setup-first-run.png` | First run: New backup opens by itself on step 1 (Drive); Back is disabled |
+| `add-backup.png` | Add backup in the header, a new USB drive plugged in |
+| `add-backup-from-empty-home.png` | Add backup on the empty home |
+| `setup-1-drives.png` | Step 1: an exFAT stick (picked), an NTFS disk and this computer's own disk, with their badges |
+| `setup-1-no-drive.png` | Step 1, no drive plugged in; Continue disabled |
+| `setup-1-erase.png` | Step 1, "Erase a drive first…" opened; Continue asks for ERASE |
+| `setup-1-long-drive-name.png` | Step 1 with a ~60-character drive name |
+| `setup-1-drive-unplugged.png` | The drive is unplugged on step 2: back to step 1, folder choices kept |
+| `setup-2-folders.png` | Step 2: the three usual folders |
+| `setup-2-added-folder.png` | Step 2 with a folder added from the picker |
+| `setup-2-nothing-ticked.png` | Step 2 with nothing ticked; Continue disabled |
+| `setup-3-passphrase.png` | Step 3: passphrase typed in |
+| `setup-3-sheet-offer.png` | After setting up the drive: the "Print passphrase sheet" offer |
+| `setup-4-done.png` | The whole walk-through; fails unless the setup request carries the drive, the ticked folders and the name. Step 4: what happens next |
 | `restore-tree.png` | Restore, backups listed, Documents opened, one file checked |
 | `settings.png` | Settings |
 | `home-sr.png` | Home (up to date) in Serbian |
 | `home-sr-800x600.png` | Home (up to date) in Serbian in an 800×600 window |
-| `setup-1-folders-sr.png` | Setup step 1 in Serbian |
 | `home-dark.png` | Home (up to date), system in dark mode |
-| `setup-1-folders-dark.png` | Setup step 1, system in dark mode |
+| `setup-1-drives-dark.png` | Setup step 1, system in dark mode |
+| `setup-2-folders-dark.png` | Setup step 2 with an added folder, system in dark mode |
 | `home-800x600.png` | Home (up to date) in an 800×600 window |
-| `setup-1-folders-800x600.png` | Setup step 1 in an 800×600 window |
+| `setup-1-drives-sr-800x600.png` | Setup step 1 in Serbian in an 800×600 window |
+| `setup-2-folders-sr-800x600.png` | Setup step 2 in Serbian in an 800×600 window |
 
 Pictures are the whole page, except the 800×600 ones, which show only the window.
 
@@ -98,7 +106,7 @@ These screens don't exist in the current UI yet; the slice that builds each adds
 
 - Drive with backups found ("This drive already has N backups") — S4
 - Dialogs added to the "⋯" menu — S8
-- Setup steps of the drive-first flow (Drive · Folders · Passphrase · Done) — S4, S5
+- Free space, folder sizes and "does not fit" in setup — S5
 - First backup with test restore, "Your backup works" — S6
 - Restore redesign (when / what / where) — S7
 - Errors with a fix button — S11

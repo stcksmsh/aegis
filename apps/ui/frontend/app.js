@@ -84,24 +84,17 @@ document.getElementById("theme-toggle")?.addEventListener("click", () => {
   applyTheme();
 });
 let currentStatus = null;
-let customSources = [];
-let setupDriveCustomSources = [];
 let sessionPassphrase = null;
 let agentOnline = false;
-let wizardStep = 0;
-let wizardDismissed = false;
-let securityTouched = false;
+let setupStep = 0;
+let firstRunSeen = false;
+// Folders added with "Add a folder", in the order their cards show.
+let setupFolders = [];
 let deviceList = [];
 let partitionIndex = new Map();
 let selectedPartitionPath = null;
-let preflight = {
-  restic: false,
-  can_list: false,
-  can_mount: false,
-  can_format: false,
-  can_wipe: false,
-  platform: "linux",
-};
+// What this computer can do with drives; null until the agent answers.
+let preflight = null;
 
 const views = Array.from(document.querySelectorAll(".view"));
 const statusBanner = document.getElementById("status-banner");
@@ -120,13 +113,9 @@ let discontinueDrivePending = null;
 let renameDrivePending = null;
 let editFoldersPending = null;
 let currentView = "dashboard";
-const wizardSteps = Array.from(document.querySelectorAll(".wizard-step"));
-const wizardProgress = document.getElementById("wizard-progress");
-const wizardBack = document.getElementById("wizard-back");
-const wizardNext = document.getElementById("wizard-next");
-const wizardFinish = document.getElementById("run-first-backup");
-const wizardSkip = document.getElementById("wizard-skip");
-const browseFolder = document.getElementById("browse-folder");
+const setupSteps = Array.from(document.querySelectorAll(".setup-step"));
+const eraseOption = document.getElementById("erase-option");
+const erasePhrase = document.getElementById("erase-phrase");
 const loadingOverlay = document.getElementById("loading-overlay");
 const loadingMessage = document.getElementById("loading-message");
 
@@ -141,44 +130,21 @@ function showLoadingOverlay(message) {
   if (loadingMessage) loadingMessage.textContent = message || t("working");
   if (loadingOverlay) loadingOverlay.classList.remove("hidden");
   setBackgroundInert(true);
-  document.body.classList.add("setup-loading");
-  setSetupButtonsDisabled(true);
 }
 
 function hideLoadingOverlay() {
   if (loadingOverlay) loadingOverlay.classList.add("hidden");
   if (modalOverlay.classList.contains("hidden")) setBackgroundInert(false);
-  document.body.classList.remove("setup-loading");
-  setSetupButtonsDisabled(false);
-}
-
-function setSetupButtonsDisabled(disabled) {
-  const ids = [
-    "setup-drive-setup-btn",
-    "setup-drive-mount",
-    "setup-drive-erase-option",
-    "setup-drive-erase-phrase",
-    "setup-drive-passphrase",
-    "setup-drive-passphrase-confirm",
-    "setup-drive-label",
-    "mount-drive",
-    "erase-option",
-    "erase-phrase",
-    "drive-label",
-    "wizard-next",
-    "wizard-back",
-    "run-first-backup",
-  ];
-  ids.forEach((id) => setDisabled(id, disabled));
 }
 
 function showView(id) {
   views.forEach((view) => {
     view.classList.toggle("hidden", view.id !== id);
   });
-  document.getElementById("home-btn").classList.toggle("hidden", id === "dashboard" || id === "wizard");
+  document.getElementById("home-btn").classList.toggle("hidden", id === "dashboard" || id === "setup");
+  document.body.dataset.view = id;
   currentView = id;
-  if (id === "setup-drive") {
+  if (id === "setup") {
     fetchDevices();
     fetchPreflight();
   }
@@ -231,15 +197,12 @@ function updateActionState(status) {
   );
   const canOperate = agentOnline && resticReady;
 
-  setDisabled("run-first-backup", !canOperate || !trusted || currentDriveRunning);
   setDisabled("load-snapshots", !canOperate || !trusted);
   setDisabled("restore-run", !canOperate || !trusted);
   setDisabled("restore-selected-run", !canOperate || !trusted);
   setDisabled("eject-drive", !agentOnline || !status?.drive?.mount_path);
   setDisabled("export-recovery", !agentOnline || !trusted);
   document.getElementById("restore-hint")?.classList.toggle("hidden", !agentOnline || (driveConnected && trusted));
-  updateDeviceActions();
-  updateSetupDriveActions();
 }
 
 // The app announces an update it won't install by itself (newer version, not a fix for this
@@ -562,7 +525,7 @@ async function fetchStatus() {
     agentOnline = false;
     renderBanner(null);
     updateActionState(null);
-    document.querySelectorAll(".drive-detect-message").forEach((el) => { el.textContent = ""; });
+    renderSetup();
     console.error(err);
   }
 }
@@ -587,8 +550,8 @@ async function fetchPreflight() {
     const res = await fetch(`${API}/preflight`);
     if (!res.ok) throw new Error("preflight failed");
     preflight = await res.json();
-    renderPreflight();
-    updateDeviceActions();
+    document.querySelectorAll(".wipe-option").forEach((el) => el.classList.toggle("hidden", !preflight.can_wipe));
+    renderSetup();
   } catch (err) {
     console.error(err);
   }
@@ -654,43 +617,17 @@ document.addEventListener("change", (e) => {
 
 function renderStatus(status) {
   applyPickedInstance(status);
-  const driveDetectEls = document.querySelectorAll(".drive-detect-message");
-  const total = (status.trusted_drives || []).length;
-
-  const runningDriveIds = status.running_drive_ids || [];
-  const currentDriveRunning =
-    status.drive?.drive_id && runningDriveIds.includes(status.drive.drive_id);
-  let driveDetectText = t("waiting_for_drive");
-  if (status.running && status.drive?.trusted) {
-    driveDetectText = currentDriveRunning
-      ? t("backing_up_to", { name: status.drive.label || t("drive") })
-      : t("connected_other_backing_up", { name: status.drive.label || t("drive") });
-  } else if (!status.drive?.connected) {
-    driveDetectText = total === 0 ? "" : t("plug_in_your_aegis_drive_to_ba");
-  } else if (status.drive.trusted) {
-    driveDetectText = status.restic_available
-      ? t("connected_ready", { name: status.drive.label || t("drive") })
-      : t("name_connected", { name: status.drive.label || t("drive") });
-  } else if (!status.drive.mount_path) {
-    driveDetectText = t("a_usb_drive_is_plugged_in");
-  } else {
-    driveDetectText = t("a_usb_drive_is_plugged_in_that");
-  }
-  driveDetectEls.forEach((el) => { el.textContent = driveDetectText; });
-
   syncConfigUI(status);
 
-  // The welcome wizard is for the very first start only, not after forgetting the last drive.
-  if (!status.first_run) wizardDismissed = true;
-  if (status.first_run && !wizardDismissed) {
-    showView("wizard");
-    renderWizard();
+  // Setup opens by itself on the very first start only, not after forgetting the last drive.
+  if (!status.first_run) firstRunSeen = true;
+  if (status.first_run && !firstRunSeen) {
+    firstRunSeen = true;
+    openSetup();
   }
-  // Setup ends first_run while the wizard is up; it stays until the user leaves its last step.
-  updateWizardSummary(status);
   renderBanner(status);
   updateActionState(status);
-  applyFirstRunMode(status);
+  renderSetup();
   renderHome(status);
 }
 
@@ -1074,16 +1011,11 @@ async function pickFolder() {
   }
 }
 
-// A folder picked or typed but not yet added with Add is added when the user moves on
-// (Next, Set up, Save), so it isn't silently left out.
+// A folder picked or typed in Edit folders but not yet added with Add is added on Save, so it
+// isn't silently left out.
 function addPendingFolders() {
-  [
-    [customSources, "custom-label", "custom-path", renderCustomSources],
-    [setupDriveCustomSources, "setup-drive-custom-label", "setup-drive-custom-path", renderSetupDriveCustomSources],
-    [editFoldersCustomSources, "edit-folders-custom-label", "edit-folders-custom-path", renderEditFoldersCustomList],
-  ].forEach(([list, labelId, pathId, render]) => {
-    if (document.getElementById(pathId)?.value.trim()) addCustomFolder(list, labelId, pathId, render);
-  });
+  if (document.getElementById("edit-folders-custom-path").value.trim())
+    addCustomFolder(editFoldersCustomSources, "edit-folders-custom-label", "edit-folders-custom-path", renderEditFoldersCustomList);
 }
 
 function folderName(path) {
@@ -1122,213 +1054,77 @@ function openFolderPath(path) {
   });
 }
 
-function renderDeviceListInto(listEl, emptyEl, helpEl, updatedEl, radioName) {
-  if (!listEl) return false;
-  const empty = emptyEl || document.getElementById("setup-drive-device-empty");
-  const help = helpEl || document.getElementById("setup-drive-help");
-  const updated = updatedEl || document.getElementById("setup-drive-updated");
-  listEl.innerHTML = "";
-
-  if (!deviceList.length) {
-    if (empty) empty.classList.remove("hidden");
-    if (help) help.textContent = t("plug_in_a_usb_drive");
-    return false;
-  }
-  if (empty) empty.classList.add("hidden");
-  if (help) help.textContent = t("choose_the_drive_to_back_up_to");
-
-  let hasSelection = false;
-  deviceList.forEach((device) => {
-    const deviceTitle = `${device.model || t("usb_drive")} (${device.size})`;
-    const deviceMeta = device.removable ? "" : t("this_computer_s_own_drive");
-    const card = document.createElement("div");
-    card.className = "device-card";
-    const header = document.createElement("div");
-    header.className = "device-card-header";
-    const title = document.createElement("div");
-    title.className = "device-card-title";
-    title.textContent = deviceTitle;
-    const meta = document.createElement("div");
-    meta.className = "device-card-meta";
-    meta.textContent = deviceMeta;
-    header.appendChild(title);
-    header.appendChild(meta);
-    card.appendChild(header);
-
-    const partsToShow = (device.partitions && device.partitions.length > 0)
-      ? device.partitions
-      : [{
-          path: device.path,
-          name: device.name,
-          size: device.size,
-          fstype: null,
-          mountpoints: [],
-          _wholeDisk: true,
-        }];
-
-    const severalParts = partsToShow.length > 1;
-    partsToShow.forEach((part, partIndex) => {
-      const mountpoint = part.mountpoints?.[0] || "";
-      const subtitle = severalParts ? part.size : "";
-      const isWholeDisk = !!part._wholeDisk;
-      const row = document.createElement("label");
-      row.className = "partition-row";
-      const input = document.createElement("input");
-      input.type = "radio";
-      input.name = radioName;
-      input.value = part.path;
-      if (!device.removable) {
-        input.disabled = true;
-        row.classList.add("disabled");
-      } else {
-        if (!selectedPartitionPath) {
-          selectedPartitionPath = part.path;
-        }
-        input.checked = selectedPartitionPath === part.path;
-        if (input.checked) hasSelection = true;
-      }
-      input.addEventListener("change", () => {
-        if (!input.disabled) {
-          selectedPartitionPath = part.path;
-          console.info("[devices] selected", part.path);
-          updateDeviceActions();
-          updateSetupDriveActions();
-        }
-      });
-      const details = document.createElement("div");
-      details.className = "partition-details";
-      const titleEl = document.createElement("div");
-      titleEl.className = "partition-title";
-      titleEl.textContent = !device.removable
-        ? t("can_t_be_used_for_backups")
-        : severalParts
-        ? t("part_of_drive", { n: partIndex + 1 })
-        : t("whole_drive");
-      const sub = document.createElement("div");
-      sub.className = "partition-subtitle";
-      sub.textContent = subtitle;
-      details.appendChild(titleEl);
-      details.appendChild(sub);
-      const status = document.createElement("div");
-      status.className = "partition-status";
-      if (!device.removable) {
-        status.textContent = "";
-      } else if (isWholeDisk || !part.fstype) {
-        status.textContent = t("needs_erasing_before_aegis_can");
-        status.classList.add("warn");
-      } else {
-        status.textContent = mountpoint ? t("ready_to_use") : t("not_opened_yet");
-      }
-      row.appendChild(input);
-      row.appendChild(details);
-      row.appendChild(status);
-      card.appendChild(row);
-      if (device.removable) {
-        partitionIndex.set(part.path, {
-          device,
-          partition: part,
-          mountpoint,
-        });
-      }
-    });
-    listEl.appendChild(card);
-  });
-
-  if (!hasSelection && partitionIndex.size > 0) {
-    const first = partitionIndex.keys().next().value;
-    selectedPartitionPath = first;
-  }
-  if (selectedPartitionPath && !partitionIndex.has(selectedPartitionPath)) {
-    selectedPartitionPath = partitionIndex.keys().next().value || null;
-  }
-  return true;
-}
-
 let renderedDevicesKey = null;
 
+const USB_ICON =
+  '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="7" y="2" width="10" height="8" rx="1"/><path d="M5 10h14v8a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4z"/><path d="M10 5h.01M14 5h.01"/></svg>';
+
+// Whether other computers can read the drive as it is: [badge colour, text], or null.
+function fsBadge(fstype) {
+  const fs = (fstype || "").toLowerCase();
+  if (!fs) return ["warn", t("needs_erasing_before_aegis_can")];
+  if (["exfat", "vfat", "fat", "fat32", "msdos"].includes(fs)) return ["ok", t("works_on_windows_mac_and_linux")];
+  if (fs === "ntfs") return ["warn", t("only_readable_on", { os: "Windows" })];
+  if (["apfs", "hfs", "hfsplus"].includes(fs)) return ["warn", t("only_readable_on", { os: "Mac" })];
+  return null;
+}
+
+// The drive's model, else its volume name (Windows, macOS). A Linux device name ("sdb") says
+// nothing to a person.
+function driveName(device) {
+  return device.model || (device.path.endsWith(device.name) ? "" : device.name) || t("usb_drive");
+}
+
+// Step 1: one radio card per usable part of each drive. Internal disks are listed but never
+// picked by themselves.
 function renderDevices() {
-  const list = document.getElementById("device-list");
-  const empty = document.getElementById("device-empty");
-  const help = document.getElementById("device-help");
-  const updated = document.getElementById("device-updated");
-  if (!list || !empty) return;
   const key = JSON.stringify(deviceList);
   if (key === renderedDevicesKey) return;
   renderedDevicesKey = key;
   partitionIndex = new Map();
-  renderDeviceListInto(list, empty, help, updated, "device-partition");
-  const setupList = document.getElementById("setup-drive-device-list");
-  if (setupList) {
-    renderDeviceListInto(
-      setupList,
-      document.getElementById("setup-drive-device-empty"),
-      document.getElementById("setup-drive-help"),
-      document.getElementById("setup-drive-updated"),
-      "setup-drive-partition"
-    );
-  }
-  updateDeviceActions();
-  updateSetupDriveActions();
-}
-
-// Shows only what's missing, with what to do about it.
-function renderPreflight() {
-  const problems = {
-    restic: preflight.restic ? "" : t("aegis_is_missing_a_part_it_nee"),
-    udisks: preflight.can_mount
-      ? ""
-      : t("aegis_can_t_open_drives_by_its"),
-    exfat: preflight.can_format
-      ? ""
-      : t("aegis_can_t_erase_drives_on_th"),
-  };
-  Object.entries(problems).forEach(([key, text]) => {
-    [`preflight-${key}`, `setup-drive-preflight-${key}`].forEach((id) => {
-      const el = document.getElementById(id);
-      if (!el) return;
-      el.textContent = text;
-      el.className = `preflight-item warn${text ? "" : " hidden"}`;
+  const cards = [];
+  deviceList.forEach((device) => {
+    const parts = device.partitions?.length
+      ? device.partitions
+      : [{ path: device.path, size: device.size, fstype: null, mountpoints: [], _wholeDisk: true }];
+    parts.forEach((part, i) => {
+      partitionIndex.set(part.path, { device, partition: part, mountpoint: part.mountpoints?.[0] || "" });
+      const card = el("label", "choice-card");
+      const input = el("input");
+      input.type = "radio";
+      input.name = "setup-drive";
+      input.value = part.path;
+      input.addEventListener("change", () => {
+        selectedPartitionPath = part.path;
+        renderSetup();
+      });
+      const icon = el("span", "choice-icon");
+      icon.innerHTML = USB_ICON;
+      const text = el("span", "choice-text");
+      const name = driveName(device);
+      text.append(
+        el("span", "choice-name", parts.length > 1 ? `${name} · ${t("part_of_drive", { n: i + 1 })}` : name),
+        el("span", "choice-meta", (part.size || device.size || "").replace(/^([\d.,]+)\s*([KMGT])$/, "$1 $2B"))
+      );
+      const badges = el("span", "choice-badges");
+      const fs = fsBadge(part.fstype);
+      if (fs) badges.append(el("span", `badge ${fs[0]}`, fs[1]));
+      if (device.internal) badges.append(el("span", "badge", t("this_computer_s_own_drive")));
+      card.append(input, icon, text, badges);
+      cards.push(card);
     });
   });
-  const wipeOptions = document.querySelectorAll(".wipe-option");
-  wipeOptions.forEach((el) => el.classList.toggle("hidden", !preflight.can_wipe));
-}
-
-function updateSetupDriveActions() {
-  const mountButton = document.getElementById("setup-drive-mount");
-  const setupButton = document.getElementById("setup-drive-setup-btn");
-  const eraseOption = document.getElementById("setup-drive-erase-option");
-  const erasePhrase = document.getElementById("setup-drive-erase-phrase");
-  const status = document.getElementById("setup-drive-status");
-  const selection = getSelectedPartition();
-  const hasSelection = !!selection;
-  const mounted = !!selection?.mountpoint;
-  const hasFilesystem = !!selection?.partition?.fstype;
-  const canMount = agentOnline && preflight.can_mount;
-  const canFormat = agentOnline && preflight.can_format;
-  const canSetup = agentOnline && preflight.restic;
-  const wantsErase = !!eraseOption?.checked;
-
-  if (mountButton) {
-    mountButton.disabled = !hasSelection || !hasFilesystem;
+  document.getElementById("setup-drives").replaceChildren(...cards);
+  const lost = selectedPartitionPath && !partitionIndex.has(selectedPartitionPath);
+  if (!partitionIndex.has(selectedPartitionPath)) {
+    selectedPartitionPath = [...partitionIndex.values()].find((s) => !s.device.internal)?.partition.path || null;
   }
-  if (setupButton) {
-    setupButton.disabled = !hasSelection;
+  // The drive was unplugged on a later step: back to step 1; the folder choices stay.
+  if (lost && currentView === "setup" && (setupStep === 1 || setupStep === 2) && loadingOverlay.classList.contains("hidden")) {
+    setupStep = 0;
   }
-
-  if (status) {
-    let message = "";
-    if (!agentOnline) message = t("not_connected_to_aegis");
-    else if (!hasSelection) message = t("choose_a_drive_to_continue");
-    else if (wantsErase && !canFormat) message = t("aegis_can_t_erase_drives_on_th2");
-    else if (!mounted && !canMount) message = t("aegis_can_t_open_drives_on_thi");
-    else if (!canSetup) message = t("aegis_is_missing_a_part_it_nee");
-    else if (!mounted && !wantsErase) message = t("click_open_drive_or_tick_erase");
-    else if (wantsErase && !isEraseWord(erasePhrase?.value)) {
-      message = t("type_erase_in_the_box_to_confi");
-    } else message = t("ready_to_set_up_this_drive");
-    status.textContent = message;
-  }
+  document.querySelectorAll('input[name="setup-drive"]').forEach((i) => (i.checked = i.value === selectedPartitionPath));
+  renderSetup();
 }
 
 function getSelectedPartition() {
@@ -1336,73 +1132,183 @@ function getSelectedPartition() {
   return partitionIndex.get(selectedPartitionPath) || null;
 }
 
-function updateDeviceActions() {
-  const mountButton = document.getElementById("mount-drive");
-  const setupButton = document.getElementById("setup-drive");
-  const eraseOption = document.getElementById("erase-option");
-  const erasePhrase = document.getElementById("erase-phrase");
-  const status = document.getElementById("device-status");
-  const selection = getSelectedPartition();
-  const hasSelection = !!selection;
-  const mounted = !!selection?.mountpoint;
-  const hasFilesystem = !!selection?.partition?.fstype;
-  const canMount = agentOnline && preflight.can_mount;
-  const canFormat = agentOnline && preflight.can_format;
-  const canSetup = agentOnline && preflight.restic;
-  const wantsErase = !!eraseOption?.checked;
-
-  if (mountButton) {
-    mountButton.disabled = !hasSelection || !hasFilesystem;
-    mountButton.title = !hasSelection
-      ? t("choose_a_drive_to_open")
-      : !hasFilesystem
-      ? t("tick_erase_this_drive_first")
-      : mounted
-      ? t("already_open")
-      : !canMount
-      ? t("aegis_can_t_open_drives_on_thi")
-      : t("open_the_selected_drive");
-  }
-  if (setupButton) {
-    setupButton.disabled = !hasSelection;
-    setupButton.title = !hasSelection
-      ? t("choose_a_drive_to_continue")
-      : !canSetup
-      ? t("aegis_is_missing_a_part_it_nee")
-      : !hasFilesystem && !wantsErase
-      ? t("tick_erase_this_drive_first")
-      : !mounted && !canMount
-      ? t("aegis_can_t_open_drives_on_thi")
-      : wantsErase && !canFormat
-      ? t("aegis_can_t_erase_drives_on_th2")
-      : t("set_up_this_drive2");
-  }
-
-  if (status) {
-    let message = "";
-    if (!agentOnline) {
-      message = t("not_connected_to_aegis");
-    } else if (!hasSelection) {
-      message = t("choose_a_drive_to_continue");
-    } else if (wantsErase && !canFormat) {
-      message = t("aegis_can_t_erase_drives_on_th2");
-    } else if (!mounted && !canMount) {
-      message = t("aegis_can_t_open_drives_on_thi");
-    } else if (!canSetup) {
-      message = t("aegis_is_missing_a_part_it_nee");
-    } else if (!mounted && !wantsErase) {
-      message = t("click_open_drive_or_tick_erase");
-    } else if (wantsErase && !isEraseWord(erasePhrase?.value)) {
-      message = t("type_erase_in_the_box_to_confi");
-    } else {
-      message = t("ready_to_set_up_this_drive");
-    }
-    status.textContent = message;
-  }
+// The one thing that stops the chosen drive from being set up on this computer, or "".
+function setupProblem(sel) {
+  if (!preflight || !sel) return "";
+  if (!preflight.restic) return t("aegis_is_missing_a_part_it_nee");
+  if (eraseOption.checked && !preflight.can_format) return t("aegis_can_t_erase_drives_on_th2");
+  if ((eraseOption.checked || !sel.mountpoint) && !preflight.can_mount) return t("aegis_can_t_open_drives_on_thi");
+  return "";
 }
 
-function applyFirstRunMode(status) {
-  document.getElementById("top-actions").classList.toggle("hidden", currentView === "wizard");
+// The folders ticked on step 2, defaults first.
+function setupSources() {
+  return Array.from(document.querySelectorAll("#setup-folders input")).flatMap((box, i) =>
+    box.checked ? [i < DEFAULT_SOURCES.length ? DEFAULT_SOURCES[i] : setupFolders[i - DEFAULT_SOURCES.length]] : []
+  );
+}
+
+// First run, Add backup and the empty home all start here.
+function openSetup() {
+  setupStep = 0;
+  setupFolders = [];
+  document.querySelectorAll("#setup-folders .folder-card.custom").forEach((card) => card.remove());
+  document.querySelectorAll("#setup-folders input").forEach((box) => (box.checked = true));
+  document.getElementById("setup-name").value = "";
+  document.getElementById("setup-erase").classList.add("hidden");
+  eraseOption.checked = false;
+  erasePhrase.value = "";
+  clearPassphraseFields("passphrase", "passphrase-confirm");
+  const remember = !!(currentStatus?.first_run || currentStatus?.config?.remember_passphrase);
+  document.getElementById("remember-passphrase").checked = remember;
+  document.getElementById("paranoid-mode").checked = !remember;
+  showView("setup");
+  renderSetup();
+}
+
+function renderSetup() {
+  setupSteps.forEach((step, i) => step.classList.toggle("hidden", i !== setupStep));
+  document.querySelectorAll("#setup-steps li").forEach((li, i) => {
+    li.className = i < setupStep ? "done" : i === setupStep ? "current" : "";
+    if (i === setupStep) li.setAttribute("aria-current", "step");
+    else li.removeAttribute("aria-current");
+  });
+  const sel = getSelectedPartition();
+  const problem = setupProblem(sel);
+  const problemEl = document.getElementById("setup-problem");
+  problemEl.textContent = problem;
+  problemEl.classList.toggle("hidden", !problem);
+  const back = document.getElementById("setup-back");
+  back.textContent = t(setupStep === 3 ? "not_now" : "back");
+  back.disabled = setupStep === 0 && !!currentStatus?.first_run && !(currentStatus.trusted_drives || []).length;
+  document.getElementById("setup-erase-link").classList.toggle("hidden", setupStep !== 0);
+  const next = document.getElementById("setup-next");
+  next.textContent = t(["continue", "continue", "set_up_this_drive", "run_first_backup_now"][setupStep]);
+  next.disabled =
+    setupStep === 0 ? !sel || !!problem
+    : setupStep === 1 ? !setupSources().length
+    : setupStep === 3 ? (currentStatus?.running_drive_ids || []).includes(pickedInstanceId)
+    : false;
+  if (setupStep === 3) updateSetupSummary(currentStatus);
+}
+
+async function setupNext() {
+  const sel = getSelectedPartition();
+  if (setupStep === 0) {
+    if (!sel.partition.fstype && !eraseOption.checked) {
+      showErase();
+      return uiAlert(t("this_drive_needs_erasing_first"));
+    }
+    if (eraseOption.checked && !isEraseWord(erasePhrase.value)) return uiAlert(t("type_erase_in_the_box_to_confi"));
+  }
+  if (setupStep === 2) return finishSetup(sel);
+  if (setupStep === 3) {
+    showView("dashboard");
+    return startBackup(pickedInstanceId);
+  }
+  setupStep += 1;
+  renderSetup();
+}
+
+function setupBack() {
+  if (setupStep === 0 || setupStep === 3) return showView("dashboard");
+  setupStep -= 1;
+  renderSetup();
+}
+
+// "Erase a drive first…": the erase box, ticked, waiting for ERASE.
+function showErase() {
+  document.getElementById("setup-erase").classList.remove("hidden");
+  eraseOption.checked = true;
+  erasePhrase.focus();
+  renderSetup();
+}
+
+// "Add a folder": only the folder picker, never a typed path. A second folder with the same
+// name is told apart by its parent ("Photos (Ana)").
+async function addSetupFolder() {
+  const path = await pickFolder();
+  if (!path) return;
+  let label = folderName(path);
+  let clash = folderClash(setupFolders, label, path);
+  const parent = path.split(/[\\/]/).filter(Boolean).slice(-2, -1)[0];
+  if (clash && parent && !folderClash(setupFolders, `${label} (${parent})`, path)) {
+    label = `${label} (${parent})`;
+    clash = null;
+  }
+  if (clash) return uiAlert(clash, t("add_folder"));
+  setupFolders.push({ label, path });
+  const card = el("label", "folder-card custom");
+  const top = el("span", "folder-card-top");
+  const box = el("input");
+  box.type = "checkbox";
+  box.checked = true;
+  top.append(document.querySelector("#setup-folders svg").cloneNode(true), box);
+  card.append(top, el("span", "folder-card-name", label));
+  card.title = path;
+  document.getElementById("add-folder").before(card);
+  renderSetup();
+}
+
+// Passphrase step's Continue: erase if asked, open the drive, set it up, then step 4.
+async function finishSetup(sel) {
+  const passphrase = document.getElementById("passphrase").value;
+  const passphraseError = checkNewPassphrase(passphrase, document.getElementById("passphrase-confirm").value);
+  if (passphraseError) return uiAlert(passphraseError);
+  const erase = eraseOption.checked;
+  if (
+    erase &&
+    !(await uiConfirm(t("erase_confirm", { name: `${driveName(sel.device)} (${sel.device.size})` }), t("erase_drive"), {
+      confirmText: t("erase_drive"),
+      danger: true,
+      focusCancel: true,
+    }))
+  )
+    return;
+  const label = document.getElementById("setup-name").value.trim() || null;
+  const post = (path, body) =>
+    fetch(`${API}${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  let mountPath = erase ? null : sel.mountpoint || null;
+  let devnode = sel.partition.path;
+  try {
+    if (erase) {
+      showLoadingOverlay(t("erasing_drive"));
+      const res = await post("/drives/format", { devnode, label });
+      if (!res.ok) return uiAlert(formatErrorMessage(await res.text(), true), t("format_failed"));
+      showLoadingOverlay(t("refreshing_device_list"));
+      await fetchDevices();
+      if (sel.partition._wholeDisk) devnode = deviceList.find((d) => d.path === devnode)?.partitions?.[0]?.path || devnode;
+    }
+    if (!mountPath) {
+      showLoadingOverlay(t("opening_drive"));
+      const res = await post("/drives/mount", { devnode });
+      if (!res.ok) return uiAlert(formatErrorMessage(await res.text(), false), t("couldn_t_open_the_drive"));
+      mountPath = (await res.json()).mount_path;
+    }
+    showLoadingOverlay(t("setting_up_drive"));
+    const res = await postDriveSetup({
+      mount_path: mountPath,
+      label,
+      backup_sources: setupSources(),
+      passphrase,
+      remember_passphrase: document.getElementById("remember-passphrase").checked,
+      paranoid_mode: document.getElementById("paranoid-mode").checked,
+    });
+    if (!res) return;
+    if (!res.ok) return uiAlert(formatErrorMessage(await res.text(), false), t("setup_failed"));
+    const data = await res.json();
+    clearPassphraseFields("passphrase", "passphrase-confirm");
+    pickedInstanceId = data.drive_id;
+    setupStep = 3;
+    await fetchStatus();
+    showHandoverInfo(data);
+  } catch (err) {
+    console.error(err);
+    uiAlert(t("setup_failed_check_your_connec"));
+  } finally {
+    hideLoadingOverlay();
+    renderSetup();
+  }
 }
 
 // Settings forms are filled from the saved config once, and again after each save, never
@@ -1424,8 +1330,6 @@ function syncConfigUI(status) {
   const quickVerify = document.getElementById("quick-verify");
   const autoBackup = document.getElementById("auto-backup");
   const deepVerify = document.getElementById("deep-verify");
-  const remember = document.getElementById("remember-passphrase");
-  const paranoid = document.getElementById("paranoid-mode");
   const reminderDays = document.getElementById("reminder-days");
   const backupIntervalHours = document.getElementById("backup-interval-hours");
   if (quickVerify) quickVerify.checked = !!config.quick_verify;
@@ -1433,8 +1337,6 @@ function syncConfigUI(status) {
   if (deleteOldest) deleteOldest.checked = config.delete_oldest_when_full !== false;
   if (autoBackup) autoBackup.checked = !!config.auto_backup_on_insert;
   if (deepVerify) deepVerify.checked = !!config.deep_verify;
-  if (remember) remember.checked = !!config.remember_passphrase;
-  if (paranoid) paranoid.checked = !!config.paranoid_mode;
   if (reminderDays) reminderDays.value = config.reminder_days ?? 7;
   if (backupIntervalHours) backupIntervalHours.value = config.backup_interval_hours ?? 0;
   const settingsRemember = document.getElementById("settings-remember");
@@ -1448,38 +1350,6 @@ function syncConfigUI(status) {
     const input = document.getElementById(key.replace("_", "-"));
     if (input) input.value = retention[key] ?? 0;
   });
-  if (status.first_run && remember && paranoid && !remember.checked && !paranoid.checked) {
-    remember.checked = true;
-  }
-}
-
-function renderWizard() {
-  wizardSteps.forEach((step, index) => {
-    step.classList.toggle("hidden", index !== wizardStep);
-  });
-  if (wizardProgress) {
-    wizardProgress.textContent = t("step_of", { n: wizardStep + 1, total: wizardSteps.length });
-  }
-  // The last step comes after the drive is set up: there's nothing to go back to.
-  if (wizardBack) wizardBack.disabled = wizardStep === 0 || wizardStep === wizardSteps.length - 1;
-  if (wizardNext) {
-    wizardNext.classList.toggle("hidden", wizardStep === wizardSteps.length - 1);
-    wizardNext.textContent = wizardStep === 2 ? t("set_up_this_drive") : t("next");
-  }
-  if (wizardFinish) wizardFinish.classList.toggle("hidden", wizardStep !== wizardSteps.length - 1);
-
-  if (wizardStep === wizardSteps.length - 1) {
-    updateWizardSummary(currentStatus || { drive: { connected: false }, restic_available: false });
-  }
-
-  if (wizardStep === 1 && currentStatus?.first_run && !securityTouched) {
-    const remember = document.getElementById("remember-passphrase");
-    const paranoid = document.getElementById("paranoid-mode");
-    if (remember && paranoid) {
-      remember.checked = true;
-      paranoid.checked = false;
-    }
-  }
 }
 
 const MIN_PASSPHRASE_LENGTH = 8;
@@ -1575,8 +1445,6 @@ function wirePassphraseToggles() {
   });
 }
 
-// Shared check used before creating a new passphrase (wizard step 2 and the
-// Add-drive form). Returns an error message, or null when the passphrase is OK.
 function clearPassphraseFields(...ids) {
   ids.forEach((id) => {
     const el = document.getElementById(id);
@@ -1584,6 +1452,7 @@ function clearPassphraseFields(...ids) {
   });
 }
 
+// Check before creating a new passphrase: an error message, or null when it is OK.
 function checkNewPassphrase(passphrase, confirm) {
   if (!passphrase || passphrase.length < MIN_PASSPHRASE_LENGTH) {
     return t("passphrase_too_short", { n: MIN_PASSPHRASE_LENGTH });
@@ -1594,46 +1463,12 @@ function checkNewPassphrase(passphrase, confirm) {
   return null;
 }
 
-function validateWizardStep(step) {
-  if (step === 1) {
-    const passphrase = document.getElementById("passphrase").value;
-    const confirm = document.getElementById("passphrase-confirm").value;
-    const error = checkNewPassphrase(passphrase, confirm);
-    if (error) {
-      uiAlert(error);
-      return false;
-    }
-  }
-  return true;
-}
-
-function goWizardNext() {
-  addPendingFolders();
-  if (!validateWizardStep(wizardStep)) return;
-  if (wizardStep === 2) {
-    setupDriveFromSelection().then((ok) => {
-      if (!ok) return;
-      wizardStep = Math.min(wizardStep + 1, wizardSteps.length - 1);
-      renderWizard();
-    });
-    return;
-  }
-  wizardStep = Math.min(wizardStep + 1, wizardSteps.length - 1);
-  renderWizard();
-}
-
-function goWizardBack() {
-  wizardStep = Math.max(wizardStep - 1, 0);
-  renderWizard();
-}
-
-function updateWizardSummary(status) {
-  const summary = document.getElementById("wizard-summary");
-  if (!summary) return;
+function updateSetupSummary(status) {
+  const summary = document.getElementById("setup-summary");
   summary.innerHTML = "";
-  const sources = buildBackupSources();
+  const sources = setupSources();
   const remember = !!document.getElementById("remember-passphrase")?.checked;
-  const auto = !!status.config?.auto_backup_on_insert && remember;
+  const auto = !!status?.config?.auto_backup_on_insert && remember;
   const summaryItems = [
     t("aegis_backs_up", { folders: sources.map(shownLabel).join(", ") || t("nothing_yet_add_folders") }),
     auto
@@ -1651,37 +1486,7 @@ function updateWizardSummary(status) {
   });
 }
 
-function buildBackupSources() {
-  const sources = [];
-  if (document.getElementById("src-docs")?.checked) {
-    sources.push({ label: "Documents", path: "~/Documents" });
-  }
-  if (document.getElementById("src-pics")?.checked) {
-    sources.push({ label: "Pictures", path: "~/Pictures" });
-  }
-  if (document.getElementById("src-desktop")?.checked) {
-    sources.push({ label: "Desktop", path: "~/Desktop" });
-  }
-  customSources.forEach((item) => sources.push(item));
-  return sources;
-}
-
-function buildSetupDriveBackupSources() {
-  const sources = [];
-  if (document.getElementById("setup-drive-src-docs")?.checked) {
-    sources.push({ label: "Documents", path: "~/Documents" });
-  }
-  if (document.getElementById("setup-drive-src-pics")?.checked) {
-    sources.push({ label: "Pictures", path: "~/Pictures" });
-  }
-  if (document.getElementById("setup-drive-src-desktop")?.checked) {
-    sources.push({ label: "Desktop", path: "~/Desktop" });
-  }
-  setupDriveCustomSources.forEach((item) => sources.push(item));
-  return sources;
-}
-
-// Folder chips (wizard, Add backup, Edit folders): name · location, rename (✎) and remove (×).
+// Folder chips (Edit folders): name · location, rename (✎) and remove (×).
 function renderFolderChips(listEl, list, rerender) {
   if (!listEl) return;
   listEl.innerHTML = "";
@@ -1760,17 +1565,6 @@ function folderClash(list, label, path, skip) {
   return null;
 }
 
-function renderSetupDriveCustomSources() {
-  renderFolderChips(document.getElementById("setup-drive-custom-list"), setupDriveCustomSources, renderSetupDriveCustomSources);
-}
-
-function renderCustomSources() {
-  renderFolderChips(document.getElementById("custom-list"), customSources, () => {
-    renderCustomSources();
-    updateWizardSummary(currentStatus || { drive: { connected: false } });
-  });
-}
-
 function splitList(id) {
   return (document.getElementById(id)?.value || "")
     .split(",")
@@ -1814,15 +1608,6 @@ function advancedPayload() {
       keep_yearly: keep("keep-yearly", "keep_yearly"),
       min_snapshots: saved.min_snapshots ?? 3,
     },
-  };
-}
-
-// First-run wizard: folders and passphrase choice.
-function wizardPayload() {
-  return {
-    backup_sources: buildBackupSources(),
-    remember_passphrase: document.getElementById("remember-passphrase").checked,
-    paranoid_mode: document.getElementById("paranoid-mode").checked,
   };
 }
 
@@ -1948,351 +1733,12 @@ async function postDriveSetup(payload) {
   return send({ ...payload, new_instance: true });
 }
 
-// Returns true only when the drive was set up.
-async function setupDriveWithMount(mountPath) {
-  if (!mountPath) {
-    uiAlert(t("the_drive_isn_t_open_yet_click"));
-    return false;
-  }
-  if (!currentStatus?.restic_available) {
-    uiAlert(t("aegis_is_missing_a_part_it_nee"));
-    return false;
-  }
-
-  const passphrase = document.getElementById("passphrase").value;
-  const confirm = document.getElementById("passphrase-confirm").value;
-  const passphraseError = checkNewPassphrase(passphrase, confirm);
-  if (passphraseError) {
-    uiAlert(passphraseError);
-    return false;
-  }
-
-  const payload = {
-    mount_path: mountPath,
-    label: document.getElementById("drive-label")?.value?.trim() || null,
-    backup_sources: buildBackupSources(),
-    passphrase,
-    remember_passphrase: document.getElementById("remember-passphrase").checked,
-    paranoid_mode: document.getElementById("paranoid-mode").checked,
-  };
-
-  const res = await postDriveSetup(payload);
-  if (!res) return false;
-
-  if (res.ok) {
-    const data = await res.json();
-    await saveConfig(wizardPayload());
-    if (currentStatus?.drive) {
-      currentStatus.drive.trusted = true;
-      currentStatus.drive.drive_id = data.drive_id;
-      pickedInstanceId = data.drive_id;
-      showHandoverInfo(data);
-      currentStatus.drive.label = currentStatus.drive.label || payload.label;
-    }
-    renderStatus(currentStatus);
-    clearPassphraseFields("passphrase", "passphrase-confirm");
-    return true;
-  }
-  const detail = await res.text();
-  uiAlert(
-    detail && detail.trim() ? detail.trim() : t("drive_setup_failed_check_the_p"),
-    t("setup_failed")
-  );
-  return false;
-}
-
 function formatErrorMessage(detail, forFormat) {
   const lower = (detail || "").toLowerCase();
   if (lower.includes("authorization") || lower.includes("not authorized")) {
     return t("aegis_needs_your_computer_s_pa");
   }
   return detail && detail.trim() ? detail.trim() : (forFormat ? t("formatting_failed") : t("something_went_wrong_please_tr"));
-}
-
-async function setupDriveFromSelectionForAddDrive() {
-  try {
-    const selection = getSelectedPartition();
-    if (!selection) {
-      uiAlert(t("choose_a_drive_first"));
-      return;
-    }
-    if (!preflight.restic) {
-      uiAlert(t("aegis_is_missing_a_part_it_nee"));
-      return;
-    }
-    const passphrase = document.getElementById("setup-drive-passphrase")?.value ?? "";
-    const confirm = document.getElementById("setup-drive-passphrase-confirm")?.value ?? "";
-    const passphraseError = checkNewPassphrase(passphrase, confirm);
-    if (passphraseError) {
-      uiAlert(passphraseError);
-      return;
-    }
-    const eraseOption = document.getElementById("setup-drive-erase-option");
-    const erasePhrase = document.getElementById("setup-drive-erase-phrase");
-    const shouldErase = !!eraseOption?.checked;
-
-    let mountPath = selection.mountpoint || null;
-    let devnodeToMount = selection.partition.path;
-    const wasWholeDisk = !!selection.partition._wholeDisk;
-
-    if (shouldErase) {
-      const canFormat = preflight.can_format;
-      if (!canFormat) {
-        uiAlert(
-          t("aegis_can_t_erase_drives_on_th3")
-        );
-        return;
-      }
-      const confirmErase = (erasePhrase?.value || "").trim();
-      if (!isEraseWord(confirmErase)) {
-        uiAlert(t("type_erase_in_the_box_to_confi"));
-        return;
-      }
-      const confirmMsg =
-        t("erase_confirm", { name: `${selection.device.model || t("usb_drive")} (${selection.device.size})` });
-      if (!(await uiConfirm(confirmMsg, t("erase_drive"), { confirmText: t("erase_drive"), danger: true, focusCancel: true }))) {
-        return;
-      }
-    }
-
-    showLoadingOverlay(t("preparing"));
-
-    try {
-      if (shouldErase) {
-        showLoadingOverlay(t("erasing_drive"));
-        const res = await fetch(`${API}/drives/format`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            devnode: selection.partition.path,
-            label: document.getElementById("setup-drive-label")?.value || null,
-          }),
-        });
-        if (!res.ok) {
-          const detail = await res.text();
-          uiAlert(formatErrorMessage(detail, true), t("format_failed"));
-          return;
-        }
-        showLoadingOverlay(t("refreshing_device_list"));
-        await fetchDevices();
-        mountPath = null;
-        if (wasWholeDisk) {
-          const device = deviceList.find((d) => d.path === selection.partition.path);
-          if (device?.partitions?.length > 0) {
-            devnodeToMount = device.partitions[0].path;
-          }
-        }
-      }
-
-      if (!selection.partition.fstype && !shouldErase) {
-        await uiAlert(t("this_drive_needs_erasing_first"));
-        return;
-      }
-
-      if (!mountPath) {
-        if (!preflight.can_mount) {
-          uiAlert(t("aegis_can_t_open_drives_on_thi"));
-          return;
-        }
-        showLoadingOverlay(t("opening_drive"));
-        const mountRes = await fetch(`${API}/drives/mount`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ devnode: devnodeToMount }),
-        });
-        if (!mountRes.ok) {
-          const detail = await mountRes.text();
-          uiAlert(formatErrorMessage(detail, false), t("couldn_t_open_the_drive"));
-          return;
-        }
-        const data = await mountRes.json();
-        mountPath = data.mount_path;
-        await fetchDevices();
-        await fetchStatus();
-      }
-
-    addPendingFolders();
-    const labelRaw = document.getElementById("setup-drive-label")?.value?.trim();
-    const payload = {
-      mount_path: mountPath,
-      label: labelRaw || null,
-      backup_sources: buildSetupDriveBackupSources(),
-      passphrase,
-      // Keep this computer's passphrase choice (Settings), don't change it per drive.
-      remember_passphrase: !!currentStatus?.config?.remember_passphrase,
-      paranoid_mode: !!currentStatus?.config?.paranoid_mode,
-    };
-
-    showLoadingOverlay(t("setting_up_drive"));
-    const res = await postDriveSetup(payload);
-    if (!res) return;
-
-    if (res.ok) {
-      const data = await res.json();
-      await fetchStatus();
-      if (currentStatus?.drive) {
-        currentStatus.drive.trusted = true;
-        currentStatus.drive.drive_id = data.drive_id;
-        pickedInstanceId = data.drive_id;
-        showHandoverInfo(data);
-        currentStatus.drive.label = currentStatus.drive.label || payload.label;
-      }
-      renderStatus(currentStatus);
-      clearPassphraseFields("setup-drive-passphrase", "setup-drive-passphrase-confirm");
-      showView("dashboard");
-    } else {
-      const detail = await res.text();
-      uiAlert(formatErrorMessage(detail, false) || t("drive_setup_failed_check_the_p"), t("setup_failed"));
-    }
-    } finally {
-      hideLoadingOverlay();
-    }
-  } catch (err) {
-    hideLoadingOverlay();
-    console.error(err);
-    uiAlert(t("setup_failed_check_your_connec"));
-  }
-}
-
-async function mountSelectedPartition() {
-  try {
-    const selection = getSelectedPartition();
-    if (!selection) {
-      uiAlert(t("choose_a_drive_first"));
-      return;
-    }
-    if (!preflight.can_mount) {
-      uiAlert(t("aegis_can_t_open_drives_on_thi"));
-      return;
-    }
-    const res = await fetch(`${API}/drives/mount`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ devnode: selection.partition.path }),
-    });
-    if (!res.ok) {
-      const detail = await res.text();
-      uiAlert(
-        detail === "authorization required"
-          ? t("aegis_needs_your_computer_s_pa")
-          : detail.trim() || t("couldn_t_open_the_drive_unplug")
-      );
-      return;
-    }
-    await fetchStatus();
-    await fetchDevices();
-  } catch (err) {
-    console.error(err);
-    uiAlert(t("couldn_t_open_the_drive_due_to"));
-  }
-}
-
-async function setupDriveFromSelection() {
-  try {
-    const selection = getSelectedPartition();
-    if (!selection) {
-      uiAlert(t("choose_a_drive_first"));
-      return false;
-    }
-    if (!preflight.restic) {
-      uiAlert(t("aegis_is_missing_a_part_it_nee"));
-      return false;
-    }
-    const eraseOption = document.getElementById("erase-option");
-    const erasePhrase = document.getElementById("erase-phrase");
-    const shouldErase = !!eraseOption?.checked;
-
-    let mountPath = selection.mountpoint || null;
-    let devnodeToMount = selection.partition.path;
-    const wasWholeDisk = !!selection.partition._wholeDisk;
-
-    if (shouldErase) {
-      const canFormat = preflight.can_format;
-      if (!canFormat) {
-        uiAlert(
-          t("aegis_can_t_erase_drives_on_th3")
-        );
-        return false;
-      }
-      const confirm = (erasePhrase?.value || "").trim();
-      if (!isEraseWord(confirm)) {
-        uiAlert(t("type_erase_in_the_box_to_confi"));
-        return false;
-      }
-      const confirmMsg =
-        t("erase_confirm", { name: `${selection.device.model || t("usb_drive")} (${selection.device.size})` });
-      if (!(await uiConfirm(confirmMsg, t("erase_drive"), { confirmText: t("erase_drive"), danger: true, focusCancel: true }))) {
-        return false;
-      }
-    }
-
-    showLoadingOverlay(t("preparing"));
-
-    try {
-      if (shouldErase) {
-        showLoadingOverlay(t("erasing_drive"));
-        const res = await fetch(`${API}/drives/format`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            devnode: selection.partition.path,
-            label: document.getElementById("drive-label").value || null,
-          }),
-        });
-        if (!res.ok) {
-          const detail = await res.text();
-          uiAlert(formatErrorMessage(detail, true), t("format_failed"));
-          return false;
-        }
-        showLoadingOverlay(t("refreshing_device_list"));
-        await fetchDevices();
-        mountPath = null;
-        if (wasWholeDisk) {
-          const device = deviceList.find((d) => d.path === selection.partition.path);
-          if (device?.partitions?.length > 0) {
-            devnodeToMount = device.partitions[0].path;
-          }
-        }
-      }
-
-      if (!selection.partition.fstype && !shouldErase) {
-        await uiAlert(t("this_drive_needs_erasing_first"));
-        return false;
-      }
-
-      if (!mountPath) {
-        if (!preflight.can_mount) {
-          uiAlert(t("aegis_can_t_open_drives_on_thi"));
-          return false;
-        }
-        showLoadingOverlay(t("opening_drive"));
-        const mountRes = await fetch(`${API}/drives/mount`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ devnode: devnodeToMount }),
-        });
-        if (!mountRes.ok) {
-          const detail = await mountRes.text();
-          uiAlert(formatErrorMessage(detail, false), t("couldn_t_open_the_drive"));
-          return false;
-        }
-        const data = await mountRes.json();
-        mountPath = data.mount_path;
-        await fetchDevices();
-        await fetchStatus();
-      }
-
-      showLoadingOverlay(t("setting_up_drive"));
-      return await setupDriveWithMount(mountPath);
-    } finally {
-      hideLoadingOverlay();
-    }
-  } catch (err) {
-    hideLoadingOverlay();
-    console.error(err);
-    uiAlert(t("setup_failed_check_your_connec"));
-    return false;
-  }
 }
 
 // Backups on the plugged-in drive that could start now (set up here, not already running).
@@ -2672,46 +2118,32 @@ function showToast(message) {
 function setupListeners() {
   console.info("[init] setupListeners called");
   [
-    ["add-backup-btn", "setup-drive"],
-    ["home-empty-add", "setup-drive"],
     ["settings-btn", "settings"],
     ["open-advanced", "advanced"],
     ["home-btn", "dashboard"],
   ].forEach(([id, view]) => document.getElementById(id).addEventListener("click", () => showView(view)));
+  ["add-backup-btn", "home-empty-add"].forEach((id) => document.getElementById(id).addEventListener("click", openSetup));
+  document.getElementById("setup-next").addEventListener("click", setupNext);
+  document.getElementById("setup-back").addEventListener("click", setupBack);
+  document.getElementById("setup-erase-link").addEventListener("click", showErase);
+  document.getElementById("add-folder").addEventListener("click", addSetupFolder);
+  document.getElementById("setup-folders").addEventListener("change", renderSetup);
+  [eraseOption, erasePhrase].forEach((input) => input.addEventListener("input", renderSetup));
 
   wirePassphraseToggles();
   wirePassphraseMeter("passphrase", "passphrase-meter-bar", "passphrase-meter-label");
-  wirePassphraseMeter(
-    "setup-drive-passphrase",
-    "setup-drive-passphrase-meter-bar",
-    "setup-drive-passphrase-meter-label"
-  );
 
-  const wizardAdd = () => {
-    addCustomFolder(customSources, "custom-label", "custom-path", renderCustomSources);
-    updateWizardSummary(currentStatus || { drive: { connected: false } });
-  };
-  const addDriveAdd = () =>
-    addCustomFolder(setupDriveCustomSources, "setup-drive-custom-label", "setup-drive-custom-path", renderSetupDriveCustomSources);
-  document.getElementById("add-custom").addEventListener("click", wizardAdd);
-  document.getElementById("setup-drive-add-custom").addEventListener("click", addDriveAdd);
-  const editFoldersAdd = () =>
-    addCustomFolder(editFoldersCustomSources, "edit-folders-custom-label", "edit-folders-custom-path", renderEditFoldersCustomList);
-  document.getElementById("edit-folders-add-custom").addEventListener("click", editFoldersAdd);
+  document.getElementById("edit-folders-add-custom").addEventListener("click", () =>
+    addCustomFolder(editFoldersCustomSources, "edit-folders-custom-label", "edit-folders-custom-path", renderEditFoldersCustomList)
+  );
   // Browse… fills in the location (and the name, if empty); Add adds it.
-  [
-    ["browse-folder", "custom-path", "custom-label", "add-custom"],
-    ["setup-drive-browse", "setup-drive-custom-path", "setup-drive-custom-label", "setup-drive-add-custom"],
-    ["edit-folders-browse", "edit-folders-custom-path", "edit-folders-custom-label", "edit-folders-add-custom"],
-  ].forEach(([buttonId, pathId, labelId, addId]) => {
-    document.getElementById(buttonId).addEventListener("click", async () => {
-      const path = await pickFolder();
-      if (!path) return;
-      document.getElementById(pathId).value = path;
-      const labelEl = document.getElementById(labelId);
-      if (!labelEl.value.trim()) labelEl.value = folderName(path);
-      document.getElementById(addId).focus();
-    });
+  document.getElementById("edit-folders-browse").addEventListener("click", async () => {
+    const path = await pickFolder();
+    if (!path) return;
+    document.getElementById("edit-folders-custom-path").value = path;
+    const labelEl = document.getElementById("edit-folders-custom-label");
+    if (!labelEl.value.trim()) labelEl.value = folderName(path);
+    document.getElementById("edit-folders-add-custom").focus();
   });
   [
     ["restore-browse", "restore-target"],
@@ -2722,76 +2154,6 @@ function setupListeners() {
       if (path) document.getElementById(inputId).value = path;
     });
   });
-
-  const mountDrive = document.getElementById("mount-drive");
-  if (mountDrive)
-    mountDrive.addEventListener("click", (event) => {
-      event.preventDefault();
-      console.info("[click] mount drive");
-      mountSelectedPartition();
-    });
-  else console.warn("[init] mount-drive button not found");
-
-  const setupDriveSetupBtn = document.getElementById("setup-drive-setup-btn");
-  if (setupDriveSetupBtn) {
-    setupDriveSetupBtn.addEventListener("click", (event) => {
-      event.preventDefault();
-      setupDriveFromSelectionForAddDrive();
-    });
-  }
-  const setupDriveMountBtn = document.getElementById("setup-drive-mount");
-  if (setupDriveMountBtn) {
-    setupDriveMountBtn.addEventListener("click", (event) => {
-      event.preventDefault();
-      mountSelectedPartition();
-    });
-  }
-  const setupDriveEraseOption = document.getElementById("setup-drive-erase-option");
-  const setupDriveErasePhraseField = document.getElementById("setup-drive-erase-phrase-field");
-  if (setupDriveEraseOption) {
-    setupDriveEraseOption.addEventListener("change", () => {
-      if (setupDriveErasePhraseField) setupDriveErasePhraseField.classList.toggle("hidden", !setupDriveEraseOption.checked);
-      updateSetupDriveActions();
-    });
-  }
-  const setupDriveErasePhrase = document.getElementById("setup-drive-erase-phrase");
-  if (setupDriveErasePhrase) setupDriveErasePhrase.addEventListener("input", updateSetupDriveActions);
-
-
-  const erasePhrase = document.getElementById("erase-phrase");
-  if (erasePhrase) erasePhrase.addEventListener("input", updateDeviceActions);
-  const eraseOption = document.getElementById("erase-option");
-  if (eraseOption)
-    eraseOption.addEventListener("change", () => {
-      const field = document.getElementById("erase-phrase-field");
-      if (field) field.classList.toggle("hidden", !eraseOption.checked);
-      updateDeviceActions();
-    });
-  if (eraseOption) {
-    const field = document.getElementById("erase-phrase-field");
-    if (field) field.classList.toggle("hidden", !eraseOption.checked);
-  }
-  document.getElementById("run-first-backup").addEventListener("click", async () => {
-    if (!(await saveConfig(wizardPayload()))) return;
-    wizardDismissed = true;
-    showView("dashboard");
-    applyFirstRunMode(currentStatus);
-    await startBackup();
-  });
-  if (wizardBack) wizardBack.addEventListener("click", goWizardBack);
-  if (wizardNext)
-    wizardNext.addEventListener("click", (event) => {
-      event.preventDefault();
-      console.info("[click] wizard next");
-      goWizardNext();
-    });
-  else console.warn("[init] wizard-next button not found");
-  if (wizardSkip)
-    wizardSkip.addEventListener("click", () => {
-      wizardDismissed = true;
-      showView("dashboard");
-      applyFirstRunMode(currentStatus);
-    });
 
   document.getElementById("eject-drive").addEventListener("click", () =>
     withBusy("eject-drive", t("ejecting"), ejectDrive)
@@ -2816,16 +2178,9 @@ function setupListeners() {
     )
   );
 
-  const remember = document.getElementById("remember-passphrase");
   const paranoid = document.getElementById("paranoid-mode");
   paranoid.addEventListener("change", () => {
-    if (paranoid.checked) remember.checked = false;
     if (paranoid.checked) sessionPassphrase = null;
-    securityTouched = true;
-  });
-  remember.addEventListener("change", () => {
-    if (remember.checked) paranoid.checked = false;
-    securityTouched = true;
   });
 
   document.getElementById("loading-cancel").addEventListener("click", () => {

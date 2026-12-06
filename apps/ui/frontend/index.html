@@ -12,7 +12,14 @@
         <div class="brand">
           <img class="logo" src="logo.svg" alt="" />
           <span class="brand-name">Aegis</span>
+          <span class="brand-name setup-only" data-i18n="new_backup"></span>
         </div>
+        <ol class="setup-steps setup-only" id="setup-steps">
+          <li><span class="step-dot">1</span><span data-i18n="drive"></span></li>
+          <li><span class="step-dot">2</span><span data-i18n="step_folders"></span></li>
+          <li><span class="step-dot">3</span><span data-i18n="passphrase"></span></li>
+          <li><span class="step-dot">4</span><span data-i18n="step_done"></span></li>
+        </ol>
         <div class="top-actions" id="top-actions">
           <button class="btn secondary" id="add-backup-btn" type="button" data-i18n="add_backup"></button>
           <button class="icon-btn" id="theme-toggle" type="button" data-i18n-aria="theme_match_system" data-i18n-title="theme_match_system">◐</button>
@@ -30,191 +37,88 @@
 
       <main>
         <button class="btn ghost hidden" id="home-btn" type="button" data-i18n="back"></button>
-        <section id="wizard" class="view hidden">
-          <div class="panel">
-            <h1 data-i18n="welcome_to_aegis"></h1>
-            <p class="lead" data-i18n="aegis_protects_your_files_by_e"></p>
-            <div class="wizard-progress" id="wizard-progress" data-i18n="step_1_of_4"></div>
-            <div class="step-grid">
-              <div class="step-card wizard-step" data-step="0">
-                <div class="step-label" data-i18n="step_1"></div>
-                <h2 data-i18n="select_what_to_protect"></h2>
-                <div class="toggle-list">
-                  <label><input type="checkbox" id="src-docs" checked /> <span data-i18n="documents"></span> <span class="muted">(~/Documents)</span></label>
-                  <label><input type="checkbox" id="src-pics" checked /> <span data-i18n="pictures"></span> <span class="muted">(~/Pictures)</span></label>
-                  <label><input type="checkbox" id="src-desktop" checked /> <span data-i18n="desktop"></span> <span class="muted">(~/Desktop)</span></label>
-                </div>
-                <div class="field-row">
-                  <input id="custom-label" type="text" data-i18n-placeholder="name_optional" data-i18n-aria="folder_name" />
-                  <input id="custom-path" type="text" data-i18n-placeholder="folder_location" data-i18n-aria="folder_location" />
-                  <button class="btn ghost" id="browse-folder" type="button" data-i18n="browse"></button>
-                  <button class="btn secondary" id="add-custom" type="button" data-i18n="add"></button>
-                </div>
-                <ul id="custom-list" class="chip-list"></ul>
-              </div>
-
-              <div class="step-card wizard-step hidden" data-step="1">
-                <div class="step-label" data-i18n="step_2"></div>
-                <h2 data-i18n="security_setup"></h2>
-                <p class="muted" data-i18n="your_passphrase_unlocks_the_ba"></p>
-                <p class="callout" data-i18n="write_your_passphrase_down_and"></p>
-                <p class="muted" data-i18n="already_used_this_drive_with_a"></p>
-                <div class="field">
-                  <label for="passphrase" data-i18n="passphrase"></label>
-                  <div class="password-field">
-                    <input id="passphrase" type="password" data-i18n-placeholder="type_a_passphrase" autocomplete="new-password" aria-describedby="passphrase-meter-label" />
-                    <button type="button" class="password-toggle" data-toggle-for="passphrase" data-i18n-aria="show_passphrase" data-i18n="show"></button>
-                  </div>
-                  <p class="muted passphrase-hint" data-i18n="use_4_random_words_e_g_maple_o"></p>
-                  <div class="passphrase-meter" aria-live="polite">
-                    <div class="passphrase-meter-track"><div class="passphrase-meter-bar" id="passphrase-meter-bar"></div></div>
-                    <span class="passphrase-meter-label" id="passphrase-meter-label"></span>
-                  </div>
-                </div>
-                <div class="field">
-                  <label for="passphrase-confirm" data-i18n="confirm_passphrase"></label>
-                  <div class="password-field">
-                    <input id="passphrase-confirm" type="password" data-i18n-placeholder="re_enter_passphrase" autocomplete="new-password" />
-                    <button type="button" class="password-toggle" data-toggle-for="passphrase-confirm" data-i18n-aria="show_passphrase" data-i18n="show"></button>
-                  </div>
-                </div>
-                <label class="checkbox">
-                  <input id="remember-passphrase" type="radio" name="wizard-passphrase-mode" checked /> <span data-i18n="remember_my_passphrase_on_this"></span>
-                </label>
-                <label class="checkbox">
-                  <input id="paranoid-mode" type="radio" name="wizard-passphrase-mode" /> <span data-i18n="ask_for_my_passphrase_every_ti"></span>
-                </label>
-              </div>
-
-              <div class="step-card wizard-step hidden" data-step="2">
-                <div class="step-label" data-i18n="step_3"></div>
-                <h2 data-i18n="connect_your_usb_drive"></h2>
-                <p class="muted" data-i18n="plug_in_the_usb_drive_you_want"></p>
-                <div class="drive-detect drive-detect-message" data-i18n="waiting_for_drive"></div>
-                <div class="device-panel">
-                  <div class="device-panel-header">
-                    <div class="device-panel-title" data-i18n="available_drives"></div>
-                    <div class="device-panel-subtitle" id="device-help" data-i18n="plug_in_a_usb_drive"></div>
-                    <div class="device-panel-subtitle" id="device-status"></div>
-                  </div>
-                  <div class="preflight" id="preflight">
-                    <div class="preflight-item hidden" id="preflight-restic"></div>
-                    <div class="preflight-item hidden" id="preflight-udisks"></div>
-                    <div class="preflight-item hidden" id="preflight-exfat"></div>
-                  </div>
-                  <div id="device-empty" class="muted hidden" data-i18n="no_usb_drive_found_yet_plug_on"></div>
-                  <div id="device-list" class="device-list"></div>
-                </div>
-                <div class="field">
-                  <label for="drive-label" data-i18n="name_optional"></label>
-                  <input id="drive-label" type="text" data-i18n-placeholder="work_backup" />
-                </div>
-                <div class="device-actions">
-                  <button class="btn secondary" id="mount-drive" type="button" data-i18n="open_drive"></button>
-                </div>
-                <div class="device-danger">
-                  <label class="checkbox">
-                    <input id="erase-option" type="checkbox" /> <span data-i18n="erase_this_drive_and_prepare_i"></span>
-                  </label>
-                  <label class="field hidden" id="erase-phrase-field">
-                    <span data-i18n="type_erase_to_confirm"></span>
-                    <input id="erase-phrase" type="text" data-i18n-aria="type_erase_to_confirm" />
-                  </label>
-                </div>
-              </div>
-
-              <div class="step-card wizard-step hidden" data-step="3">
-                <div class="step-label" data-i18n="step_4"></div>
-                <h2 data-i18n="what_happens_next"></h2>
-                <ul class="summary" id="wizard-summary"></ul>
-              </div>
-            </div>
-            <div class="wizard-actions">
-              <div class="wizard-actions-left">
-                <button class="btn ghost" id="wizard-back" data-i18n="back"></button>
-                <button class="btn ghost" id="wizard-skip" data-i18n="skip_for_now"></button>
-              </div>
-              <div class="wizard-actions-right">
-                <button class="btn primary" id="wizard-next" data-i18n="next"></button>
-                <button class="btn primary hidden" id="run-first-backup" data-i18n="run_first_backup_now"></button>
-              </div>
+        <section id="setup" class="view hidden">
+          <div class="setup-step" data-step="0">
+            <h1 data-i18n="connect_your_usb_drive"></h1>
+            <p class="lead" data-i18n="plug_in_the_usb_drive_you_want"></p>
+            <div class="choice-list" id="setup-drives" role="radiogroup" data-i18n-aria="drive"></div>
+            <p class="setup-problem hidden" id="setup-problem" role="status"></p>
+            <p class="setup-hint">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5"/><path d="M12 16h.01"/></svg>
+              <span data-i18n="don_t_see_your_drive_unplug_it"></span>
+            </p>
+            <div class="device-danger hidden" id="setup-erase">
+              <label class="checkbox">
+                <input id="erase-option" type="checkbox" /> <span data-i18n="erase_this_drive_and_prepare_i"></span>
+              </label>
+              <label class="field">
+                <span data-i18n="type_erase_to_confirm"></span>
+                <input id="erase-phrase" type="text" data-i18n-aria="type_erase_to_confirm" />
+              </label>
             </div>
           </div>
-        </section>
 
-        <section id="setup-drive" class="view hidden">
-          <div class="panel">
-            <h1 data-i18n="add_a_backup"></h1>
-            <p class="lead" data-i18n="back_up_to_a_usb_drive_a_new_o"></p>
-            <div class="device-panel">
-              <div class="device-panel-header">
-                <div class="device-panel-title" data-i18n="available_drives"></div>
-                <div class="device-panel-subtitle" id="setup-drive-help" data-i18n="plug_in_a_usb_drive"></div>
-                <div class="device-panel-subtitle" id="setup-drive-status"></div>
-              </div>
-              <div class="preflight" id="setup-drive-preflight">
-                <div class="preflight-item hidden" id="setup-drive-preflight-restic"></div>
-                <div class="preflight-item hidden" id="setup-drive-preflight-udisks"></div>
-                <div class="preflight-item hidden" id="setup-drive-preflight-exfat"></div>
-              </div>
-              <div id="setup-drive-device-empty" class="muted hidden" data-i18n="no_usb_drive_found_yet_plug_on"></div>
-              <div id="setup-drive-device-list" class="device-list"></div>
+          <div class="setup-step hidden" data-step="1">
+            <h1 data-i18n="what_to_back_up_to_this_drive"></h1>
+            <p class="lead" data-i18n="choose_which_folders_to_back_u"></p>
+            <div class="folder-choices" id="setup-folders">
+              <label class="folder-card"><span class="folder-card-top"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><input type="checkbox" id="src-docs" checked /></span><span class="folder-card-name" data-i18n="documents"></span></label>
+              <label class="folder-card"><span class="folder-card-top"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><input type="checkbox" id="src-pics" checked /></span><span class="folder-card-name" data-i18n="pictures"></span></label>
+              <label class="folder-card"><span class="folder-card-top"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><input type="checkbox" id="src-desktop" checked /></span><span class="folder-card-name" data-i18n="desktop"></span></label>
+              <button class="folder-card add" id="add-folder" type="button"><span class="folder-card-plus" aria-hidden="true">+</span><span data-i18n="add_folder"></span></button>
             </div>
-            <div class="field">
-              <label for="setup-drive-label" data-i18n="name_optional"></label>
-              <input id="setup-drive-label" type="text" data-i18n-placeholder="e_g_work_backup" />
+            <div class="setup-name-row">
+              <label class="field setup-name">
+                <span data-i18n="name_optional"></span>
+                <input id="setup-name" type="text" data-i18n-placeholder="e_g_work_backup" />
+              </label>
             </div>
-            <h2 class="step-label" style="margin-top: 20px;" data-i18n="what_to_back_up_to_this_drive"></h2>
-            <p class="muted" data-i18n="choose_which_folders_to_back_u"></p>
-            <div class="toggle-list">
-              <label><input type="checkbox" id="setup-drive-src-docs" checked /> <span data-i18n="documents"></span> <span class="muted">(~/Documents)</span></label>
-              <label><input type="checkbox" id="setup-drive-src-pics" checked /> <span data-i18n="pictures"></span> <span class="muted">(~/Pictures)</span></label>
-              <label><input type="checkbox" id="setup-drive-src-desktop" checked /> <span data-i18n="desktop"></span> <span class="muted">(~/Desktop)</span></label>
-            </div>
-            <div class="field-row">
-              <input id="setup-drive-custom-label" type="text" data-i18n-placeholder="name_optional" data-i18n-aria="folder_name" />
-              <input id="setup-drive-custom-path" type="text" data-i18n-placeholder="folder_location" data-i18n-aria="folder_location" />
-              <button class="btn ghost" id="setup-drive-browse" type="button" data-i18n="browse"></button>
-              <button class="btn secondary" id="setup-drive-add-custom" type="button" data-i18n="add"></button>
-            </div>
-            <ul id="setup-drive-custom-list" class="chip-list"></ul>
-            <h2 class="step-label" style="margin-top: 24px;" data-i18n="passphrase_for_this_drive"></h2>
-            <p class="muted" data-i18n="your_passphrase_encrypts_the_b"></p>
+          </div>
+
+          <div class="setup-step hidden" data-step="2">
+            <h1 data-i18n="security_setup"></h1>
+            <p class="lead" data-i18n="your_passphrase_unlocks_the_ba"></p>
             <p class="callout" data-i18n="write_your_passphrase_down_and"></p>
             <p class="muted" data-i18n="already_used_this_drive_with_a"></p>
             <div class="field">
-              <label for="setup-drive-passphrase" data-i18n="passphrase"></label>
+              <label for="passphrase" data-i18n="passphrase"></label>
               <div class="password-field">
-                <input id="setup-drive-passphrase" type="password" data-i18n-placeholder="type_a_passphrase" autocomplete="new-password" aria-describedby="setup-drive-passphrase-meter-label" />
-                <button type="button" class="password-toggle" data-toggle-for="setup-drive-passphrase" data-i18n-aria="show_passphrase" data-i18n="show"></button>
+                <input id="passphrase" type="password" data-i18n-placeholder="type_a_passphrase" autocomplete="new-password" aria-describedby="passphrase-meter-label" />
+                <button type="button" class="password-toggle" data-toggle-for="passphrase" data-i18n-aria="show_passphrase" data-i18n="show"></button>
               </div>
               <p class="muted passphrase-hint" data-i18n="use_4_random_words_e_g_maple_o"></p>
               <div class="passphrase-meter" aria-live="polite">
-                <div class="passphrase-meter-track"><div class="passphrase-meter-bar" id="setup-drive-passphrase-meter-bar"></div></div>
-                <span class="passphrase-meter-label" id="setup-drive-passphrase-meter-label"></span>
+                <div class="passphrase-meter-track"><div class="passphrase-meter-bar" id="passphrase-meter-bar"></div></div>
+                <span class="passphrase-meter-label" id="passphrase-meter-label"></span>
               </div>
             </div>
             <div class="field">
-              <label for="setup-drive-passphrase-confirm" data-i18n="confirm_passphrase"></label>
+              <label for="passphrase-confirm" data-i18n="confirm_passphrase"></label>
               <div class="password-field">
-                <input id="setup-drive-passphrase-confirm" type="password" data-i18n-placeholder="re_enter_passphrase" autocomplete="new-password" />
-                <button type="button" class="password-toggle" data-toggle-for="setup-drive-passphrase-confirm" data-i18n-aria="show_passphrase" data-i18n="show"></button>
+                <input id="passphrase-confirm" type="password" data-i18n-placeholder="re_enter_passphrase" autocomplete="new-password" />
+                <button type="button" class="password-toggle" data-toggle-for="passphrase-confirm" data-i18n-aria="show_passphrase" data-i18n="show"></button>
               </div>
             </div>
-            <div class="device-danger">
-              <label class="checkbox">
-                <input id="setup-drive-erase-option" type="checkbox" /> <span data-i18n="erase_this_drive_and_prepare_i"></span>
-              </label>
-              <label class="field hidden" id="setup-drive-erase-phrase-field">
-                <span data-i18n="type_erase_to_confirm"></span>
-                <input id="setup-drive-erase-phrase" type="text" data-i18n-aria="type_erase_to_confirm" />
-              </label>
-            </div>
-            <div class="device-actions">
-              <button class="btn secondary" id="setup-drive-mount" type="button" data-i18n="open_drive"></button>
-              <button class="btn primary" id="setup-drive-setup-btn" type="button" data-i18n="set_up_this_drive"></button>
-            </div>
+            <label class="checkbox">
+              <input id="remember-passphrase" type="radio" name="setup-passphrase-mode" checked /> <span data-i18n="remember_my_passphrase_on_this"></span>
+            </label>
+            <label class="checkbox">
+              <input id="paranoid-mode" type="radio" name="setup-passphrase-mode" /> <span data-i18n="ask_for_my_passphrase_every_ti"></span>
+            </label>
           </div>
+
+          <div class="setup-step hidden" data-step="3">
+            <h1 data-i18n="what_happens_next"></h1>
+            <ul class="summary" id="setup-summary"></ul>
+          </div>
+
+          <footer class="setup-footer">
+            <div class="setup-footer-left">
+              <button class="btn secondary" id="setup-back" type="button" data-i18n="back"></button>
+              <button class="link-btn" id="setup-erase-link" type="button" data-i18n="erase_a_drive_first"></button>
+            </div>
+            <button class="btn primary" id="setup-next" type="button" data-i18n="continue"></button>
+          </footer>
         </section>
 
         <section id="dashboard" class="view">

@@ -156,7 +156,32 @@ function fixtures(lang) {
     ],
   });
 
-  return { t, i18n: catalog, backup, run, progress, status, usb };
+  // GET /devices: the stick, a Windows-formatted disk not opened yet, and a second disk inside
+  // this computer, shaped the way the agent lists drives on Windows.
+  const drives = () => ({
+    devices: [
+      ...usb().devices,
+      {
+        path: "/dev/sdc",
+        name: "sdc",
+        size: "931.5G",
+        model: "WD Elements",
+        removable: true,
+        partitions: [{ path: "/dev/sdc1", name: "sdc1", size: "931.5G", fstype: "ntfs", mountpoints: [] }],
+      },
+      {
+        path: "D:\\",
+        name: "Data",
+        size: "476.9G",
+        model: null,
+        removable: true,
+        internal: true,
+        partitions: [{ path: "D:\\", name: "Data", size: "476.9G", fstype: "NTFS", mountpoints: ["D:\\"] }],
+      },
+    ],
+  });
+
+  return { t, i18n: catalog, backup, run, progress, status, usb, drives };
 }
 
 // Answers every state starts from; a state's `api` replaces single entries.
@@ -214,8 +239,8 @@ const withoutB2 = (f, api) => {
 };
 const b2Gone = (ui) => ui.page.waitForFunction(() => !document.querySelector('.backup-card[data-drive-id="b2"]'), { timeout: 5000 });
 
-// First run: the welcome steps, with a USB stick plugged in. Setting it up turns the agent's
-// status into "one backup, on this drive".
+// First run: setup opens by itself, with a USB stick plugged in. Setting it up turns the
+// agent's status into "one backup, on this drive".
 const firstRun = (f) => ({
   "GET /status": f.status({ firstRun: true, newDrive: true }),
   "GET /devices": f.usb(),
@@ -223,25 +248,44 @@ const firstRun = (f) => ({
     api["GET /status"] = f.status({ backups: [f.backup("b1", body.label || "Family laptop", { connected: true, last: null })] });
     return { drive_id: "b1", repository_id: "r1", existing: false, previous_computers: [], joined: false, added_folders: [] };
   },
-  "POST /config": (body, api) => api["GET /status"],
 });
-const setupStep1 = (ui) => ui.see('.wizard-step[data-step="0"]:not(.hidden) #src-docs');
-async function setupStep2(ui) {
-  await setupStep1(ui);
-  await ui.click("#wizard-next");
+// One backup already, a new stick plugged in: what Add backup opens on.
+const oneBackup = (f) => ({
+  "GET /status": f.status({ backups: [f.backup("b1", "Family laptop", { last: NOW - 2 * DAY })], newDrive: true }),
+  "GET /devices": f.usb(),
+});
+const setupDrives = (ui) => ui.see('.setup-step[data-step="0"]:not(.hidden) input[name="setup-drive"]:checked');
+// The desktop app's folder picker, answering `path`.
+const picker = (ui, path) =>
+  ui.page.evaluate((p) => {
+    window.__TAURI__ = { core: { invoke: async (cmd) => (cmd === "select_folder" ? p : null) } };
+  }, path);
+async function setupFolders(ui) {
+  await setupDrives(ui);
+  await ui.click("#setup-next");
+  await ui.see('.setup-step[data-step="1"]:not(.hidden) #src-docs:checked');
+}
+async function setupAddedFolder(ui) {
+  await setupFolders(ui);
+  await picker(ui, "/home/ana/Recipes");
+  await ui.click("#add-folder");
+  await ui.see(".folder-card.custom input:checked");
+}
+async function setupPassphrase(ui) {
+  await setupAddedFolder(ui);
+  await ui.click("#src-desktop");
+  await ui.type("#setup-name", "Family laptop");
+  await ui.click("#setup-next");
   await ui.type("#passphrase", PASS);
   await ui.type("#passphrase-confirm", PASS);
 }
-async function setupStep3(ui) {
-  await setupStep2(ui);
-  await ui.click("#wizard-next");
-  await ui.see('.wizard-step[data-step="2"]:not(.hidden) .partition-row input:checked');
-  await ui.type("#drive-label", "Family laptop");
-}
 async function setupSheetOffer(ui) {
-  await setupStep3(ui);
-  await ui.click("#wizard-next");
+  await setupPassphrase(ui);
+  await ui.click("#setup-next");
   await ui.see("#modal-overlay:not(.hidden) #modal-cancel");
+}
+async function disabled(ui, sel) {
+  if (!(await ui.page.$eval(sel, (el) => el.disabled))) throw new Error(`${sel} is not disabled`);
 }
 
 const LONG_BACKUP = "Grandma's photo archive from the summer house, 1998 to 2024";
@@ -525,37 +569,128 @@ const states = [
       await ui.see(".snapshot-item");
     },
   },
-  { name: "setup-1-folders", api: firstRun, go: setupStep1 },
-  { name: "setup-2-passphrase", api: firstRun, go: setupStep2 },
-  { name: "setup-3-drive", api: firstRun, go: setupStep3 },
   {
-    name: "setup-3-drive-long-names",
-    api: (f) => ({ ...firstRun(f), "GET /devices": f.usb(LONG_DRIVE) }),
+    // Entry: first run opens setup by itself; with no backup yet, Back has nowhere to go.
+    name: "setup-first-run",
+    api: firstRun,
     go: async (ui) => {
-      await setupStep3(ui);
-      await ui.type("#drive-label", LONG_BACKUP);
+      await setupDrives(ui);
+      await disabled(ui, "#setup-back");
     },
   },
-  { name: "setup-4-sheet-offer", api: firstRun, go: setupSheetOffer },
   {
-    name: "setup-4-done",
+    // Entry: the header's Add backup.
+    name: "add-backup",
+    api: oneBackup,
+    go: async (ui) => {
+      await ui.click("#add-backup-btn");
+      await setupDrives(ui);
+    },
+  },
+  {
+    // Entry: the empty home's Add backup.
+    name: "add-backup-from-empty-home",
+    api: (f) => ({ "GET /devices": f.usb() }),
+    go: async (ui) => {
+      await ui.click("#home-empty-add");
+      await setupDrives(ui);
+    },
+  },
+  {
+    // exFAT works everywhere; NTFS only on Windows; the internal disk is listed but not picked.
+    name: "setup-1-drives",
+    api: (f) => ({ ...firstRun(f), "GET /devices": f.drives() }),
+    go: async (ui) => {
+      await ui.see('input[value="/dev/sdb1"]:checked');
+      await ui.see(".choice-card .badge.ok");
+      await ui.see(".choice-card:nth-child(3) .badge.warn + .badge");
+    },
+  },
+  {
+    name: "setup-1-no-drive",
+    api: (f) => ({ ...firstRun(f), "GET /devices": { devices: [] } }),
+    go: async (ui) => {
+      await ui.see('.setup-step[data-step="0"]:not(.hidden) .setup-hint');
+      await disabled(ui, "#setup-next");
+    },
+  },
+  {
+    // "Erase a drive first…" opens the erase box; Continue still waits for ERASE.
+    name: "setup-1-erase",
+    api: (f) => ({ ...firstRun(f), "GET /devices": f.drives() }),
+    go: async (ui) => {
+      await ui.click('input[value="/dev/sdc1"]');
+      await ui.click("#setup-erase-link");
+      await ui.see("#erase-option:checked");
+      await ui.click("#setup-next");
+      await ui.click("#modal-overlay:not(.hidden) #modal-confirm");
+      await ui.see("#setup-erase:not(.hidden) #erase-phrase");
+    },
+  },
+  {
+    name: "setup-1-long-drive-name",
+    api: (f) => ({ ...firstRun(f), "GET /devices": f.usb(LONG_DRIVE) }),
+    go: setupDrives,
+  },
+  { name: "setup-2-folders", api: firstRun, go: setupFolders },
+  { name: "setup-2-added-folder", api: firstRun, go: setupAddedFolder },
+  {
+    name: "setup-2-nothing-ticked",
     api: firstRun,
+    go: async (ui) => {
+      await setupFolders(ui);
+      for (const id of ["#src-docs", "#src-pics", "#src-desktop"]) await ui.click(id);
+      await disabled(ui, "#setup-next");
+    },
+  },
+  {
+    // The drive is unplugged on step 2: back to step 1, the folder choices kept.
+    name: "setup-1-drive-unplugged",
+    api: firstRun,
+    go: async (ui) => {
+      await setupFolders(ui);
+      await ui.click("#src-desktop");
+      await ui.page.evaluate(() => {
+        const real = window.fetch;
+        window.fetch = (url, opts) =>
+          String(url).endsWith("/devices") ? Promise.resolve(new Response('{"devices":[]}')) : real(url, opts);
+      });
+      await ui.see('.setup-step[data-step="0"]:not(.hidden) .setup-hint');
+      await disabled(ui, "#setup-next");
+      if (await ui.page.$eval("#src-desktop", (el) => el.checked)) throw new Error("the folder choices were reset");
+    },
+  },
+  { name: "setup-3-passphrase", api: firstRun, go: setupPassphrase },
+  { name: "setup-3-sheet-offer", api: firstRun, go: setupSheetOffer },
+  {
+    // Drive → Folders → Passphrase → Done. The setup request must carry the stick's mount
+    // path, the ticked folders (Desktop unticked, Recipes added) and the name; anything else
+    // gets no answer and fails the state.
+    name: "setup-4-done",
+    api: (f) => ({
+      ...firstRun(f),
+      "POST /drives/setup": (body, api) => {
+        const want = {
+          mount_path: MOUNT,
+          label: "Family laptop",
+          backup_sources: [
+            { label: "Documents", path: "~/Documents" },
+            { label: "Pictures", path: "~/Pictures" },
+            { label: "Recipes", path: "/home/ana/Recipes" },
+          ],
+          passphrase: PASS,
+          remember_passphrase: true,
+          paranoid_mode: false,
+        };
+        if (JSON.stringify(body) !== JSON.stringify(want)) return undefined;
+        return firstRun(f)["POST /drives/setup"](body, api);
+      },
+    }),
     go: async (ui) => {
       await setupSheetOffer(ui);
       await ui.click("#modal-cancel");
-      await ui.see('.wizard-step[data-step="3"]:not(.hidden) #wizard-summary li');
-      await ui.see("#run-first-backup:not(.hidden):not([disabled])");
-    },
-  },
-  {
-    name: "add-backup",
-    api: (f) => ({
-      "GET /status": f.status({ backups: [f.backup("b1", "Family laptop", { last: NOW - 2 * DAY })], newDrive: true }),
-      "GET /devices": f.usb(),
-    }),
-    go: async (ui) => {
-      await ui.click("#add-backup-btn");
-      await ui.see("#setup-drive-device-list .partition-row input:checked");
+      await ui.see('.setup-step[data-step="3"]:not(.hidden) #setup-summary li');
+      await ui.see("#setup-next:not([disabled])");
     },
   },
   {
@@ -613,21 +748,34 @@ const states = [
     api: (f) => ({ "GET /status": upToDate(f, { language: "sr" }) }),
     go: (ui) => ui.see('html[lang="sr"] .backup-card.ready'),
   },
-  {
-    name: "setup-1-folders-sr",
-    lang: "sr",
-    api: (f) => ({ ...firstRun(f), "GET /status": f.status({ firstRun: true, newDrive: true, language: "sr" }) }),
-    go: (ui) => ui.see('html[lang="sr"] .wizard-step[data-step="0"]:not(.hidden)'),
-  },
   { name: "home-dark", dark: true, api: homeUpToDate, go: (ui) => ui.see('html[data-theme="dark"] .backup-card') },
   {
-    name: "setup-1-folders-dark",
+    name: "setup-1-drives-dark",
+    dark: true,
+    api: (f) => ({ ...firstRun(f), "GET /devices": f.drives() }),
+    go: (ui) => ui.see('html[data-theme="dark"] .choice-card .badge.ok'),
+  },
+  {
+    name: "setup-2-folders-dark",
     dark: true,
     api: firstRun,
-    go: (ui) => ui.see('html[data-theme="dark"] .wizard-step[data-step="0"]:not(.hidden)'),
+    go: setupAddedFolder,
   },
   { name: "home-800x600", size: [800, 600], api: homeUpToDate, go: seeBackups },
-  { name: "setup-1-folders-800x600", size: [800, 600], api: firstRun, go: setupStep1 },
+  {
+    name: "setup-1-drives-sr-800x600",
+    lang: "sr",
+    size: [800, 600],
+    api: (f) => ({ ...firstRun(f), "GET /status": f.status({ firstRun: true, newDrive: true, language: "sr" }), "GET /devices": f.drives() }),
+    go: (ui) => ui.see('html[lang="sr"] .choice-card .badge.ok'),
+  },
+  {
+    name: "setup-2-folders-sr-800x600",
+    lang: "sr",
+    size: [800, 600],
+    api: (f) => ({ ...firstRun(f), "GET /status": f.status({ firstRun: true, newDrive: true, language: "sr" }) }),
+    go: setupAddedFolder,
+  },
 ];
 
 module.exports = { NOW, states, fixtures, baseApi };

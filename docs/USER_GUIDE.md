@@ -34,14 +34,15 @@ Nothing else to install. Aegis includes everything it needs.
 
 ![Welcome wizard](images/welcome.png)
 
-1. Open Aegis. The welcome wizard starts.
-2. **Pick folders** to protect (Documents, Pictures, Desktop, or your own). For your own: click **Browse…** to choose the folder (or type its location), give it a name if you like, then click **Add**. Click ✎ on an added folder to rename it, × to remove it.
-3. **Choose a passphrase.** Write it down on paper and keep it somewhere safe.
+Setting up a backup takes four steps: **Drive**, **Folders**, **Passphrase**, **Done**. It starts by itself the first time you open Aegis; later, **Add backup** starts it again. **Back** returns to the step before, **Continue** goes on.
+
+1. **Drive.** Plug in a USB drive and pick it. Each drive says whether it **Works on Windows, Mac and Linux** or is only readable on one of them; a disk inside your computer is marked **This computer's own drive** and is never picked for you. Don't see your drive? Unplug it and plug it back in. You can use a drive that already has files; Aegis stores backups in a hidden `.aegis` folder and does not touch your other files. Erasing the drive is optional: only if you want it wiped first, click **Erase a drive first…**, tick **Erase this drive** and type ERASE.
+2. **Folders.** Tick the folders to protect: Documents, Pictures, Desktop, or click **Add folder** to choose your own. You can give the backup a **Name** (optional).
+3. **Passphrase.** Choose a passphrase. Write it down on paper and keep it somewhere safe.
    > ⚠️ Without the passphrase, nobody can open your backups — not even you. There is no reset.
 
-   Then choose **Remember my passphrase on this computer** (needed for automatic backups) or **Ask for my passphrase every time**. You can change this later in **Settings**.
-4. **Plug in a USB drive** and pick it. You can give the backup a **Name** (optional). You can use a drive that already has files; Aegis stores backups in a hidden `.aegis` folder and does not touch your other files. Erasing the drive is optional: only if you want it wiped first, tick **Erase this drive** and type ERASE. If the drive shows up but can't be used yet, click **Open drive**.
-5. Click **Run first backup now** (or **Skip for now**). The first backup takes longest; later ones only copy what changed. How fast it goes depends mostly on the drive: a cheap USB stick writes about 10 MB per second (roughly 25 minutes for 15 GB), a USB SSD ten times faster.
+   Then choose **Remember my passphrase on this computer** (needed for automatic backups) or **Ask for my passphrase every time**. You can change this later in **Settings**. Click **Set up this drive**.
+4. **Done.** Click **Run first backup now** (or **Not now**). The first backup takes longest; later ones only copy what changed. How fast it goes depends mostly on the drive: a cheap USB stick writes about 10 MB per second (roughly 25 minutes for 15 GB), a USB SSD ten times faster.
 
 ## 3. Everyday use
 

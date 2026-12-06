@@ -1,0 +1,387 @@
+// Every screen the gallery captures. A state is: a file name, the agent's answers (fixture
+// data in the shapes apps/agent/src/ipc.rs returns), and the clicks that reach the screen.
+// See README.md for how to add one.
+const fs = require("fs");
+const path = require("path");
+
+const LOCALES = path.join(__dirname, "../../locales");
+// The page's clock is frozen here, so "2 days ago" and "today at 14:00" never change.
+const NOW = Date.UTC(2026, 2, 12, 15, 0) / 1000;
+const DAY = 86400;
+const MOUNT = "/media/ana/SANDISK";
+const PASS = "maple-orbit-candle-river";
+
+function readLocale(code) {
+  const all = JSON.parse(fs.readFileSync(path.join(LOCALES, `${code}.json`), "utf8"));
+  // Empty = not translated yet: the agent falls back to English for those.
+  return Object.fromEntries(Object.entries(all).filter(([, v]) => typeof v === "string" && v));
+}
+
+// Same result as GET /v1/i18n (apps/agent/src/i18n.rs): the language on top of English, where
+// a plural family the language translated drops English's forms.
+function i18n(lang) {
+  const en = readLocale("en");
+  const own = lang === "en" ? {} : readLocale(lang);
+  const pluralBase = (k) => k.match(/^(.*)_(zero|one|two|few|many)$/)?.[1];
+  const strings = Object.fromEntries(
+    Object.entries(en).filter(([k]) => !(pluralBase(k) && `${pluralBase(k)}_other` in own))
+  );
+  Object.assign(strings, own);
+  const codes = fs.readdirSync(LOCALES).map((f) => f.replace(/\.json$/, "")).filter((c) => c !== "en").sort();
+  const languages = [{ code: "en", name: en.language_name }];
+  for (const code of codes) {
+    languages.push({ code, name: readLocale(code).language_name || code });
+    if (code === "sr") languages.push({ code: "sr-Latn", name: "Srpski (latinica)" });
+  }
+  return { lang, strings, languages };
+}
+
+// Fixture builders in one language: texts the agent sends (folder names, run messages) come
+// in the language the app shows.
+function fixtures(lang) {
+  const catalog = i18n(lang);
+  const t = (key, args = {}) =>
+    catalog.strings[key].replace(/\{\{\s*(\w+)\s*\}\}/g, (m, name) => (name in args ? String(args[name]) : m));
+  const DEFAULT_FOLDERS = ["Documents", "Pictures", "Desktop"];
+
+  // One backup as GET /status lists it (TrustedDriveSummary).
+  const backup = (id, label, { connected = false, last = NOW - 2 * DAY, folders = DEFAULT_FOLDERS } = {}) => {
+    const sources = folders.map((f) =>
+      DEFAULT_FOLDERS.includes(f)
+        ? { label: t(f.toLowerCase()), path: `~/${f}` }
+        : { label: f, path: `/home/ana/${f}` }
+    );
+    return {
+      drive_id: id,
+      label,
+      is_connected: connected,
+      last_backup_epoch: last,
+      backup_source_labels: sources.map((s) => s.label),
+      backup_sources: sources,
+    };
+  };
+
+  // RunResult. `ago`: seconds before NOW it finished; null = still running.
+  const run = (status, message, ago = 3600, phase = "Completed") => ({
+    status,
+    phase,
+    started_epoch: NOW - (ago ?? 0) - 300,
+    finished_epoch: ago == null ? null : NOW - ago,
+    message,
+    interrupted: false,
+    snapshot_id: null,
+    repository_id: null,
+    data_added: null,
+    files_processed: null,
+    drive_almost_full: false,
+  });
+
+  // Live progress of a running backup (BackupProgress).
+  const progress = (pct, files, total) => ({
+    percent_done: pct / 100,
+    message: t("backing_up_files", { pct, done: files, total }),
+    files_done: files,
+    total_files: total,
+    bytes_done: Math.round(2.9e9 * (pct / 100)),
+    total_bytes: 2.9e9,
+  });
+
+  // GET /status. `newDrive`: a USB drive is plugged in that Aegis hasn't set up.
+  const status = ({ backups = [], firstRun = false, newDrive = false, running = {}, lastRun = null, language = null } = {}) => {
+    const here = backups.filter((b) => b.is_connected);
+    const drive = here.length
+      ? {
+          connected: true,
+          trusted: true,
+          drive_id: here[0].drive_id,
+          instance_ids: here.map((b) => b.drive_id),
+          label: here[0].label,
+          mount_path: MOUNT,
+          devnode: "/dev/sdb1",
+          free_bytes: 18.2e9,
+          total_bytes: 30.8e9,
+        }
+      : {
+          connected: newDrive,
+          trusted: false,
+          drive_id: null,
+          instance_ids: [],
+          label: null,
+          mount_path: newDrive ? MOUNT : null,
+          devnode: newDrive ? "/dev/sdb1" : null,
+          free_bytes: null,
+          total_bytes: null,
+        };
+    return {
+      first_run: firstRun,
+      drive,
+      last_run: lastRun,
+      running: Object.keys(running).length > 0,
+      running_drive_ids: Object.keys(running),
+      restic_available: true,
+      config: {
+        backup_sources: DEFAULT_FOLDERS.map((f) => t(f.toLowerCase())),
+        include_patterns: [],
+        exclude_patterns: ["node_modules", "*.tmp"],
+        retention: { enabled: true, keep_last: 0, keep_daily: 7, keep_weekly: 4, keep_monthly: 12, keep_yearly: 0, min_snapshots: 3 },
+        quick_verify: true,
+        deep_verify: false,
+        delete_oldest_when_full: true,
+        auto_backup_on_insert: true,
+        remember_passphrase: true,
+        paranoid_mode: false,
+        reminder_days: 7,
+        backup_interval_hours: 0,
+        update_policy: "security",
+        language,
+      },
+      trusted_drives: backups,
+      backup_progress: running,
+    };
+  };
+
+  // GET /devices: one USB stick, opened at MOUNT.
+  const usb = (model = "SanDisk Ultra") => ({
+    devices: [
+      {
+        path: "/dev/sdb",
+        name: "sdb",
+        size: "28.7G",
+        model,
+        removable: true,
+        partitions: [{ path: "/dev/sdb1", name: "sdb1", size: "28.7G", fstype: "exfat", mountpoints: [MOUNT] }],
+      },
+    ],
+  });
+
+  return { t, i18n: catalog, backup, run, progress, status, usb };
+}
+
+// Answers every state starts from; a state's `api` replaces single entries.
+function baseApi(f) {
+  return {
+    "GET /i18n": f.i18n,
+    "GET /status": f.status(),
+    "GET /devices": { devices: [] },
+    "GET /preflight": { restic: true, can_list: true, can_mount: true, can_format: true, can_wipe: false, platform: "linux" },
+  };
+}
+
+// --- Shared fixtures and clicks ---------------------------------------------------------
+
+const upToDate = (f, extra = {}) =>
+  f.status({
+    backups: [f.backup("b1", "Family laptop", { connected: true, last: NOW - 3600 })],
+    lastRun: f.run("Success", f.t("everything_saved"), 3600),
+    ...extra,
+  });
+const homeUpToDate = (f) => ({ "GET /status": upToDate(f) });
+const seeBackups = (ui) => ui.see(".backup-target-row");
+
+// First run: the welcome steps, with a USB stick plugged in. Setting it up turns the agent's
+// status into "one backup, on this drive".
+const firstRun = (f) => ({
+  "GET /status": f.status({ firstRun: true, newDrive: true }),
+  "GET /devices": f.usb(),
+  "POST /drives/setup": (body, api) => {
+    api["GET /status"] = f.status({ backups: [f.backup("b1", body.label || "Family laptop", { connected: true, last: null })] });
+    return { drive_id: "b1", repository_id: "r1", existing: false, previous_computers: [], joined: false, added_folders: [] };
+  },
+  "POST /config": (body, api) => api["GET /status"],
+});
+const setupStep1 = (ui) => ui.see('.wizard-step[data-step="0"]:not(.hidden) #src-docs');
+async function setupStep2(ui) {
+  await setupStep1(ui);
+  await ui.click("#wizard-next");
+  await ui.type("#passphrase", PASS);
+  await ui.type("#passphrase-confirm", PASS);
+}
+async function setupStep3(ui) {
+  await setupStep2(ui);
+  await ui.click("#wizard-next");
+  await ui.see('.wizard-step[data-step="2"]:not(.hidden) .partition-row input:checked');
+  await ui.type("#drive-label", "Family laptop");
+}
+async function setupSheetOffer(ui) {
+  await setupStep3(ui);
+  await ui.click("#wizard-next");
+  await ui.see("#modal-overlay:not(.hidden) #modal-cancel");
+}
+
+const LONG_BACKUP = "Grandma's photo archive from the summer house, 1998 to 2024";
+const LONG_DRIVE = "SanDisk Extreme PRO USB 3.2 Solid State Flash Drive 1TB Black";
+
+// --- The states --------------------------------------------------------------------------
+// name: file name (target/gallery/<name>.png). lang, dark, size [w, h]: optional.
+// api(f): answers that differ from baseApi. go(ui): reaches the screen; fails when it can't.
+
+const states = [
+  {
+    name: "home-no-backups",
+    go: (ui) => ui.see("#backup-targets-empty:not(.hidden)"),
+  },
+  {
+    name: "home-waiting-for-drive",
+    api: (f) => ({
+      "GET /status": f.status({
+        backups: [f.backup("b1", "Family laptop", { last: NOW - 3 * DAY })],
+        lastRun: f.run("Success", f.t("everything_saved"), 3 * DAY),
+      }),
+    }),
+    go: seeBackups,
+  },
+  { name: "home-up-to-date", api: homeUpToDate, go: (ui) => ui.see("#last-run-line:not(.hidden)") },
+  {
+    name: "home-backing-up",
+    api: (f) => ({
+      "GET /status": f.status({
+        backups: [f.backup("b1", "Family laptop", { connected: true, last: NOW - DAY })],
+        running: { b1: f.progress(42, 1312, 3120) },
+        lastRun: f.run("Success", f.progress(42, 1312, 3120).message, null, "BackingUp"),
+      }),
+    }),
+    go: (ui) => ui.see("#backup-progress-wrap:not(.hidden)"),
+  },
+  {
+    name: "home-problem",
+    api: (f) => ({
+      "GET /status": f.status({
+        backups: [f.backup("b1", "Family laptop", { last: NOW - 9 * DAY })],
+        lastRun: f.run("Failed", f.t("unplugged_during_backup"), 3600),
+      }),
+    }),
+    go: (ui) => ui.see("#last-run-line.alert"),
+  },
+  {
+    name: "home-three-backups",
+    api: (f) => ({
+      "GET /status": f.status({
+        backups: [
+          f.backup("b1", "Family laptop", { connected: true, last: NOW - 3600 }),
+          f.backup("b2", "Work documents", { connected: true, last: NOW - 5 * DAY, folders: ["Documents", "Invoices"] }),
+          f.backup("b3", "Old desktop computer", { last: NOW - 40 * DAY, folders: ["Pictures"] }),
+        ],
+        running: { b2: f.progress(63, 840, 1330) },
+        lastRun: f.run("Success", f.progress(63, 840, 1330).message, null, "BackingUp"),
+      }),
+    }),
+    go: (ui) => ui.see(".backup-target-row:nth-child(3)"),
+  },
+  {
+    name: "home-long-names",
+    api: (f) => ({
+      "GET /status": f.status({
+        backups: [
+          f.backup("b1", LONG_BACKUP, {
+            connected: true,
+            last: NOW - 3600,
+            folders: ["Documents", "Scanned letters and certificates from the old filing cabinet"],
+          }),
+        ],
+        lastRun: f.run("Success", f.t("everything_saved"), 3600),
+      }),
+    }),
+    go: async (ui) => {
+      await ui.click(".backup-target-header");
+      await ui.see(".backup-target-expanded:not(.hidden)");
+    },
+  },
+  { name: "setup-1-folders", api: firstRun, go: setupStep1 },
+  { name: "setup-2-passphrase", api: firstRun, go: setupStep2 },
+  { name: "setup-3-drive", api: firstRun, go: setupStep3 },
+  {
+    name: "setup-3-drive-long-names",
+    api: (f) => ({ ...firstRun(f), "GET /devices": f.usb(LONG_DRIVE) }),
+    go: async (ui) => {
+      await setupStep3(ui);
+      await ui.type("#drive-label", LONG_BACKUP);
+    },
+  },
+  { name: "setup-4-sheet-offer", api: firstRun, go: setupSheetOffer },
+  {
+    name: "setup-4-done",
+    api: firstRun,
+    go: async (ui) => {
+      await setupSheetOffer(ui);
+      await ui.click("#modal-cancel");
+      await ui.see('.wizard-step[data-step="3"]:not(.hidden) #wizard-summary li');
+      await ui.see("#run-first-backup:not(.hidden):not([disabled])");
+    },
+  },
+  {
+    name: "add-backup",
+    api: (f) => ({
+      "GET /status": f.status({ backups: [f.backup("b1", "Family laptop", { last: NOW - 2 * DAY })], newDrive: true }),
+      "GET /devices": f.usb(),
+    }),
+    go: async (ui) => {
+      await ui.click('.nav-btn[data-view="setup-drive"]');
+      await ui.see("#setup-drive-device-list .partition-row input:checked");
+    },
+  },
+  {
+    name: "restore-tree",
+    api: (f) => ({
+      "GET /status": upToDate(f),
+      "POST /snapshots": {
+        snapshots: [3600, 2 * DAY, 9 * DAY].map((ago, i) => ({
+          id: `snap${i}`,
+          time: new Date((NOW - ago) * 1000).toISOString(),
+          hostname: "ana-laptop",
+          tags: null,
+          paths: ["/home/ana/Documents", "/home/ana/Pictures", "/home/ana/Desktop"],
+        })),
+      },
+      "POST /snapshots/stats": { total_size: 2.9e9, total_file_count: 3120 },
+      "POST /snapshots/browse": (body) => {
+        const at = body.path || "/home/ana";
+        const dir = (name) => ({ name, path: `${at}/${name}`, type: "dir", size: null, mtime: null });
+        const file = (name, size) => ({ name, path: `${at}/${name}`, type: "file", size, mtime: null });
+        return {
+          entries: body.path
+            ? [dir("Taxes"), file("Budget 2026.ods", 48200), file("Letter to Ana.txt", 1200), file("Passport scan.pdf", 2.4e6)]
+            : [dir("Documents"), dir("Pictures"), dir("Desktop")],
+        };
+      },
+    }),
+    go: async (ui) => {
+      await ui.click('.nav-btn[data-view="restore"]');
+      await ui.click("#load-snapshots");
+      await ui.click(".snapshot-item input");
+      await ui.click("#browse-tree > li:first-child .browse-toggle");
+      await ui.click("#browse-tree .browse-children li:nth-child(3) label");
+      await ui.see("#snapshot-summary:not(:empty)");
+    },
+  },
+  {
+    name: "settings",
+    api: homeUpToDate,
+    go: async (ui) => {
+      await ui.click('.nav-btn[data-view="settings"]');
+      await ui.see("#save-settings");
+    },
+  },
+  {
+    name: "home-sr",
+    lang: "sr",
+    api: (f) => ({ "GET /status": upToDate(f, { language: "sr" }) }),
+    go: (ui) => ui.see('html[lang="sr"] #last-run-line:not(.hidden)'),
+  },
+  {
+    name: "setup-1-folders-sr",
+    lang: "sr",
+    api: (f) => ({ ...firstRun(f), "GET /status": f.status({ firstRun: true, newDrive: true, language: "sr" }) }),
+    go: (ui) => ui.see('html[lang="sr"] .wizard-step[data-step="0"]:not(.hidden)'),
+  },
+  { name: "home-dark", dark: true, api: homeUpToDate, go: (ui) => ui.see('html[data-theme="dark"] .backup-target-row') },
+  {
+    name: "setup-1-folders-dark",
+    dark: true,
+    api: firstRun,
+    go: (ui) => ui.see('html[data-theme="dark"] .wizard-step[data-step="0"]:not(.hidden)'),
+  },
+  { name: "home-800x600", size: [800, 600], api: homeUpToDate, go: seeBackups },
+  { name: "setup-1-folders-800x600", size: [800, 600], api: firstRun, go: setupStep1 },
+];
+
+module.exports = { NOW, states, fixtures, baseApi };

@@ -1,0 +1,8 @@
+{
+  "name": "aegis-ui-gallery",
+  "private": true,
+  "description": "Screenshots of every UI state against a stubbed agent; see README.md",
+  "dependencies": {
+    "puppeteer-core": "23.11.1"
+  }
+}

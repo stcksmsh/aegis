@@ -5,6 +5,8 @@ use serde::Deserialize;
 use serde::Serialize;
 #[cfg(target_os = "linux")]
 use std::sync::{Mutex, OnceLock};
+#[cfg(target_os = "windows")]
+use tracing::debug;
 #[cfg(target_os = "linux")]
 use tracing::{debug, error, info, warn};
 #[cfg(not(target_os = "linux"))]
@@ -23,6 +25,8 @@ pub struct DeviceInfo {
     pub size: String,
     pub model: Option<String>,
     pub removable: bool,
+    /// Disk sits inside the computer (SATA/NVMe...); Windows only, false where unknown.
+    pub internal: bool,
     pub partitions: Vec<PartitionInfo>,
 }
 
@@ -126,6 +130,7 @@ pub fn list_removable_devices() -> anyhow::Result<Vec<DeviceInfo>> {
             size,
             model: dev.model,
             removable,
+            internal: false,
             partitions,
         });
     }
@@ -566,7 +571,7 @@ fn human_size(bytes: u64) -> String {
 
 /// There is no separate devnode on non-Linux platforms: the mount path identifies the volume.
 /// Windows shows USB hard drives as fixed disks, so offer every non-system drive for setup.
-/// ponytail: includes internal secondary drives too; filter by bus type if users get confused.
+/// Internal second disks are offered too; `DeviceInfo::internal` marks them.
 #[cfg(not(target_os = "linux"))]
 fn is_windows_data_drive(disk: &sysinfo::Disk) -> bool {
     if !cfg!(windows) {
@@ -632,11 +637,111 @@ pub fn list_removable_devices() -> anyhow::Result<Vec<DeviceInfo>> {
                 size,
                 model: None,
                 removable: true,
+                internal: is_internal_disk(disk),
                 partitions: vec![partition],
             }
         })
         .collect();
     Ok(devices)
+}
+
+/// macOS lists only removable disks.
+#[cfg(target_os = "macos")]
+fn is_internal_disk(_disk: &sysinfo::Disk) -> bool {
+    false
+}
+
+/// Asks Windows which bus the drive's disk hangs off. Unknown counts as not internal,
+/// so a wrong "internal" label never scares the user away from their USB drive.
+#[cfg(target_os = "windows")]
+fn is_internal_disk(disk: &sysinfo::Disk) -> bool {
+    let mount = disk.mount_point().to_string_lossy().to_string();
+    match windows_drive_root(&mount).map(|root| storage_bus_type(&root)) {
+        Some(Ok(bus)) => is_internal_bus(bus),
+        Some(Err(e)) => {
+            debug!("device scan: bus type of {} unknown: {}", mount, e);
+            false
+        }
+        None => false,
+    }
+}
+
+/// IOCTL_STORAGE_QUERY_PROPERTY on `\\.\E:`; zero access rights suffice, so no admin needed.
+#[cfg(target_os = "windows")]
+fn storage_bus_type(drive: &str) -> std::io::Result<i32> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
+    use windows_sys::Win32::Storage::FileSystem::{
+        CreateFileW, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
+    };
+    use windows_sys::Win32::System::Ioctl::{
+        PropertyStandardQuery, StorageDeviceProperty, IOCTL_STORAGE_QUERY_PROPERTY,
+        STORAGE_DEVICE_DESCRIPTOR, STORAGE_PROPERTY_QUERY,
+    };
+    use windows_sys::Win32::System::IO::DeviceIoControl;
+
+    let path: Vec<u16> = std::ffi::OsStr::new(&format!("\\\\.\\{}", drive))
+        .encode_wide()
+        .chain(Some(0))
+        .collect();
+    // SAFETY: path is NUL-terminated and outlives the call.
+    let handle = unsafe {
+        CreateFileW(
+            path.as_ptr(),
+            0,
+            FILE_SHARE_READ | FILE_SHARE_WRITE,
+            std::ptr::null(),
+            OPEN_EXISTING,
+            0,
+            std::ptr::null_mut(),
+        )
+    };
+    if handle == INVALID_HANDLE_VALUE {
+        return Err(std::io::Error::last_os_error());
+    }
+    let query = STORAGE_PROPERTY_QUERY {
+        PropertyId: StorageDeviceProperty,
+        QueryType: PropertyStandardQuery,
+        AdditionalParameters: [0],
+    };
+    // The descriptor is followed by vendor/product strings; leave room so the call never truncates.
+    let mut buf = [0u64; 128];
+    let mut returned = 0u32;
+    // SAFETY: handle is valid; buffers and their sizes match and live across the call.
+    let ok = unsafe {
+        DeviceIoControl(
+            handle,
+            IOCTL_STORAGE_QUERY_PROPERTY,
+            (&query as *const STORAGE_PROPERTY_QUERY).cast(),
+            std::mem::size_of::<STORAGE_PROPERTY_QUERY>() as u32,
+            buf.as_mut_ptr().cast(),
+            std::mem::size_of_val(&buf) as u32,
+            &mut returned,
+            std::ptr::null_mut(),
+        )
+    };
+    let err = std::io::Error::last_os_error();
+    // SAFETY: handle came from CreateFileW and is closed exactly once.
+    unsafe { CloseHandle(handle) };
+    if ok == 0 {
+        return Err(err);
+    }
+    let needed = std::mem::offset_of!(STORAGE_DEVICE_DESCRIPTOR, BusType) + 4;
+    if (returned as usize) < needed {
+        return Err(std::io::Error::other("short storage descriptor"));
+    }
+    // SAFETY: buf is 8-aligned, larger than the descriptor, and the driver filled at least up to BusType.
+    let desc = unsafe { &*buf.as_ptr().cast::<STORAGE_DEVICE_DESCRIPTOR>() };
+    Ok(desc.BusType)
+}
+
+/// Maps a Windows STORAGE_BUS_TYPE to "inside the computer". Plug-in buses and anything
+/// unknown or virtual count as not internal.
+#[cfg(any(target_os = "windows", test))]
+fn is_internal_bus(bus: i32) -> bool {
+    // Values from STORAGE_BUS_TYPE (winioctl.h); spelled out so the mapping is testable off Windows.
+    // 1 Scsi, 2 Atapi, 3 Ata, 8 RAID, 10 Sas, 11 Sata, 17 Nvme.
+    matches!(bus, 1 | 2 | 3 | 8 | 10 | 11 | 17)
 }
 
 /// Non-Linux "devnode" is actually the mount path; mounting is a no-op if already mounted.
@@ -729,7 +834,50 @@ pub fn secure_wipe_block_device(_path: &str) -> anyhow::Result<()> {
 
 #[cfg(test)]
 mod non_linux_tests {
-    use super::human_size;
+    use super::{human_size, is_internal_bus};
+
+    #[test]
+    fn bus_type_maps_to_internal() {
+        assert!(!is_internal_bus(7), "USB");
+        assert!(!is_internal_bus(12), "SD");
+        assert!(!is_internal_bus(13), "MMC");
+        assert!(!is_internal_bus(4), "1394");
+        assert!(is_internal_bus(11), "SATA");
+        assert!(is_internal_bus(17), "NVMe");
+        assert!(!is_internal_bus(0), "unknown");
+        assert!(!is_internal_bus(14), "virtual");
+        assert!(!is_internal_bus(99), "out of range");
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn bus_type_values_match_windows_headers() {
+        use windows_sys::Win32::Storage::FileSystem::*;
+        for bus in [
+            BusTypeScsi,
+            BusTypeAtapi,
+            BusTypeAta,
+            BusTypeRAID,
+            BusTypeSas,
+            BusTypeSata,
+            BusTypeNvme,
+        ] {
+            assert!(is_internal_bus(bus));
+        }
+        for bus in [
+            BusTypeUsb,
+            BusTypeSd,
+            BusTypeMmc,
+            BusType1394,
+            BusTypeVirtual,
+            BusTypeFileBackedVirtual,
+            BusTypeSpaces,
+            BusTypeiScsi,
+            BusTypeUnknown,
+        ] {
+            assert!(!is_internal_bus(bus));
+        }
+    }
 
     #[test]
     fn human_size_formats_like_lsblk() {

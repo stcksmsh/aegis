@@ -61,8 +61,9 @@ function fixtures(lang) {
     };
   };
 
-  // RunResult. `ago`: seconds before NOW it finished; null = still running.
-  const run = (status, message, ago = 3600, phase = "Completed") => ({
+  // RunResult. `ago`: seconds before NOW it finished; null = still running. `drive`: the backup it ran.
+  const run = (status, message, ago = 3600, phase = "Completed", drive = "b1") => ({
+    drive_id: drive,
     status,
     phase,
     started_epoch: NOW - (ago ?? 0) - 300,
@@ -307,12 +308,31 @@ const states = [
     go: (ui) => ui.see(".backup-card.problem .badge.danger"),
   },
   {
+    // Two backups on one drive; the failed run is the second one's. Fails if the cards ignore
+    // last_run.drive_id: then the first card turns into a problem too.
+    name: "home-problem-second-backup",
+    api: (f) => ({
+      "GET /status": f.status({
+        backups: [
+          f.backup("b1", "Family laptop", { connected: true, last: NOW - 2 * DAY }),
+          f.backup("b2", "Work documents", { connected: true, last: NOW - 5 * DAY, folders: ["Documents", "Invoices"] }),
+        ],
+        lastRun: f.run("Failed", f.t("unplugged_during_backup"), 3600, "Completed", "b2"),
+      }),
+      "GET /devices": f.usb(),
+    }),
+    go: async (ui) => {
+      await ui.see('.backup-card.problem[data-drive-id="b2"] .badge.danger');
+      await ui.see('.backup-card.ready[data-drive-id="b1"] .badge.ok');
+    },
+  },
+  {
     name: "home-three-backups",
     api: (f) => ({
       "GET /status": f.status({
         backups: threeBackups(f),
         running: { b2: f.progress(63, 840, 1330) },
-        lastRun: f.run("Success", f.progress(63, 840, 1330).message, null, "BackingUp"),
+        lastRun: f.run("Success", f.progress(63, 840, 1330).message, null, "BackingUp", "b2"),
       }),
       "GET /devices": f.usb(),
     }),

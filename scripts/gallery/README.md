@@ -35,6 +35,7 @@ the state has no fixture for, or the "Can't connect to Aegis" banner is showing.
 | `home-backing-up-starting.png` | Home, a backup just started, no progress reported yet |
 | `home-other-drive-busy.png` | Home, two drives plugged in, a backup running on the other one; Back up now stays on |
 | `home-problem.png` | Home, the last backup failed (drive unplugged during the backup) |
+| `home-problem-second-backup.png` | Home, 2 backups on one drive, the second one's last backup failed; the first stays up to date |
 | `home-three-backups.png` | Home, 3 backups: up to date, backing up, not connected |
 | `home-low-space.png` | Home, the plugged-in drive has less than 10 % free |
 | `home-new-drive.png` | Home, a USB drive plugged in that has no backup yet |

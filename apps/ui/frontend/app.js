@@ -736,16 +736,10 @@ function renderDriveStrip(status) {
   document.getElementById("drive-strip-free").textContent = t("gb_free", { free: formatGB(free), total: formatGB(total) });
 }
 
-// The status doesn't say which backup its last run belongs to: remember the one last seen
-// running (or started from its card). With a single backup there is no doubt.
-let lastRunDriveId = null;
-
+// A run saved by an older version has no drive_id: it shows on no card.
 function lastRunOf(d, status) {
   const run = status.last_run;
-  if (!run?.finished_epoch) return null;
-  const backups = status.trusted_drives || [];
-  const owner = lastRunDriveId || (backups.length === 1 ? backups[0].drive_id : null);
-  return owner === d.drive_id ? run : null;
+  return run?.finished_epoch && run.drive_id === d.drive_id ? run : null;
 }
 
 // "running", "problem" (its last run failed after its last good backup), "ready" (drive
@@ -774,15 +768,12 @@ function renderHome(status) {
   renderDriveStrip(status);
   const running = status.running_drive_ids || [];
   const progress = status.backup_progress || {};
-  if (running.length) {
-    lastRunDriveId = running.find((id) => progress[id]?.message !== t("waiting_for_other_backup")) || running[0];
-  }
   const list = document.getElementById("backup-cards");
   // An open ⋯ menu stays put; the next refresh after it closes catches up.
   if (list.querySelector(".card-menu:not(.hidden)")) return;
   const backups = status.trusted_drives || [];
   // Rebuild only when something shown changed, so keyboard focus isn't lost every refresh.
-  const shown = JSON.stringify([backups, running, progress, status.last_run, lastRunDriveId, status.restic_available, status.config?.reminder_days]);
+  const shown = JSON.stringify([backups, running, progress, status.last_run, status.restic_available, status.config?.reminder_days]);
   if (list.dataset.shown === shown) return;
   list.dataset.shown = shown;
   document.getElementById("home-empty").classList.toggle("hidden", backups.length > 0);
@@ -829,7 +820,9 @@ function backupCard(d, status) {
       bar.style.width = `${pct}%`;
       meter.append(bar);
       card.append(el("div", "card-big", `${pct}%`), meter);
-      sentence = progressSentence(prog, status.last_run);
+      // The run's start time only says how long this backup took if the run is this backup's.
+      const run = status.last_run?.drive_id === d.drive_id ? status.last_run : null;
+      sentence = progressSentence(prog, run);
     }
   } else if (state === "problem") {
     badge.classList.add("danger");
@@ -2334,8 +2327,6 @@ async function startBackup(driveId) {
     if (!result) return;
     if (!result.res.ok) {
       uiAlert(result.detail || t("couldn_t_start_the_backup_plea"), t("backup_not_started"));
-    } else {
-      lastRunDriveId = id;
     }
   }
 }

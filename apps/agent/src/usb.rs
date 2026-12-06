@@ -136,7 +136,11 @@ fn monitor_usb(sender: mpsc::Sender<UsbEvent>) -> anyhow::Result<()> {
         if let Some(devnode) = devnode {
             match event_type {
                 EventType::Add => {
-                    if !handle_on_add(devtype, has_partition_table(&device)) {
+                    if !handle_on_add(
+                        devtype,
+                        has_partition_table(&device),
+                        has_partitions(&device),
+                    ) {
                         debug!("Skipping partitioned disk {}", devnode.display());
                         continue;
                     }
@@ -270,7 +274,11 @@ async fn scan_existing_devices(state: &SharedState) {
             if !is_usb_device(&device) {
                 continue;
             }
-            if !handle_on_add(devtype, has_partition_table(&device)) {
+            if !handle_on_add(
+                devtype,
+                has_partition_table(&device),
+                has_partitions(&device),
+            ) {
                 continue;
             }
             let removable = device
@@ -611,16 +619,29 @@ fn is_usb_devnode(devnode: &Path) -> bool {
     false
 }
 
-/// A whole disk with a partition table never gets mounted itself; its partitions arrive
-/// as their own events. Waiting for its mount would hold those partitions back ~10 s.
+/// A whole disk with partitions never gets mounted itself; its partitions arrive as their
+/// own events. Waiting for its mount would hold those partitions back ~10 s. A disk with
+/// an empty partition table has no partition events, so it is still reported.
 #[cfg(target_os = "linux")]
-fn handle_on_add(devtype: &str, has_partition_table: bool) -> bool {
-    !(devtype == "disk" && has_partition_table)
+fn handle_on_add(devtype: &str, has_partition_table: bool, has_partitions: bool) -> bool {
+    !(devtype == "disk" && has_partition_table && has_partitions)
 }
 
 #[cfg(target_os = "linux")]
 fn has_partition_table(device: &udev::Device) -> bool {
     device.property_value("ID_PART_TABLE_TYPE").is_some()
+}
+
+/// The kernel creates a disk's partition entries in sysfs before it announces the disk.
+#[cfg(target_os = "linux")]
+fn has_partitions(device: &udev::Device) -> bool {
+    std::fs::read_dir(device.syspath())
+        .map(|entries| {
+            entries
+                .flatten()
+                .any(|entry| entry.path().join("partition").exists())
+        })
+        .unwrap_or(false)
 }
 
 #[cfg(target_os = "linux")]
@@ -807,9 +828,10 @@ mod add_filter_tests {
 
     #[test]
     fn partitioned_disk_skipped_others_handled() {
-        assert!(!handle_on_add("disk", true));
-        assert!(handle_on_add("disk", false));
-        assert!(handle_on_add("partition", false));
+        assert!(!handle_on_add("disk", true, true));
+        assert!(handle_on_add("disk", true, false));
+        assert!(handle_on_add("disk", false, false));
+        assert!(handle_on_add("partition", false, false));
     }
 }
 

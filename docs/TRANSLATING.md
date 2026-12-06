@@ -32,17 +32,20 @@ that Weblate and Crowdin read.
 
 Do not add `sr_Latn` in Weblate: Serbian Latin is generated from Cyrillic.
 
-## Adding a language to the app
+## When a language shows up in Aegis
 
-A language added on Weblate does not show up in Aegis until these code steps are done.
+A language appears in Aegis by itself once about 95% of it is translated (a text with plural
+forms counts once, when its `_other` form is done). No code change is needed: the next release
+picks up every file in `locales/`. Below that it stays hidden, and Aegis keeps using English.
 
-1. Copy `locales/en.json` to `locales/<code>.json` and translate it (or add the language in
-   Weblate and take its file).
-2. In `apps/agent/src/i18n.rs`: add the code to `LANGUAGES`, an `include_str!` for the file, a
-   branch in `catalog()` and, if needed, its plural rule in `plural_form()` and its OS locale
-   names in `from_locale()`.
-3. Add an `<option>` with the language's own name to the Language box in
-   `apps/ui/frontend/index.html`.
+- `language_name` is the name of your language in your language ("Svenska", "Français"). It is
+  what the Language box in Settings shows.
+- Aegis follows the computer's language when it matches one that is offered (Swedish for
+  `sv-SE` or `sv-FI`).
+- Plural forms: the app's screens pick the right form for every language. Notifications know
+  the rules for Serbian and for languages with only "one" and "other"; any other language
+  needs its rule added to `plural_form()` in `apps/agent/src/i18n.rs`. A form with no text
+  falls back to the `_other` form.
 
 ## Maintainers
 

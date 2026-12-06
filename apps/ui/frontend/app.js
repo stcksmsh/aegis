@@ -4,6 +4,8 @@ const API = "http://127.0.0.1:7878/v1";
 // Translations are plain text: always set with textContent, never innerHTML.
 let STRINGS = {};
 let LANG = "en";
+// Languages the agent offers: [{code, name}], each name in its own language.
+let LANGUAGES = [];
 function t(key, args = {}) {
   let s = STRINGS[key];
   if (typeof args.count === "number") {
@@ -35,6 +37,7 @@ async function loadStrings() {
         const data = await res.json();
         STRINGS = data.strings || {};
         LANG = data.lang || "en";
+        LANGUAGES = data.languages || [];
         break;
       }
     } catch (_) {
@@ -3041,6 +3044,21 @@ stringsReady.then(() => {
   const select = document.getElementById("language");
   if (!select) return;
   stringsReady.then(async () => {
+    for (const { code, name } of LANGUAGES) {
+      // Names come from volunteers' files: set as text only.
+      const option = document.createElement("option");
+      option.value = code;
+      option.textContent = name;
+      // A file without its own name sends the code: let the browser name it ("sv" -> "svenska").
+      if (name === code) {
+        try {
+          option.textContent = new Intl.DisplayNames([code], { type: "language" }).of(code) || code;
+        } catch (_) {
+          /* keeps the code */
+        }
+      }
+      select.appendChild(option);
+    }
     try {
       const res = await fetch(`${API}/status`);
       if (res.ok) select.value = (await res.json()).config?.language || "system";

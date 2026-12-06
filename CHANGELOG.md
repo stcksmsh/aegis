@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Aegis speaks Swedish. More languages appear as soon as volunteers finish translating them.
 - On Linux, a plugged-in drive is now noticed about 10 seconds faster.
 - On Windows and macOS, a plugged-in drive is now noticed right away instead of up to 3 seconds later.
 

@@ -73,16 +73,19 @@ days and isn't connected. `backup_interval_hours` (0 = off): while a trusted dri
 in, back it up again automatically once this many hours have passed since its last backup.
 `delete_oldest_when_full` (default true): before each backup, while the drive has under 10% free,
 delete this computer's oldest backups one at a time (never the 3 newest) and notify.
-`language`: `"en"`, `"sr"` (Cyrillic), `"sr-Latn"`, or `"system"` (anything else also means the
-computer's language). Applies right away to notifications, tray, messages and `GET /v1/i18n`.
+`language`: a code from `languages` in `GET /v1/i18n` (`"en"`, `"sr"` (Cyrillic), `"sr-Latn"`,
+`"sv"`, …) or `"system"` (anything else also means the computer's language). Applies right away to notifications, tray, messages and `GET /v1/i18n`.
 
 ## Texts
 `GET /v1/i18n`
 
-Every user-facing text in the current language, English where a translation is missing:
-`{"lang": "sr", "strings": {"back_up_now": "Направи копију сада", "days_ago_few": "…", …}}`.
+Every user-facing text in the current language, English where a translation is missing, and
+the languages the user can pick (each named in itself, English first):
+`{"lang": "sr", "strings": {"back_up_now": "Направи копију сада", "days_ago_few": "…", …},
+"languages": [{"code": "en", "name": "English"}, {"code": "sr", "name": "Српски (ћирилица)"}, …]}`.
 Keys come from `locales/*.json` (see docs/TRANSLATING.md); plural forms end in `_one`, `_few`,
-`_other`; `{{name}}` marks a value filled in by the app.
+`_other`; `{{name}}` marks a value filled in by the app. A language is listed once about 95% of
+its texts are translated; `POST /v1/config` accepts only a listed code or `"system"`.
 
 ## Setup Drive
 `POST /v1/drives/setup`

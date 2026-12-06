@@ -121,6 +121,7 @@
   "automatically_delete_old_backu": "Automatically delete old backups based on these settings",
   "also_erase_everything_on_the_d": "Also erase everything on the drive so nobody can recover it. The drive must be plugged in and must not hold other backups.",
   "language": "Language",
+  "language_name": "English",
   "language_system": "Same as this computer",
   "theme_match_system_click_to_ch": "Theme: match system. Click to change.",
   "theme_light_click_to_change": "Theme: light. Click to change.",

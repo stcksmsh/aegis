@@ -1,25 +1,115 @@
 //! Translations. One i18next-style JSON file per language in `locales/` (the format Weblate and
 //! Crowdin read); English is the source and the fallback for anything missing. Serbian Latin is
 //! made from the Cyrillic file letter by letter, so translators keep only one Serbian file.
-//! The app's screens get the whole catalog from `GET /v1/i18n`.
+//! Every file is built in (see build.rs); a language is offered once it is nearly all
+//! translated. The app's screens get the whole catalog from `GET /v1/i18n`.
 
 use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::{OnceLock, RwLock};
 
-/// Language codes the user can pick, in menu order.
-pub const LANGUAGES: [&str; 3] = ["en", "sr", "sr-Latn"];
-
+/// Every `locales/*.json` as (code, JSON), sorted by code.
+const FILES: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/locales.rs"));
 const EN: &str = include_str!("../../../locales/en.json");
+#[cfg(test)]
 const SR: &str = include_str!("../../../locales/sr.json");
+
+/// Share of English's texts a language must have translated to be offered.
+const MIN_TRANSLATED_PERCENT: usize = 95;
 
 static CURRENT: RwLock<&'static str> = RwLock::new("en");
 
-/// Set the language from the saved choice; `None` or unknown = the computer's language.
+struct Language {
+    code: &'static str,
+    /// The language's name in itself ("Svenska"); its code when the file has none.
+    name: String,
+    /// Flattened texts, English underneath.
+    strings: HashMap<String, String>,
+}
+
+/// Languages offered, in menu order: English first, then by code.
+fn available() -> &'static [Language] {
+    static ALL: OnceLock<Vec<Language>> = OnceLock::new();
+    ALL.get_or_init(|| {
+        let en = flatten(EN);
+        let lang = |code: &'static str, own: HashMap<String, String>| Language {
+            code,
+            name: own
+                .get("language_name")
+                .cloned()
+                .unwrap_or_else(|| code.to_string()),
+            strings: overlay(&en, own),
+        };
+        let mut all = vec![lang("en", en.clone())];
+        for (code, json) in FILES {
+            // Serbian Latin is always made from Cyrillic, never read from a file of its own.
+            if matches!(*code, "en" | "sr-Latn") {
+                continue;
+            }
+            let own = flatten(json);
+            if !qualifies(&en, &own) {
+                continue;
+            }
+            if *code == "sr" {
+                let mut latin: HashMap<_, _> =
+                    own.iter().map(|(k, v)| (k.clone(), to_latin(v))).collect();
+                // The file names the Cyrillic script; the Latin copy names its own.
+                latin.insert("language_name".into(), "Srpski (latinica)".into());
+                all.push(lang(code, own));
+                all.push(lang("sr-Latn", latin));
+            } else {
+                all.push(lang(code, own));
+            }
+        }
+        all
+    })
+}
+
+/// Codes and own names of the languages the user can pick, in menu order.
+pub fn languages() -> Vec<(&'static str, &'static str)> {
+    available()
+        .iter()
+        .map(|l| (l.code, l.name.as_str()))
+        .collect()
+}
+
+/// Whether `code` is a language the user can pick.
+pub fn is_offered(code: &str) -> bool {
+    available().iter().any(|l| l.code == code)
+}
+
+/// `key_few` -> `key`, for every plural form but `_other`.
+fn plural_base(key: &str) -> Option<&str> {
+    ["_zero", "_one", "_two", "_few", "_many"]
+        .iter()
+        .find_map(|s| key.strip_suffix(s))
+}
+
+/// At least `MIN_TRANSLATED_PERCENT` of English's texts are translated; a plural family counts
+/// as one text, translated when its `_other` form is.
+fn qualifies(en: &HashMap<String, String>, own: &HashMap<String, String>) -> bool {
+    let texts: Vec<&String> = en
+        .keys()
+        .filter(|k| !plural_base(k).is_some_and(|b| en.contains_key(&format!("{b}_other"))))
+        .collect();
+    let done = texts.iter().filter(|k| own.contains_key(**k)).count();
+    done * 100 >= texts.len() * MIN_TRANSLATED_PERCENT
+}
+
+/// `own` on top of English. English plural forms of a family the language translated are
+/// dropped, so a form the language doesn't use falls back to its own `_other`, not to English.
+fn overlay(en: &HashMap<String, String>, own: HashMap<String, String>) -> HashMap<String, String> {
+    let mut map = en.clone();
+    map.retain(|k, _| !plural_base(k).is_some_and(|b| own.contains_key(&format!("{b}_other"))));
+    map.extend(own);
+    map
+}
+
+/// Set the language from the saved choice; `None` or not offered = the computer's language.
 pub fn set_language(choice: Option<&str>) {
     let lang = choice
-        .and_then(|c| LANGUAGES.iter().find(|l| **l == c).copied())
-        .unwrap_or_else(system_language);
+        .and_then(|c| available().iter().find(|l| l.code == c))
+        .map_or_else(system_language, |l| l.code);
     *CURRENT.write().unwrap_or_else(|e| e.into_inner()) = lang;
 }
 
@@ -40,34 +130,28 @@ fn system_language() -> &'static str {
     }
 }
 
-/// Map an OS locale ("sr-RS", "sr_RS@latin", "sr-Latn-RS", "en-US") to one of `LANGUAGES`.
+/// Map an OS locale ("sv-SE", "sv_FI.UTF-8", "sr_RS@latin", "sr-Latn-RS", "pt_BR") to an offered
+/// language: the exact one if offered, else its main language, else English.
 fn from_locale(locale: &str) -> &'static str {
-    let l = locale.to_ascii_lowercase();
-    if l == "sr" || l.starts_with("sr-") || l.starts_with("sr_") {
-        if l.contains("latn") || l.contains("latin") {
-            "sr-Latn"
-        } else {
-            "sr"
-        }
+    let l = locale.to_ascii_lowercase().replace('_', "-");
+    let tag = l.split(['.', '@']).next().unwrap_or_default();
+    let main = tag.split('-').next().unwrap_or_default();
+    let want = if main == "sr" && (l.contains("latn") || l.contains("latin")) {
+        "sr-latn"
     } else {
-        "en"
-    }
+        main
+    };
+    let all = available();
+    all.iter()
+        .find(|x| x.code.eq_ignore_ascii_case(tag))
+        .or_else(|| all.iter().find(|x| x.code.eq_ignore_ascii_case(want)))
+        .map_or("en", |x| x.code)
 }
 
-/// Flattened catalog for `lang` ("a.b_one" keys), English underneath, cached.
+/// Flattened catalog for `lang` ("a.b_one" keys), English underneath; English if not offered.
 pub fn catalog(lang: &str) -> &'static HashMap<String, String> {
-    static CACHE: [OnceLock<HashMap<String, String>>; 3] =
-        [OnceLock::new(), OnceLock::new(), OnceLock::new()];
-    let i = LANGUAGES.iter().position(|l| *l == lang).unwrap_or(0);
-    CACHE[i].get_or_init(|| {
-        let mut map = flatten(EN);
-        match LANGUAGES[i] {
-            "sr" => map.extend(flatten(SR)),
-            "sr-Latn" => map.extend(flatten(SR).into_iter().map(|(k, v)| (k, to_latin(&v)))),
-            _ => {}
-        }
-        map
-    })
+    let all = available();
+    &all.iter().find(|l| l.code == lang).unwrap_or(&all[0]).strings
 }
 
 pub(crate) fn flatten(json: &str) -> HashMap<String, String> {
@@ -130,7 +214,8 @@ pub fn tn(key: &str, count: u64, args: &[(&str, &str)]) -> String {
     tr(&full, &all)
 }
 
-/// CLDR plural category for whole numbers.
+/// CLDR plural category for whole numbers: Serbian, else one/other. A form a language has no
+/// text for falls back to its `_other` (see `overlay`).
 fn plural_form(lang: &str, n: u64) -> &'static str {
     if lang.starts_with("sr") {
         match (n % 10, n % 100) {
@@ -269,5 +354,48 @@ mod tests {
         assert_eq!(from_locale("sr_RS@latin"), "sr-Latn");
         assert_eq!(from_locale("sr-RS"), "sr");
         assert_eq!(from_locale("en-US"), "en");
+        let names = languages();
+        assert!(names.contains(&("sr", "Српски (ћирилица)")));
+        assert!(names.contains(&("sr-Latn", "Srpski (latinica)")));
+    }
+
+    #[test]
+    fn swedish_is_offered() {
+        assert!(is_offered("sv"), "sv not offered: {:?}", languages());
+        assert_eq!(catalog("sv")["language"], "Språk");
+        assert_eq!(from_locale("sv-SE"), "sv");
+        assert_eq!(from_locale("sv_FI.UTF-8"), "sv");
+    }
+
+    #[test]
+    fn mostly_empty_files_are_not_offered() {
+        for code in ["es", "et", "fr"] {
+            assert!(!is_offered(code), "{code} is offered");
+        }
+        assert_eq!(from_locale("es_ES.UTF-8"), "en");
+        assert_eq!(languages()[0], ("en", "English"));
+    }
+
+    #[test]
+    fn qualifying_rule() {
+        fn map(keys: &[&str]) -> HashMap<String, String> {
+            keys.iter().map(|k| (k.to_string(), "x".into())).collect()
+        }
+        // 20 texts: 19 plain ones and one plural family.
+        let plain: Vec<String> = (0..19).map(|i| format!("t{i}")).collect();
+        let mut en_keys: Vec<&str> = plain.iter().map(String::as_str).collect();
+        en_keys.extend(["n_one", "n_other"]);
+        let en = map(&en_keys);
+        // 19 of 20 = 95%, the family counted by its `_other` alone.
+        let mut own_keys: Vec<&str> = plain[..18].iter().map(String::as_str).collect();
+        own_keys.push("n_other");
+        assert!(qualifies(&en, &map(&own_keys)));
+        // The `_one` form alone does not count: 18 of 20 = 90%.
+        own_keys.pop();
+        own_keys.push("n_one");
+        assert!(!qualifies(&en, &map(&own_keys)));
+        // A form the language lacks falls back to its own `_other`, not to English.
+        let merged = overlay(&en, map(&["n_other"]));
+        assert!(!merged.contains_key("n_one"));
     }
 }

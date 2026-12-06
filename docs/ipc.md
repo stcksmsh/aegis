@@ -45,6 +45,11 @@ Response fields:
   `free_bytes` and `total_bytes` (bytes free/total on that drive's mount, if known).
   `instance_ids` lists the backups on the connected drive that this computer uses; `drive_id`
   is the first of them (or the drive's own id when none is set up here).
+  `unknown_backups` counts the backups on the connected drive that this computer doesn't use
+  (made on another computer); 0 when no drive is connected or its format is newer than this
+  version reads. Counted when the drive is plugged in and after `POST /v1/drives/setup`. The UI
+  shows the "This drive already has N backups" screen when it is above 0. Example:
+  `"drive": {"connected": true, "trusted": false, "drive_id": "d-1f2e", "instance_ids": [], "mount_path": "/media/ana/SANDISK", "unknown_backups": 2, ...}`
 - `last_run`: last run summary; `drive_id` is the config key of the backup it belongs to (null if unknown or in older saved state); `drive_almost_full` is true if the drive had under 10% free
   space after this run
 - `running`: boolean

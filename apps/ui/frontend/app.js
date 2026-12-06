@@ -93,6 +93,8 @@ let setupFolders = [];
 let deviceList = [];
 let partitionIndex = new Map();
 let selectedPartitionPath = null;
+// Mount path of the drive "Start a new backup" was chosen for, or null.
+let newBackupMount = null;
 // What this computer can do with drives; null until the agent answers.
 let preflight = null;
 
@@ -141,7 +143,7 @@ function showView(id) {
   views.forEach((view) => {
     view.classList.toggle("hidden", view.id !== id);
   });
-  document.getElementById("home-btn").classList.toggle("hidden", id === "dashboard" || id === "setup");
+  document.getElementById("home-btn").classList.toggle("hidden", ["dashboard", "setup", "drive-found"].includes(id));
   document.body.dataset.view = id;
   currentView = id;
   if (id === "setup") {
@@ -629,6 +631,100 @@ function renderStatus(status) {
   updateActionState(status);
   renderSetup();
   renderHome(status);
+  renderDriveFound(status);
+}
+
+// A drive with backups this computer doesn't know: ask what to do with them. Once per plug-in:
+// a choice or Not now keeps it away until the drive is unplugged.
+let driveFoundDismissed = null;
+
+function driveFoundKey(status) {
+  const d = status?.drive;
+  return d?.connected && d.unknown_backups > 0 ? d.mount_path : null;
+}
+
+function renderDriveFound(status) {
+  const key = driveFoundKey(status);
+  if (driveFoundDismissed && key !== driveFoundDismissed) driveFoundDismissed = null;
+  if (currentView === "drive-found") {
+    if (!key) return showView("dashboard");
+  } else {
+    // Never over a dialog or half-way through something; the first run's setup is still on step 1.
+    const free = currentView === "dashboard" || (currentView === "setup" && setupStep === 0);
+    if (!key || key === driveFoundDismissed || !free || !modalOverlay.classList.contains("hidden")) return;
+    showView("drive-found");
+  }
+  const count = status.drive.unknown_backups;
+  const sel = [...partitionIndex.values()].find((s) => s.mountpoint && s.mountpoint === key);
+  document.getElementById("drive-found-drive").textContent = t("drive_plugged_in", {
+    name: sel ? driveName(sel.device) : t("usb_drive"),
+  });
+  document.getElementById("drive-found-title").textContent = t("drive_found_title", { count });
+  document.getElementById("drive-found-lead").textContent = t("drive_found_lead", { count });
+}
+
+function leaveDriveFound() {
+  driveFoundDismissed = driveFoundKey(currentStatus);
+}
+
+// "Continue a backup here": the passphrase picks which of the drive's backups; setting the drive
+// up with it adopts that backup (the agent answers existing: true). A passphrase that opens none
+// of them asks again and creates nothing.
+async function continueBackupHere() {
+  const mount_path = currentStatus?.drive?.mount_path;
+  const config = currentStatus?.config || {};
+  let message = t("type_the_passphrase_of_the_bac");
+  for (;;) {
+    const passphrase = await requestPassphrase(message);
+    if (!passphrase) return;
+    showLoadingOverlay(t("opening_drive"));
+    let res;
+    try {
+      res = await fetch(`${API}/drives/setup`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mount_path,
+          label: null,
+          backup_sources: DEFAULT_SOURCES,
+          passphrase,
+          remember_passphrase: !!config.remember_passphrase,
+          paranoid_mode: !!config.paranoid_mode,
+        }),
+      });
+    } catch (err) {
+      console.error(err);
+      return uiAlert(t("setup_failed_check_your_connec"));
+    } finally {
+      hideLoadingOverlay();
+    }
+    if (res.status === 409) {
+      message = t("that_passphrase_didn_t_open_th");
+      continue;
+    }
+    if (!res.ok) return uiAlert(formatErrorMessage(await res.text(), false), t("setup_failed"));
+    const data = await res.json();
+    leaveDriveFound();
+    pickedInstanceId = data.drive_id;
+    showView("dashboard");
+    await fetchStatus();
+    return showHandoverInfo(data);
+  }
+}
+
+// "Start a new backup": the usual setup, this drive picked. Its setup creates a separate backup
+// without asking again whether to.
+async function startNewBackupHere() {
+  const mount = currentStatus?.drive?.mount_path;
+  leaveDriveFound();
+  openSetup();
+  newBackupMount = mount;
+  await fetchDevices();
+  const sel = [...partitionIndex.values()].find((s) => s.mountpoint && s.mountpoint === mount);
+  if (!sel) return;
+  selectedPartitionPath = sel.partition.path;
+  document.querySelectorAll('input[name="setup-drive"]').forEach((i) => (i.checked = i.value === selectedPartitionPath));
+  renderSetup();
 }
 
 function formatWhen(epoch) {
@@ -1154,6 +1250,7 @@ function setupSources() {
 // First run, Add backup and the empty home all start here.
 function openSetup() {
   setupStep = 0;
+  newBackupMount = null;
   setupFolders = [];
   document.querySelectorAll("#setup-folders .folder-card.custom").forEach((card) => card.remove());
   document.querySelectorAll("#setup-folders input").forEach((box) => (box.checked = true));
@@ -1312,6 +1409,7 @@ async function finishSetup(sel) {
       passphrase,
       remember_passphrase,
       paranoid_mode,
+      ...(newBackupMount && mountPath === newBackupMount ? { new_instance: true } : {}),
     });
     if (!res) return;
     if (!res.ok) return uiAlert(formatErrorMessage(await res.text(), false), t("setup_failed"));
@@ -2147,6 +2245,12 @@ function setupListeners() {
   ].forEach(([id, view]) => document.getElementById(id).addEventListener("click", () => showView(view)));
   ["add-backup-btn", "home-empty-add"].forEach((id) => document.getElementById(id).addEventListener("click", openSetup));
   document.getElementById("setup-next").addEventListener("click", setupNext);
+  document.getElementById("found-continue").addEventListener("click", continueBackupHere);
+  document.getElementById("found-new").addEventListener("click", startNewBackupHere);
+  document.getElementById("found-not-now").addEventListener("click", () => {
+    leaveDriveFound();
+    showView("dashboard");
+  });
   document.getElementById("setup-back").addEventListener("click", setupBack);
   document.getElementById("setup-erase-link").addEventListener("click", showErase);
   document.getElementById("add-folder").addEventListener("click", addSetupFolder);

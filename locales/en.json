@@ -25,7 +25,6 @@
   "security_setup": "Security setup",
   "your_passphrase_unlocks_the_ba": "Your passphrase unlocks the backup. Aegis never stores it on the USB drive.",
   "write_your_passphrase_down_and": "Write your passphrase down and keep it somewhere safe, away from the drive. If you forget it, nobody can open your backups, not even Aegis. There is no reset.",
-  "already_used_this_drive_with_a": "Already used this drive with Aegis on another computer? Type the passphrase you chose back then.",
   "passphrase": "Passphrase",
   "show": "Show",
   "use_4_random_words_e_g_maple_o": "Use 4+ random words, e.g. \"maple-orbit-candle-river\".",
@@ -382,5 +381,17 @@
   "don_t_see_your_drive_unplug_it": "Don't see your drive? Unplug it and plug it back in.",
   "erase_a_drive_first": "Erase a drive first…",
   "works_on_windows_mac_and_linux": "Works on Windows, Mac and Linux",
-  "only_readable_on": "Only readable on {{os}}"
+  "only_readable_on": "Only readable on {{os}}",
+  "drive_found_title_one": "This drive already has {{count}} backup",
+  "drive_found_title_other": "This drive already has {{count}} backups",
+  "drive_found_lead_one": "It was made on another computer. Nothing on the drive changes until you choose.",
+  "drive_found_lead_other": "They were made on another computer. Nothing on the drive changes until you choose.",
+  "get_files_back": "Get files back",
+  "get_files_back_body": "Copy files from one of these backups onto this computer. You will need its passphrase.",
+  "continue_a_backup_here": "Continue a backup here",
+  "continue_a_backup_here_body": "New computer? Keep backing up into the same backup. Old versions stay restorable.",
+  "start_a_new_backup": "Start a new backup",
+  "start_a_new_backup_body": "Add a separate backup next to the others, with its own passphrase.",
+  "drive_found_later": "You can always do this later from Add backup.",
+  "type_the_passphrase_of_the_bac": "Type the passphrase of the backup you want to continue on this computer."
 }

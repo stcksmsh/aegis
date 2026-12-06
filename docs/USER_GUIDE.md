@@ -109,7 +109,7 @@ Aegis stores backups in the open [restic](https://restic.net) format, so a techn
 
 A backup belongs to the data, not to a computer. To let another computer take over (for example, you set it up on your laptop and the office PC should continue):
 
-1. On the new computer: install Aegis, plug in the drive, choose **Add backup**, pick the drive and type the backup's passphrase.
+1. On the new computer: install Aegis and plug in the drive. Aegis says **This drive already has N backups**, made on another computer; nothing on the drive changes until you choose. Choose **Continue a backup here** and type the backup's passphrase. (**Start a new backup** instead sets up a separate backup on the drive with its own passphrase. **Not now** asks again the next time you plug in the drive; you can also choose **Add backup**, pick the drive and type the passphrase.)
 2. Aegis finds the existing backup and shows which folders the other computer backed up. If the files live in different folders on this computer, click **⋯** on its card under **Your backups** and choose **Folders…**.
 3. Earlier backups stay on the drive and can still be restored. On the Restore page, each backup shows which computer made it. Cleaning up old backups on one computer never deletes the other computer's backups.
 4. On the old computer: click **⋯** on the backup's card under **Your backups** and choose **Forget on this computer**. Aegis stops backing up there and forgets the saved passphrase; the backups on the drive are kept. Delete any copies of the files that should not stay on the old computer. **Forget** also works for a drive that is lost or broken: the drive doesn't need to be plugged in.

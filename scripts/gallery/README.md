@@ -39,6 +39,13 @@ the state has no fixture for, or the "Can't connect to Aegis" banner is showing.
 | `home-three-backups.png` | Home, 3 backups: up to date, backing up, not connected |
 | `home-low-space.png` | Home, the plugged-in drive has less than 10 % free |
 | `home-new-drive.png` | Home, a USB drive plugged in that has no backup yet |
+| `drive-found-1.png` | A drive plugged in with 1 backup made on another computer: the three choices |
+| `drive-found-3.png` | The same with 3 backups |
+| `drive-found-first-run.png` | First run with such a drive: this screen instead of setup |
+| `drive-found-not-now.png` | After Not now: home, and the screen stays away while the drive stays plugged in |
+| `drive-found-continue.png` | Continue a backup here: fails unless the setup request adopts a backup (no `new_instance`); home lists it and says which computer used it |
+| `drive-found-new-backup.png` | Start a new backup: setup step 1 with the drive picked |
+| `drive-found-new-backup-done.png` | Start a new backup, the whole walk-through; fails unless the setup request carries `new_instance: true` |
 | `home-menu-open.png` | Home, a card's ⋯ menu opened with the keyboard |
 | `home-menu-escape.png` | Same menu closed with Escape; fails unless focus is back on ⋯ |
 | `home-menu-rename.png` | Rename from the second card's ⋯ menu, saved |
@@ -76,6 +83,8 @@ the state has no fixture for, or the "Can't connect to Aegis" banner is showing.
 | `home-800x600.png` | Home (up to date) in an 800×600 window |
 | `setup-1-drives-sr-800x600.png` | Setup step 1 in Serbian in an 800×600 window |
 | `setup-2-folders-sr-800x600.png` | Setup step 2 in Serbian in an 800×600 window |
+| `drive-found-sr-800x600.png` | Drive with 3 backups found, in Serbian in an 800×600 window |
+| `drive-found-dark.png` | Drive with 3 backups found, system in dark mode |
 
 Pictures are the whole page, except the 800×600 ones, which show only the window.
 
@@ -107,7 +116,6 @@ Add one entry to the `states` list in `states.js`:
 
 These screens don't exist in the current UI yet; the slice that builds each adds its state:
 
-- Drive with backups found ("This drive already has N backups") — S4
 - Dialogs added to the "⋯" menu — S8
 - Free space, folder sizes and "does not fit" in setup — S5
 - First backup with test restore, "Your backup works" — S6

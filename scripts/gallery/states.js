@@ -88,8 +88,9 @@ function fixtures(lang) {
   });
 
   // GET /status. `newDrive`: a USB drive is plugged in that Aegis hasn't set up. `free`: free
-  // bytes on the plugged-in drive (of 30.8 GB).
-  const status = ({ backups = [], firstRun = false, newDrive = false, running = {}, lastRun = null, language = null, free = 18.2e9 } = {}) => {
+  // bytes on the plugged-in drive (of 30.8 GB). `unknown`: backups on the plugged-in drive made
+  // on another computer.
+  const status = ({ backups = [], firstRun = false, newDrive = false, running = {}, lastRun = null, language = null, free = 18.2e9, unknown = 0 } = {}) => {
     const here = backups.filter((b) => b.is_connected);
     const drive = here.length
       ? {
@@ -102,6 +103,7 @@ function fixtures(lang) {
           devnode: "/dev/sdb1",
           free_bytes: free,
           total_bytes: 30.8e9,
+          unknown_backups: unknown,
         }
       : {
           connected: newDrive,
@@ -113,6 +115,7 @@ function fixtures(lang) {
           devnode: newDrive ? "/dev/sdb1" : null,
           free_bytes: null,
           total_bytes: null,
+          unknown_backups: newDrive ? unknown : 0,
         };
     return {
       first_run: firstRun,
@@ -288,6 +291,27 @@ async function disabled(ui, sel) {
   if (!(await ui.page.$eval(sel, (el) => el.disabled))) throw new Error(`${sel} is not disabled`);
 }
 
+// A stick with `n` backups made on another computer; this computer has one backup elsewhere.
+const foundDrive = (f, n, extra = {}) => ({
+  "GET /status": f.status({ backups: [f.backup("b1", "Family laptop", { last: NOW - 2 * DAY })], newDrive: true, unknown: n, ...extra }),
+  "GET /devices": f.usb(),
+});
+// Throws unless the drive-found screen is up with `n` in its title and the three choices.
+async function driveFound(ui, n, lang = "en") {
+  const s = i18n(lang).strings;
+  const want = [
+    ["#drive-found-title", s[`drive_found_title_${new Intl.PluralRules(lang).select(n)}`].replace("{{count}}", n)],
+    ["#found-restore .found-choice-name", s.get_files_back],
+    ["#found-continue .found-choice-name", s.continue_a_backup_here],
+    ["#found-new .found-choice-name", s.start_a_new_backup],
+  ];
+  await ui.see("#drive-found:not(.hidden)");
+  for (const [sel, text] of want) {
+    const got = await ui.page.$eval(sel, (el) => el.textContent);
+    if (got !== text) throw new Error(`${sel} says "${got}", not "${text}"`);
+  }
+}
+
 const LONG_BACKUP = "Grandma's photo archive from the summer house, 1998 to 2024";
 const LONG_DRIVE = "SanDisk Extreme PRO USB 3.2 Solid State Flash Drive 1TB Black";
 
@@ -411,6 +435,121 @@ const states = [
       "GET /devices": f.usb(),
     }),
     go: (ui) => ui.see("#drive-strip:not(.hidden) #eject-drive"),
+  },
+  { name: "drive-found-1", api: (f) => foundDrive(f, 1), go: (ui) => driveFound(ui, 1) },
+  { name: "drive-found-3", api: (f) => foundDrive(f, 3), go: (ui) => driveFound(ui, 3) },
+  {
+    // First run with such a stick: this screen, not setup.
+    name: "drive-found-first-run",
+    api: (f) => ({ ...foundDrive(f, 2), "GET /status": f.status({ firstRun: true, newDrive: true, unknown: 2 }) }),
+    go: (ui) => driveFound(ui, 2),
+  },
+  {
+    // Not now: home, and the screen stays away while the stick stays plugged in.
+    name: "drive-found-not-now",
+    api: (f) => foundDrive(f, 3),
+    go: async (ui) => {
+      await driveFound(ui, 3);
+      await ui.click("#found-not-now");
+      await ui.see("#dashboard:not(.hidden) #drive-strip:not(.hidden)");
+      await ui.page.evaluate(() => fetchStatus());
+      if (await ui.page.$("#drive-found:not(.hidden)")) throw new Error("the screen came back");
+    },
+  },
+  {
+    // Continue: the passphrase adopts the backup it opens (no new_instance); home then lists it
+    // and tells which computer backed up what to it.
+    name: "drive-found-continue",
+    api: (f) => ({
+      ...foundDrive(f, 3),
+      "POST /drives/setup": (body, api) => {
+        const want = {
+          mount_path: MOUNT,
+          label: null,
+          backup_sources: [
+            { label: "Documents", path: "~/Documents" },
+            { label: "Pictures", path: "~/Pictures" },
+            { label: "Desktop", path: "~/Desktop" },
+          ],
+          passphrase: PASS,
+          remember_passphrase: true,
+          paranoid_mode: false,
+        };
+        if (JSON.stringify(body) !== JSON.stringify(want)) return undefined;
+        api["GET /status"] = f.status({
+          backups: [f.backup("b1", "Family laptop", { last: NOW - 2 * DAY }), f.backup("b4", "Old laptop", { connected: true, last: NOW - 9 * DAY })],
+          unknown: 2,
+        });
+        return {
+          drive_id: "b4",
+          repository_id: "r4",
+          existing: true,
+          previous_computers: [{ host: "old-laptop", last_backup: new Date((NOW - 9 * DAY) * 1000).toISOString(), folders: ["/home/ana/Documents", "/home/ana/Pictures"] }],
+          joined: false,
+          added_folders: [],
+        };
+      },
+    }),
+    go: async (ui) => {
+      await driveFound(ui, 3);
+      await ui.click("#found-continue");
+      await ui.type("#modal-passphrase", PASS);
+      await ui.click("#modal-confirm");
+      await ui.see('#dashboard:not(.hidden) .backup-card[data-drive-id="b4"]');
+      await ui.page.waitForFunction(
+        () => !document.getElementById("modal-overlay").classList.contains("hidden") && document.getElementById("modal-body").textContent.includes("old-laptop"),
+        { timeout: 5000 }
+      );
+      if (await ui.page.$("#drive-found:not(.hidden)")) throw new Error("the screen came back");
+    },
+  },
+  {
+    // Start new: setup on step 1 with this stick picked.
+    name: "drive-found-new-backup",
+    api: (f) => foundDrive(f, 3),
+    go: async (ui) => {
+      await driveFound(ui, 3);
+      await ui.click("#found-new");
+      await ui.see('.setup-step[data-step="0"]:not(.hidden) input[value="/dev/sdb1"]:checked');
+    },
+  },
+  {
+    // Start new, the whole walk-through: the setup request asks for a separate backup.
+    name: "drive-found-new-backup-done",
+    api: (f) => ({
+      ...foundDrive(f, 3),
+      "POST /drives/setup": (body, api) => {
+        const want = {
+          mount_path: MOUNT,
+          label: "Family laptop",
+          backup_sources: [
+            { label: "Documents", path: "~/Documents" },
+            { label: "Pictures", path: "~/Pictures" },
+            { label: "Desktop", path: "~/Desktop" },
+          ],
+          passphrase: PASS,
+          remember_passphrase: true,
+          paranoid_mode: false,
+          new_instance: true,
+        };
+        if (JSON.stringify(body) !== JSON.stringify(want)) return undefined;
+        api["GET /status"] = f.status({ backups: [f.backup("b1", "Family laptop", { connected: true, last: null })], unknown: 3 });
+        return { drive_id: "b1", repository_id: "r1", existing: false, previous_computers: [], joined: false, added_folders: [] };
+      },
+    }),
+    go: async (ui) => {
+      await driveFound(ui, 3);
+      await ui.click("#found-new");
+      await ui.see('.setup-step[data-step="0"]:not(.hidden) input[value="/dev/sdb1"]:checked');
+      await ui.click("#setup-next");
+      await ui.type("#setup-name", "Family laptop");
+      await ui.click("#setup-next");
+      await ui.type("#passphrase", PASS);
+      await ui.type("#passphrase-confirm", PASS);
+      await ui.click("#setup-next");
+      await ui.click("#modal-overlay:not(.hidden) #modal-cancel");
+      await ui.see('.setup-step[data-step="3"]:not(.hidden) #setup-summary li');
+    },
   },
   {
     name: "home-menu-open",
@@ -817,6 +956,14 @@ const states = [
     api: (f) => ({ ...firstRun(f), "GET /status": f.status({ firstRun: true, newDrive: true, language: "sr" }), "GET /devices": f.drives() }),
     go: (ui) => ui.see('html[lang="sr"] .choice-card .badge.ok'),
   },
+  {
+    name: "drive-found-sr-800x600",
+    lang: "sr",
+    size: [800, 600],
+    api: (f) => foundDrive(f, 3, { language: "sr" }),
+    go: (ui) => driveFound(ui, 3, "sr"),
+  },
+  { name: "drive-found-dark", dark: true, api: (f) => foundDrive(f, 3), go: (ui) => driveFound(ui, 3) },
   {
     name: "setup-2-folders-sr-800x600",
     lang: "sr",

@@ -32,7 +32,6 @@
     "security_setup": "Säkerhetsinställningar",
     "your_passphrase_unlocks_the_ba": "Din lösenfras låser upp säkerhetskopian. Aegis lagrar den aldrig på USB-enheten.",
     "write_your_passphrase_down_and": "Skriv ned lösenfrasen och förvara den på en säker plats, åtskild från enheten. Om du glömmer den kan ingen öppna säkerhetskopiorna, inte ens Aegis. Det går inte att återställa lösenfrasen.",
-    "already_used_this_drive_with_a": "Har du använt enheten med Aegis på en annan dator tidigare? Ange lösenfrasen som du valde då.",
     "passphrase": "Lösenfras",
     "show": "Visa",
     "use_4_random_words_e_g_maple_o": "Använd minst fyra slumpmässiga ord, t.ex. ”björk-måne-ljus-flod”.",
@@ -431,5 +430,17 @@
     "tray_running": "Aegis körs",
     "recovery_note": "Enhetsuppgifter för Aegis\n\nDen här anteckningen visar var säkerhetskopian finns på Aegis-USB-enheten. Den innehåller ingen lösenfras.\n\nSå återställer du filer på valfri dator:\n1) Anslut Aegis-enheten.\n2) Öppna mappen AEGIS-RESTORE på enheten och följ {{readme}} (eller installera Aegis och välj Återställ).\n3) Ange lösenfrasen när du blir ombedd.\n\nOm du valde ”Fråga efter lösenfrasen varje gång” sparas lösenfrasen inte någonstans. Förvara den skriftliga kopian på en säker plats.\n\nTeknisk hjälp: recovery.json bredvid den här filen innehåller säkerhetskopians plats på enheten.\n",
     "type_name_to_confirm": "Skriv ”{{name}}” för att bekräfta",
-    "confirm_passphrase": "Bekräfta lösenfrasen"
+    "confirm_passphrase": "Bekräfta lösenfrasen",
+    "drive_found_title_one": "Den här enheten har redan {{count}} säkerhetskopia",
+    "drive_found_title_other": "Den här enheten har redan {{count}} säkerhetskopior",
+    "drive_found_lead_one": "Den gjordes på en annan dator. Inget på enheten ändras förrän du väljer.",
+    "drive_found_lead_other": "De gjordes på en annan dator. Inget på enheten ändras förrän du väljer.",
+    "get_files_back": "Hämta tillbaka filer",
+    "get_files_back_body": "Kopiera filer från en av de här säkerhetskopiorna till den här datorn. Du behöver dess lösenfras.",
+    "continue_a_backup_here": "Fortsätt en säkerhetskopia här",
+    "continue_a_backup_here_body": "Ny dator? Fortsätt säkerhetskopiera till samma säkerhetskopia. Gamla versioner går fortfarande att återställa.",
+    "start_a_new_backup": "Starta en ny säkerhetskopia",
+    "start_a_new_backup_body": "Lägg till en separat säkerhetskopia bredvid de andra, med en egen lösenfras.",
+    "drive_found_later": "Du kan alltid göra det här senare via Lägg till säkerhetskopia.",
+    "type_the_passphrase_of_the_bac": "Skriv lösenfrasen för säkerhetskopian du vill fortsätta på den här datorn."
 }

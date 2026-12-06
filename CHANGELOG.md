@@ -5,6 +5,7 @@
 - New light look; the dark look follows your computer's setting.
 - New home screen: one card per backup that says how it is doing, with its own Back up now, Restore and ⋯ menu; the plugged-in drive shows its free space and Eject at the top; Settings is behind the gear.
 - Setting up a backup starts with the drive: four steps (Drive, Folders, Passphrase, Done) with Back and Continue, the same for the first run and for Add backup. Each drive says whether it works on Windows, Mac and Linux; a disk inside the computer is marked and never picked for you. Your own folders are chosen with the folder picker.
+- Plugging in a drive with backups made on another computer asks what to do: continue one of them on this computer, or start a separate new backup. Nothing on the drive changes until you choose.
 
 ## 1.0.1 (2026-12-06)
 

@@ -113,6 +113,11 @@ def setup(mount, label):
         return call("POST", "/drives/setup", {**body, "new_instance": True})
 
 
+def drive_instances(mount):
+    with open(os.path.join(mount, ".aegis", "drive.json")) as f:
+        return set(json.load(f)["instances"])
+
+
 def by_host(snaps):
     out = {}
     for s in snaps:
@@ -139,6 +144,9 @@ def main():
         assert res["existing"] and res["drive_id"] == drive_id, res
         prev = res["previous_computers"]
         assert prev[0]["host"] == "computer-a" and prev[0]["folders"] == [a.src], prev
+        # The drive's other backups are still unknown here; the continued one no longer is.
+        unknown = len(drive_instances(mount)) - 1
+        assert call("GET", "/status")["drive"]["unknown_backups"] == unknown, call("GET", "/status")["drive"]
         b.backup(drive_id)
         b.backup(drive_id)
 
@@ -160,6 +168,17 @@ def main():
         step("passphrase sheet")
         sheet = call("POST", "/drives/passphrase-sheet", {"drive_id": drive_id})["html"]
         assert "Firma" in sheet
+
+        step("computer B starts a new backup next to the others")
+        other = {"mount_path": mount, "label": "Firma B", "passphrase": PASS + "-b",
+                 "remember_passphrase": False, "paranoid_mode": False}
+        before = drive_instances(mount)
+        call("POST", "/drives/setup", other, expect=409)
+        assert drive_instances(mount) == before, "a passphrase that opens nothing must create nothing"
+        res = call("POST", "/drives/setup", {**other, "new_instance": True})
+        assert not res["existing"] and res["drive_id"] not in before, res
+        assert drive_instances(mount) == before | {res["drive_id"]}
+        assert call("GET", "/status")["drive"]["unknown_backups"] == unknown, call("GET", "/status")["drive"]
 
     step("computer A forgets the drive")
     with Computer(agent, work, "computer-a"):

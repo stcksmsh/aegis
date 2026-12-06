@@ -965,6 +965,7 @@ async fn setup_drive(
         guard.drive_status.instance_ids.push(instance_id.clone());
     }
     guard.drive_status.label = Some(final_label);
+    guard.drive_status.unknown_backups = crate::usb::unknown_backups(&guard.config, &marker);
     guard.drive_status.mount_path = Some(mount_str.clone());
     if let Some(device) = crate::usb::resolve_device_for_mount(&mount_path) {
         guard.drive_status.devnode = Some(device.to_string_lossy().to_string());

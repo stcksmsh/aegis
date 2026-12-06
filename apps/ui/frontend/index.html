@@ -79,7 +79,6 @@
             <h1 data-i18n="security_setup"></h1>
             <p class="lead" data-i18n="your_passphrase_unlocks_the_ba"></p>
             <p class="callout" data-i18n="write_your_passphrase_down_and"></p>
-            <p class="muted" data-i18n="already_used_this_drive_with_a"></p>
             <div class="field">
               <label for="passphrase" data-i18n="passphrase"></label>
               <div class="password-field">
@@ -119,6 +118,33 @@
             </div>
             <button class="btn primary" id="setup-next" type="button" data-i18n="continue"></button>
           </footer>
+        </section>
+
+        <section id="drive-found" class="view hidden">
+          <p class="eyebrow" id="drive-found-drive"></p>
+          <h1 id="drive-found-title"></h1>
+          <p class="lead" id="drive-found-lead"></p>
+          <div class="found-choices">
+            <button class="found-choice primary" id="found-restore" type="button">
+              <span class="icon-tile" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></span>
+              <span class="found-choice-name" data-i18n="get_files_back"></span>
+              <span class="found-choice-body" data-i18n="get_files_back_body"></span>
+            </button>
+            <button class="found-choice" id="found-continue" type="button">
+              <span class="icon-tile" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg></span>
+              <span class="found-choice-name" data-i18n="continue_a_backup_here"></span>
+              <span class="found-choice-body" data-i18n="continue_a_backup_here_body"></span>
+            </button>
+            <button class="found-choice" id="found-new" type="button">
+              <span class="icon-tile" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14"/><path d="M5 12h14"/></svg></span>
+              <span class="found-choice-name" data-i18n="start_a_new_backup"></span>
+              <span class="found-choice-body" data-i18n="start_a_new_backup_body"></span>
+            </button>
+          </div>
+          <div class="found-footer">
+            <button class="btn secondary" id="found-not-now" type="button" data-i18n="not_now"></button>
+            <span class="muted" data-i18n="drive_found_later"></span>
+          </div>
         </section>
 
         <section id="dashboard" class="view">

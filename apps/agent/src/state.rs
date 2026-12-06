@@ -75,6 +75,10 @@ pub struct DriveStatus {
     /// Total capacity of the drive's mount, in bytes (filled in when connected and trusted).
     #[serde(default)]
     pub total_bytes: Option<u64>,
+    /// Backups on the connected drive that this computer doesn't know (made on another
+    /// computer). Counted when the drive is plugged in and after a drive setup.
+    #[serde(default)]
+    pub unknown_backups: u32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -122,6 +126,7 @@ impl AgentRuntimeState {
                 devnode: None,
                 free_bytes: None,
                 total_bytes: None,
+                unknown_backups: 0,
             },
             last_run: None,
             running_drive_ids: HashSet::new(),
@@ -156,6 +161,7 @@ impl DriveStatus {
         self.drive_id = None;
         self.instance_ids.clear();
         self.label = None;
+        self.unknown_backups = 0;
     }
 }
 

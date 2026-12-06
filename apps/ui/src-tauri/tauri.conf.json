@@ -36,7 +36,7 @@
     "targets": "all",
     "publisher": "Aegis",
     "shortDescription": "Security-first external USB backup",
-    "longDescription": "Aegis is a security-first external USB backup system built on restic, with automatic detection of attached backup drives.",
+    "longDescription": "Aegis makes encrypted backups of your folders to a USB drive. The backup starts automatically when you plug the drive in.",
     "category": "Utility",
     "icon": [
       "icons/32x32.png",

@@ -1,13 +1,10 @@
 # Changelog
 
-## Unreleased
+## 1.0.1 (2026-12-06)
 
 - Aegis speaks Swedish. More languages appear as soon as volunteers finish translating them.
 - On Linux, a plugged-in drive is now noticed about 10 seconds faster.
 - On Windows and macOS, a plugged-in drive is now noticed right away instead of up to 3 seconds later.
-
-## 1.0.1 (2026-11-22)
-
 - The passphrase sheet offer after setup says "Not now" instead of "Cancel".
 - When the backup drive is almost full, Aegis deletes the oldest backups before backing up (never the 3 newest) and tells you. Turn it off in Settings: "Delete the oldest backups when the drive is full".
 - After a backup, Aegis warns you when a folder has far fewer files than at the last backup, so files deleted by mistake can be restored from an earlier backup in time.

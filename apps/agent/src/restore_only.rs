@@ -8,12 +8,14 @@ use crate::keychain;
 use crate::logging::Redact;
 use crate::state::SharedState;
 use axum::http::StatusCode;
+use std::path::Path;
 use tracing::error;
 
 /// Remembers the backup `meta` (its passphrase already checked) as restorable and returns its
 /// id. A backup this computer already backs up to stays as it is.
 pub(crate) async fn open(
     state: &SharedState,
+    mount_path: &Path,
     marker: &DriveMarker,
     meta: InstanceMeta,
     repo_id: &str,
@@ -24,6 +26,16 @@ pub(crate) async fn open(
     if guard.config.trusted_drives.contains_key(&id) {
         return Ok(id);
     }
+    // Like any setup, this names the drive in use; it is connected but not trusted here.
+    let mount_str = mount_path.to_string_lossy().to_string();
+    let status = &mut guard.drive_status;
+    if status.mount_path.as_deref() != Some(mount_str.as_str()) {
+        status.clear_drive();
+        status.mount_path = Some(mount_str);
+        status.devnode = crate::usb::resolve_device_for_mount(mount_path)
+            .map(|d| d.to_string_lossy().to_string());
+    }
+    status.connected = true;
     let entry = TrustedDrive {
         drive_id: marker.drive_id.clone(),
         label: None,
@@ -37,6 +49,7 @@ pub(crate) async fn open(
         extra: Default::default(),
     };
     guard.config.restore_drives.insert(id.clone(), entry);
+    guard.drive_status.unknown_backups = crate::usb::unknown_backups(&guard.config, marker);
     guard.config.save().map_err(|_| {
         (
             StatusCode::INTERNAL_SERVER_ERROR,

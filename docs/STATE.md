@@ -1,30 +1,37 @@
-# State 2026-11-22
+# State 2026-12-06
 
 ## Goal
-Post-1.0 work, shipped as 1.0.1.
+Aegis 1.1.0: UI/flow redesign + trust features + bug reporting + Microsoft Store build. Plan: docs/PLAN-1.1.md (slices S1-S15). Mockups (owner-approved): .claude/tmp/mockups/*.dc.html in the main checkout (from aegis-mockups.zip).
 
 ## Done
-- v1.0.0 released (5a0c6c0).
-- Already existed (no work): stale-backup reminder (config reminder_days), quick verify after every backup (deep verify opt-in), update prompt (apps/ui/src-tauri/src/updater.rs).
-- prune-when-full: PR #2 merged (f176514).
-- shrink-warning: PR #3 merged (034e028).
-- Weblate project created: https://hosted.weblate.org/projects/aegis/app/ (component config correct).
+- v1.0.0 released (5a0c6c0). v1.0.1 released 2026-12-06 (tag on 0b9b0c0) = plan S0.
 
 ## In flight
-- release-1.0.1: version bump + changelog, claude/slice-release-1.0.1.
+- plan-1.1 docs PR (this file + docs/PLAN-1.1.md), branch claude/plan-1.1.
 
 ## Next
-1. Tag v1.0.1 after the release PR merges (owner confirms; fixes auto-install for 1.0 users).
-2. Weblate links in docs/TRANSLATING.md + README once Serbian is detected.
+1. Group A: S1 gallery in CI (needs ci.yml gate approval), S2 tokens + light default. Parallel.
+2. Group B (S3 home, S4 setup, S5 passphrase) serial: same frontend files.
+3. Then C, D, E, S15 per plan.
+4. Carried over: Windows offers internal second disks for setup; minors (kit README languages in kit.rs + i18n.rs; 2-partition Windows stick 2nd letter waits 3 s); owner times plug-in on real Mac/Windows.
 
 ## Waiting on owner
-- Weblate: English shows 0 texts, Serbian not detected; import never finished. Owner: Update+Rescan, or let the coordinator look via Chrome.
+- See coordinator's last message (gate approval for S1, local-build rule).
+- Later: S12 support email, S13 Sponsors, S14 Partner Center identity values.
+
+## Decisions
+- Owner 2026-12-06: 1.1 plan approved, all mockups "all ok". Name stays Aegis; no hardcoded product name in new code.
+- Owner 2026-12-06: 1.0.1 waited for both speedups and Swedish; empty languages stay empty.
+- Owner 2026-12-06: macOS/Windows detection = OS drive-arrival events.
+- Coordinator 2026-12-06: a language is offered when >=95% of English texts are filled.
+- Owner 2026-11-21: prune when <10% free, keep 3 newest; shrink threshold >30% and >=50 files, warn only.
 
 ## Hard-won facts
-- Owner decisions 2026-11-21: prune when <10% free, keep 3 newest, on by default with Settings switch; shrink threshold >30% and ≥50 files, warn only.
-- Owner 2026-11-22: "continue and merge everything" — coordinator may merge green, reviewed PRs this session.
-- Local check_macos impossible here (no Apple cc); CI macOS jobs cover it. `gh pr edit` broken (Projects classic); use gh api.
-- Clippy needs fetch_restic + fetch_restore_kit first (UI build script).
-- Each push cancels the previous CI run; `gh pr checks --watch` right after a push can report "no checks" — watch the run id instead.
-- Weblate: i18nextv4, filemask locales/*.json, template/new_base locales/en.json, vcs github (PRs by Weblate bot), branch master.
-- Older context: docs/OVERSEER_HANDOFF.md.
+- Owner 2026-12-06: NO local builds until lifted. Builders and reviewers rely on CI only; say so in every brief.
+- Weblate PRs: merge with `gh pr merge --merge`, never squash.
+- Release: release.yml checks tauri.conf version == tag; [security] from tag message. Feeds are assets on track-* releases.
+- Demo/screens: scripts/demo/make-demo.sh installs puppeteer-core@23 into $DEMO_DIR/node; record.js drives file:// frontend with /usr/bin/google-chrome.
+- Frontend theming today: :root dark default, :root[data-theme="light"] set by app.js; font Fira Sans stack.
+- Worktrees of squash-merged PRs #7, #8, #10, #11 stay (hook refuses removal). Harmless.
+- `gh pr edit` broken: use gh api. Each push cancels the previous CI run: watch run ids.
+- Merge per PR only on owner's "merge <n>".

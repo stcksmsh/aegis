@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- On Linux, a plugged-in drive is now noticed about 10 seconds faster.
+
 ## 1.0.1 (2026-11-22)
 
 - The passphrase sheet offer after setup says "Not now" instead of "Cancel".

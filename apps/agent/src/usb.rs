@@ -94,7 +94,7 @@ fn monitor_usb(sender: mpsc::Sender<UsbEvent>) -> anyhow::Result<()> {
     // The socket is nonblocking: iter() ends as soon as no event is queued, so keep polling.
     loop {
         let Some(event) = monitor.iter().next() else {
-            std::thread::sleep(std::time::Duration::from_millis(300));
+            std::thread::sleep(std::time::Duration::from_millis(50));
             continue;
         };
         let event_type = event.event_type();
@@ -136,6 +136,10 @@ fn monitor_usb(sender: mpsc::Sender<UsbEvent>) -> anyhow::Result<()> {
         if let Some(devnode) = devnode {
             match event_type {
                 EventType::Add => {
+                    if !handle_on_add(devtype, has_partition_table(&device)) {
+                        debug!("Skipping partitioned disk {}", devnode.display());
+                        continue;
+                    }
                     debug!("USB partition detected: {}", devnode.display());
                     let _ = sender.blocking_send(UsbEvent::Added(devnode));
                 }
@@ -264,6 +268,9 @@ async fn scan_existing_devices(state: &SharedState) {
                 continue;
             }
             if !is_usb_device(&device) {
+                continue;
+            }
+            if !handle_on_add(devtype, has_partition_table(&device)) {
                 continue;
             }
             let removable = device
@@ -505,11 +512,11 @@ async fn start_backup_if_eligible(state: &SharedState, drive_id: &str, mount_pat
 }
 
 async fn wait_for_mount(devnode: &Path) -> Option<PathBuf> {
-    for _ in 0..25 {
+    for _ in 0..100 {
         if let Some(mount) = find_mount_for_device(devnode) {
             return Some(mount);
         }
-        sleep(Duration::from_millis(400)).await;
+        sleep(Duration::from_millis(100)).await;
     }
     debug!(
         "No mount found for {} after waiting; marking drive as connected (unmounted).",
@@ -602,6 +609,18 @@ fn is_usb_devnode(devnode: &Path) -> bool {
         current = dev.parent();
     }
     false
+}
+
+/// A whole disk with a partition table never gets mounted itself; its partitions arrive
+/// as their own events. Waiting for its mount would hold those partitions back ~10 s.
+#[cfg(target_os = "linux")]
+fn handle_on_add(devtype: &str, has_partition_table: bool) -> bool {
+    !(devtype == "disk" && has_partition_table)
+}
+
+#[cfg(target_os = "linux")]
+fn has_partition_table(device: &udev::Device) -> bool {
+    device.property_value("ID_PART_TABLE_TYPE").is_some()
 }
 
 #[cfg(target_os = "linux")]
@@ -779,6 +798,18 @@ async fn check_reminders_and_intervals(state: &SharedState) {
                 .reminder_last_sent
                 .insert(drive_id.clone(), now);
         }
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod add_filter_tests {
+    use super::handle_on_add;
+
+    #[test]
+    fn partitioned_disk_skipped_others_handled() {
+        assert!(!handle_on_add("disk", true));
+        assert!(handle_on_add("disk", false));
+        assert!(handle_on_add("partition", false));
     }
 }
 

@@ -32,8 +32,6 @@ Nothing else to install. Aegis includes everything it needs.
 
 ## 2. First setup (about 2 minutes)
 
-![Welcome wizard](images/welcome.png)
-
 Setting up a backup takes four steps: **Drive**, **Folders**, **Passphrase**, **Done**. It starts by itself the first time you open Aegis; later, **Add backup** starts it again. **Back** returns to the step before, **Continue** goes on.
 
 1. **Drive.** Plug in a USB drive and pick it. Each drive says whether it **Works on Windows, Mac and Linux** or is only readable on one of them; a disk inside your computer is marked **This computer's own drive** and is never picked for you. Don't see your drive? Unplug it and plug it back in. You can use a drive that already has files; Aegis stores backups in a hidden `.aegis` folder and does not touch your other files. Erasing the drive is optional: only if you want it wiped first, click **Erase a drive first…**, tick **Erase this drive** and type ERASE.

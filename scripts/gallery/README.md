@@ -60,9 +60,12 @@ the state has no fixture for, or the "Can't connect to Aegis" banner is showing.
 | `setup-2-folders.png` | Step 2: the three usual folders |
 | `setup-2-added-folder.png` | Step 2 with a folder added from the picker |
 | `setup-2-nothing-ticked.png` | Step 2 with nothing ticked; Continue disabled |
+| `setup-2-picked-documents.png` | Step 2, the home's Documents picked again: its card is ticked, not added twice |
+| `setup-2-long-name.png` | Step 2 with a ~60-character backup name typed |
 | `setup-3-passphrase.png` | Step 3: passphrase typed in |
 | `setup-3-sheet-offer.png` | After setting up the drive: the "Print passphrase sheet" offer |
 | `setup-4-done.png` | The whole walk-through; fails unless the setup request carries the drive, the ticked folders and the name. Step 4: what happens next |
+| `add-backup-ask-every-time.png` | Add backup with "Ask every time" while another backup remembers its passphrase; fails unless settings are saved with that choice |
 | `restore-tree.png` | Restore, backups listed, Documents opened, one file checked |
 | `settings.png` | Settings |
 | `home-sr.png` | Home (up to date) in Serbian |

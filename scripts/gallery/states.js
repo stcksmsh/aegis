@@ -262,12 +262,12 @@ const picker = (ui, path) =>
   }, path);
 async function setupFolders(ui) {
   await setupDrives(ui);
+  await picker(ui, "/home/ana/Recipes");
   await ui.click("#setup-next");
   await ui.see('.setup-step[data-step="1"]:not(.hidden) #src-docs:checked');
 }
 async function setupAddedFolder(ui) {
   await setupFolders(ui);
-  await picker(ui, "/home/ana/Recipes");
   await ui.click("#add-folder");
   await ui.see(".folder-card.custom input:checked");
 }
@@ -660,7 +660,55 @@ const states = [
       if (await ui.page.$eval("#src-desktop", (el) => el.checked)) throw new Error("the folder choices were reset");
     },
   },
+  {
+    // Picking the home's own Documents ticks its card instead of adding it twice.
+    name: "setup-2-picked-documents",
+    api: firstRun,
+    go: async (ui) => {
+      await setupFolders(ui);
+      await ui.click("#src-docs");
+      await picker(ui, "/home/ana/Documents");
+      await ui.click("#add-folder");
+      await ui.see("#src-docs:checked");
+      if (await ui.page.$(".folder-card.custom")) throw new Error("Documents was added a second time");
+    },
+  },
+  {
+    name: "setup-2-long-name",
+    api: firstRun,
+    go: async (ui) => {
+      await setupFolders(ui);
+      await ui.type("#setup-name", LONG_BACKUP);
+    },
+  },
   { name: "setup-3-passphrase", api: firstRun, go: setupPassphrase },
+  {
+    // A second backup set to "Ask every time" while the first one remembers its passphrase:
+    // settings are saved too, which is what deletes the remembered passphrase.
+    name: "add-backup-ask-every-time",
+    api: (f) => ({
+      ...oneBackup(f),
+      "POST /drives/setup": (body, api) => firstRun(f)["POST /drives/setup"](body, api),
+      "POST /config": (body) =>
+        JSON.stringify(body) === JSON.stringify({ remember_passphrase: false, paranoid_mode: true })
+          ? f.status({ backups: [f.backup("b1", "Family laptop", { connected: true, last: null })] })
+          : undefined,
+    }),
+    go: async (ui) => {
+      await ui.click("#add-backup-btn");
+      await setupDrives(ui);
+      await ui.click("#setup-next");
+      await ui.click("#setup-next");
+      await ui.type("#passphrase", PASS);
+      await ui.type("#passphrase-confirm", PASS);
+      await ui.click("#paranoid-mode");
+      const saved = ui.page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/config"), { timeout: 5000 });
+      await ui.click("#setup-next");
+      await ui.click("#modal-overlay:not(.hidden) #modal-cancel");
+      await saved;
+      await ui.see('.setup-step[data-step="3"]:not(.hidden) #setup-summary li');
+    },
+  },
   { name: "setup-3-sheet-offer", api: firstRun, go: setupSheetOffer },
   {
     // Drive → Folders → Passphrase → Done. The setup request must carry the stick's mount

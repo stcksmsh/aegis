@@ -996,8 +996,9 @@ async function saveEditFolders() {
 }
 
 // Native folder picker (desktop app). Returns the chosen path, or null.
+const folderPicker = () => window.__TAURI__?.core?.invoke || window.__TAURI__?.invoke;
 async function pickFolder() {
-  const invoke = window.__TAURI__?.core?.invoke || window.__TAURI__?.invoke;
+  const invoke = folderPicker();
   if (typeof invoke !== "function") {
     uiAlert(t("type_the_folder_location_in_th"));
     return null;
@@ -1066,13 +1067,15 @@ function fsBadge(fstype) {
   if (["exfat", "vfat", "fat", "fat32", "msdos"].includes(fs)) return ["ok", t("works_on_windows_mac_and_linux")];
   if (fs === "ntfs") return ["warn", t("only_readable_on", { os: "Windows" })];
   if (["apfs", "hfs", "hfsplus"].includes(fs)) return ["warn", t("only_readable_on", { os: "Mac" })];
+  if (["ext2", "ext3", "ext4", "btrfs", "xfs", "f2fs", "jfs", "reiserfs", "zfs"].includes(fs))
+    return ["warn", t("only_readable_on", { os: "Linux" })];
   return null;
 }
 
-// The drive's model, else its volume name (Windows, macOS). A Linux device name ("sdb") says
-// nothing to a person.
+// The drive's model, else its volume name (Windows, macOS). A Linux device name ("sdb" of
+// /dev/sdb) says nothing to a person.
 function driveName(device) {
-  return device.model || (device.path.endsWith(device.name) ? "" : device.name) || t("usb_drive");
+  return device.model || (device.path.startsWith("/dev/") ? "" : device.name) || t("usb_drive");
 }
 
 // Step 1: one radio card per usable part of each drive. Internal disks are listed but never
@@ -1173,6 +1176,8 @@ function renderSetup() {
     if (i === setupStep) li.setAttribute("aria-current", "step");
     else li.removeAttribute("aria-current");
   });
+  // Without the desktop app's folder picker (a plain browser) there is no way to add a folder.
+  document.getElementById("add-folder").classList.toggle("hidden", !folderPicker());
   const sel = getSelectedPartition();
   const problem = setupProblem(sel);
   const problemEl = document.getElementById("setup-problem");
@@ -1224,11 +1229,22 @@ function showErase() {
   renderSetup();
 }
 
+// Documents, Pictures or Desktop right in a home folder: the card already shown for it.
+function defaultFolderIndex(path) {
+  const m = path.match(/^(?:\/home\/[^/]+|\/Users\/[^/]+|[A-Za-z]:\\Users\\[^\\]+)[\\/]([^\\/]+)[\\/]?$/);
+  return m ? DEFAULT_SOURCES.findIndex((s) => s.path === `~/${m[1]}`) : -1;
+}
+
 // "Add a folder": only the folder picker, never a typed path. A second folder with the same
 // name is told apart by its parent ("Photos (Ana)").
 async function addSetupFolder() {
   const path = await pickFolder();
   if (!path) return;
+  const known = defaultFolderIndex(path);
+  if (known >= 0) {
+    document.querySelectorAll("#setup-folders input")[known].checked = true;
+    return renderSetup();
+  }
   let label = folderName(path);
   let clash = folderClash(setupFolders, label, path);
   const parent = path.split(/[\\/]/).filter(Boolean).slice(-2, -1)[0];
@@ -1266,6 +1282,9 @@ async function finishSetup(sel) {
   )
     return;
   const label = document.getElementById("setup-name").value.trim() || null;
+  const remember_passphrase = document.getElementById("remember-passphrase").checked;
+  const paranoid_mode = document.getElementById("paranoid-mode").checked;
+  const before = currentStatus?.config || {};
   const post = (path, body) =>
     fetch(`${API}${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   let mountPath = erase ? null : sel.mountpoint || null;
@@ -1291,8 +1310,8 @@ async function finishSetup(sel) {
       label,
       backup_sources: setupSources(),
       passphrase,
-      remember_passphrase: document.getElementById("remember-passphrase").checked,
-      paranoid_mode: document.getElementById("paranoid-mode").checked,
+      remember_passphrase,
+      paranoid_mode,
     });
     if (!res) return;
     if (!res.ok) return uiAlert(formatErrorMessage(await res.text(), false), t("setup_failed"));
@@ -1300,6 +1319,10 @@ async function finishSetup(sel) {
     clearPassphraseFields("passphrase", "passphrase-confirm");
     pickedInstanceId = data.drive_id;
     setupStep = 3;
+    // Drive setup stores the choice but only saving settings deletes the passphrases other
+    // backups kept, so "Ask every time" really applies to all of them.
+    if (before.remember_passphrase !== remember_passphrase || before.paranoid_mode !== paranoid_mode)
+      await saveConfig({ remember_passphrase, paranoid_mode });
     await fetchStatus();
     showHandoverInfo(data);
   } catch (err) {

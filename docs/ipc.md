@@ -45,7 +45,7 @@ Response fields:
   `free_bytes` and `total_bytes` (bytes free/total on that drive's mount, if known).
   `instance_ids` lists the backups on the connected drive that this computer uses; `drive_id`
   is the first of them (or the drive's own id when none is set up here).
-- `last_run`: last run summary; `drive_almost_full` is true if the drive had under 10% free
+- `last_run`: last run summary; `drive_id` is the config key of the backup it belongs to (null if unknown or in older saved state); `drive_almost_full` is true if the drive had under 10% free
   space after this run
 - `running`: boolean
 - `restic_available`: boolean

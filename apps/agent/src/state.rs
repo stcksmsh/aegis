@@ -38,6 +38,9 @@ pub struct BackupProgress {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RunResult {
+    /// Config key of the backup this run is for; null if it failed before one was resolved.
+    #[serde(default)]
+    pub drive_id: Option<String>,
     pub status: RunStatus,
     pub phase: RunPhase,
     pub started_epoch: u64,

@@ -45,12 +45,12 @@ pub async fn run_backup(
     let started_epoch = now_epoch();
     set_phase(
         &state,
+        &drive_id,
         RunPhase::BackingUp,
         RunStatus::Partial,
         &t("starting_backup"),
         started_epoch,
         None,
-        false,
     )
     .await;
 
@@ -113,12 +113,12 @@ pub async fn run_backup(
         if config.delete_oldest_when_full && drive_almost_full(&mount_path) {
             set_phase(
                 &state,
+                &drive_id,
                 RunPhase::Pruning,
                 RunStatus::Partial,
                 &t("cleaning_up_old_backups"),
                 started_epoch,
                 None,
-                false,
             )
             .await;
             if let Some(date) = make_room(&restic, &repo_path, &passphrase, &mount_path).await {
@@ -126,12 +126,12 @@ pub async fn run_backup(
             }
             set_phase(
                 &state,
+                &drive_id,
                 RunPhase::BackingUp,
                 RunStatus::Partial,
                 &t("starting_backup"),
                 started_epoch,
                 None,
-                false,
             )
             .await;
         }
@@ -217,12 +217,12 @@ pub async fn run_backup(
         if config.quick_verify {
             set_phase(
                 &state,
+                &drive_id,
                 RunPhase::VerifyingQuick,
                 RunStatus::Partial,
                 &t("checking_backup"),
                 started_epoch,
                 summary.snapshot_id.clone(),
-                false,
             )
             .await;
             if let Err(err) = quick_verify(&restic, &repo_path, &passphrase).await {
@@ -235,12 +235,12 @@ pub async fn run_backup(
         if config.deep_verify {
             set_phase(
                 &state,
+                &drive_id,
                 RunPhase::VerifyingDeep,
                 RunStatus::Partial,
                 &t("checking_backup_thoroughly"),
                 started_epoch,
                 summary.snapshot_id.clone(),
-                false,
             )
             .await;
             if let Err(err) = deep_verify(&restic, &repo_path, &passphrase).await {
@@ -253,12 +253,12 @@ pub async fn run_backup(
         if status == RunStatus::Success && config.retention.enabled {
             set_phase(
                 &state,
+                &drive_id,
                 RunPhase::Pruning,
                 RunStatus::Partial,
                 &t("cleaning_up_old_backups"),
                 started_epoch,
                 summary.snapshot_id.clone(),
-                false,
             )
             .await;
             if let Err(err) =
@@ -289,12 +289,12 @@ pub async fn run_backup(
                 .unwrap_or_default();
             set_phase(
                 &state,
+                &drive_id,
                 RunPhase::VerifyingQuick,
                 RunStatus::Partial,
                 &t("checking_backup"),
                 started_epoch,
                 summary.snapshot_id.clone(),
-                false,
             )
             .await;
             match count_source_files(sources.clone()).await {
@@ -328,6 +328,7 @@ pub async fn run_backup(
                 .and_then(|drive| drive.repository_id.clone())
         };
         Ok(RunResult {
+            drive_id: Some(drive_id.clone()),
             status,
             phase: RunPhase::Completed,
             started_epoch,
@@ -389,6 +390,7 @@ pub async fn run_backup(
                 "backup_did_not_finish"
             });
             let result = RunResult {
+                drive_id: Some(drive_id.clone()),
                 status: RunStatus::Failed,
                 phase: RunPhase::Completed,
                 started_epoch,
@@ -610,21 +612,22 @@ async fn update_repo_id(state: &SharedState, drive_id: &str, repo_id: &str) -> a
 
 async fn set_phase(
     state: &SharedState,
+    drive_id: &str,
     phase: RunPhase,
     status: RunStatus,
     message: &str,
     started_epoch: u64,
     snapshot_id: Option<String>,
-    interrupted: bool,
 ) {
     let mut guard = state.write().await;
     guard.last_run = Some(RunResult {
+        drive_id: Some(drive_id.to_string()),
         status,
         phase,
         started_epoch,
         finished_epoch: None,
         message: message.to_string(),
-        interrupted,
+        interrupted: false,
         snapshot_id,
         repository_id: None,
         data_added: None,
@@ -733,5 +736,43 @@ mod tests {
         assert!(steps(3).is_empty());
         assert_eq!(steps(4), [3]);
         assert_eq!(steps(6), [5, 4, 3]);
+    }
+
+    #[tokio::test]
+    async fn last_run_names_its_backup() {
+        let state: SharedState = Arc::new(tokio::sync::RwLock::new(
+            crate::state::AgentRuntimeState::new(crate::config::AgentConfig::default(), None),
+        ));
+        let _ = run_backup(
+            state.clone(),
+            "drive-x".into(),
+            std::env::temp_dir().join("aegis-lastrun-id"),
+            "pw".into(),
+        )
+        .await;
+        let run = state.read().await.last_run.clone().unwrap();
+        assert_eq!(run.drive_id.as_deref(), Some("drive-x"));
+    }
+
+    #[test]
+    fn run_result_without_drive_id_loads_as_null() {
+        let mut v = serde_json::to_value(RunResult {
+            status: RunStatus::Failed,
+            phase: RunPhase::Completed,
+            started_epoch: 1,
+            finished_epoch: None,
+            message: String::new(),
+            interrupted: false,
+            snapshot_id: None,
+            repository_id: None,
+            data_added: None,
+            files_processed: None,
+            drive_almost_full: false,
+            drive_id: Some("x".into()),
+        })
+        .unwrap();
+        v.as_object_mut().unwrap().remove("drive_id");
+        let run: RunResult = serde_json::from_value(v).unwrap();
+        assert_eq!(run.drive_id, None);
     }
 }

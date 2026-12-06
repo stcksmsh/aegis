@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- New light look; the dark look follows your computer's setting.
+
 ## 1.0.1 (2026-12-06)
 
 - Aegis speaks Swedish. More languages appear as soon as volunteers finish translating them.

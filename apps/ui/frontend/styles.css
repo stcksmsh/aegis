@@ -1,91 +1,68 @@
-:root {
-  color-scheme: dark;
-  accent-color: var(--accent); /* checkboxes and radios in Aegis colors, not the system's */
-  --bg: #0f1317;
-  --bg-soft: #141a20;
-  --bg-grad-1: #1a2430;
-  --bg-grad-2: #0c1015;
-  --bg-grad-3: #0a0f13;
-  --panel: #171f27;
-  --panel-strong: #1c2732;
-  --panel-grad-1: rgba(23, 31, 39, 0.95);
-  --panel-grad-2: rgba(18, 24, 31, 0.95);
-  --accent: #4bd2a4;
-  --accent-2: #5ca6ff;
-  --on-accent: #0a1216;
-  --text: #e9eef5;
-  --muted: #94a3b8;
-  --border: rgba(255, 255, 255, 0.08);
-  --border-soft: rgba(255, 255, 255, 0.06);
-  --border-strong: rgba(255, 255, 255, 0.2);
-  --surface-1: rgba(255, 255, 255, 0.05);
-  --surface-2: rgba(255, 255, 255, 0.12);
-  --surface-3: rgba(255, 255, 255, 0.16);
-  --grid-line: rgba(255, 255, 255, 0.03);
-  --overlay: rgba(7, 10, 14, 0.65);
-  --overlay-strong: rgba(7, 10, 14, 0.75);
-  --warn-bg: rgba(255, 184, 77, 0.15);
-  --warn-border: rgba(255, 184, 77, 0.45);
-  --warn-text: #f5b76a;
-  --alert-bg: rgba(255, 92, 92, 0.15);
-  --alert-border: rgba(255, 92, 92, 0.45);
-  --alert-text: #ff8a8a;
-  --danger-bg: rgba(255, 94, 94, 0.08);
-  --danger-border: rgba(255, 94, 94, 0.3);
-  --danger-text: #ff8a8a;
-  --success-text: #7bdc9f;
-  --focus-ring: #7cc4ff;
-  --shadow: 0 30px 80px rgba(0, 0, 0, 0.35);
-  --radius: 18px;
-  --font: "Fira Sans", "Noto Sans", "Liberation Sans", sans-serif;
-  --orb-opacity: 0.35;
-  --strength-weak: #ff8a8a;
-  --strength-okay: #f5b76a;
-  --strength-strong: #7bdc9f;
+/* Fonts ship with the app (SIL OFL 1.1, licences in fonts/). */
+@font-face {
+  font-family: "Inter";
+  src: url("fonts/InterVariable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
 }
 
-/* Light theme: set by app.js (system setting or the theme button). */
-:root[data-theme="light"] {
+@font-face {
+  font-family: "Space Grotesk";
+  src: url("fonts/SpaceGrotesk-Variable.woff2") format("woff2");
+  font-weight: 300 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* Light theme is the default; app.js sets data-theme="dark" when the system (or the theme button) asks for it. */
+:root {
   color-scheme: light;
-  --bg: #f4f6f9;
-  --bg-soft: #eef1f6;
-  --bg-grad-1: #eef3fb;
-  --bg-grad-2: #f7f9fc;
-  --bg-grad-3: #ffffff;
-  --panel: #ffffff;
-  --panel-strong: #f0f3f8;
-  --panel-grad-1: rgba(255, 255, 255, 0.97);
-  --panel-grad-2: rgba(244, 247, 251, 0.97);
-  --accent: #167a5a;
-  --accent-2: #2564d6;
+  accent-color: var(--accent); /* checkboxes and radios in Aegis colors, not the system's */
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --border: #e3e7ec;
+  --border-strong: #d5dbe3;
+  --ink: #0e1726;
+  --muted: #5b6675;
+  --accent: #2f69ff;
+  --accent-soft: #eaf0ff;
+  --accent-ink: #1f4fcc;
   --on-accent: #ffffff;
-  --text: #131a22;
-  --muted: #4d5866;
-  --border: rgba(15, 23, 33, 0.14);
-  --border-soft: rgba(15, 23, 33, 0.08);
-  --border-strong: rgba(15, 23, 33, 0.3);
-  --surface-1: rgba(15, 23, 33, 0.05);
-  --surface-2: rgba(15, 23, 33, 0.1);
-  --surface-3: rgba(15, 23, 33, 0.16);
-  --grid-line: rgba(15, 23, 33, 0.04);
-  --overlay: rgba(20, 26, 34, 0.35);
-  --overlay-strong: rgba(20, 26, 34, 0.5);
-  --warn-bg: rgba(184, 118, 0, 0.12);
-  --warn-border: rgba(184, 118, 0, 0.4);
-  --warn-text: #8a5a00;
-  --alert-bg: rgba(200, 40, 40, 0.1);
-  --alert-border: rgba(200, 40, 40, 0.35);
-  --alert-text: #b32424;
-  --danger-bg: rgba(200, 40, 40, 0.06);
-  --danger-border: rgba(200, 40, 40, 0.28);
-  --danger-text: #b32424;
-  --success-text: #177a48;
-  --focus-ring: #1657b8;
-  --shadow: 0 20px 50px rgba(30, 41, 59, 0.12);
-  --orb-opacity: 0.14;
-  --strength-weak: #c1332f;
-  --strength-okay: #8a5a00;
-  --strength-strong: #1c8a52;
+  --ok: #0b6b51;
+  --ok-soft: #e3fbf4;
+  --warn: #8a5300;
+  --warn-soft: #fff4e0;
+  --danger: #b42318;
+  --danger-soft: #fdecec;
+  --paper: #ffffff;
+  --overlay: rgba(14, 23, 38, 0.4);
+  --shadow: 0 16px 40px rgba(14, 23, 38, 0.12);
+  --radius: 14px;
+  --font: "Inter", system-ui, sans-serif;
+  --font-display: "Space Grotesk", "Inter", system-ui, sans-serif;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0f141a;
+  --surface: #171d25;
+  --border: #29313c;
+  --border-strong: #3a4452;
+  --ink: #e8edf3;
+  --muted: #9aa5b4;
+  --accent: #2f69ff;
+  --accent-soft: #1b2847;
+  --accent-ink: #9dbaff;
+  --on-accent: #ffffff;
+  --ok: #4fd1a5;
+  --ok-soft: #0f2e25;
+  --warn: #f0b45a;
+  --warn-soft: #33260f;
+  --danger: #ff8a80;
+  --danger-soft: #3a1a1a;
+  --overlay: rgba(0, 0, 0, 0.6);
+  --shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
 }
 
 * {
@@ -95,59 +72,41 @@
 body {
   margin: 0;
   font-family: var(--font);
-  background: radial-gradient(circle at top, var(--bg-grad-1) 0%, var(--bg-grad-2) 55%, var(--bg-grad-3) 100%);
-  color: var(--text);
+  font-size: 14px;
+  background: var(--bg);
+  color: var(--ink);
   min-height: 100vh;
   overflow-x: hidden;
 }
 
+h1,
+h2,
+h3,
+.brand-name,
+.status-value {
+  font-family: var(--font-display);
+  font-weight: 600;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
 a {
-  color: var(--accent-2);
+  color: var(--accent-ink);
 }
 
 :focus-visible {
-  outline: 3px solid var(--focus-ring);
+  outline: 3px solid var(--accent);
   outline-offset: 2px;
   border-radius: 4px;
 }
 
-.bg-orb {
-  position: fixed;
-  width: 420px;
-  height: 420px;
-  border-radius: 50%;
-  filter: blur(40px);
-  opacity: var(--orb-opacity);
-  z-index: 0;
-  animation: float 12s ease-in-out infinite;
-}
-
-.orb-1 {
-  background: #2c6bff;
-  top: -140px;
-  left: -120px;
-}
-
-.orb-2 {
-  background: #3be0b6;
-  bottom: -160px;
-  right: -100px;
-  animation-delay: 2s;
-}
-
-.bg-grid {
-  position: fixed;
-  inset: 0;
-  background-image: linear-gradient(var(--grid-line) 1px, transparent 1px),
-    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
-  background-size: 120px 120px;
-  pointer-events: none;
-  z-index: 0;
-}
-
 #app {
   position: relative;
-  z-index: 1;
   padding: 28px 6vw 60px;
 }
 
@@ -170,19 +129,19 @@ main {
 }
 
 .theme-btn {
-  width: 38px;
-  height: 38px;
-  border-radius: 50%;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
   border: 1px solid var(--border-strong);
-  background: var(--surface-1);
-  color: var(--text);
+  background: var(--surface);
+  color: var(--ink);
   font-size: 18px;
   line-height: 1;
   cursor: pointer;
 }
 
 .theme-btn:hover {
-  background: var(--surface-2);
+  background: var(--bg);
 }
 
 .brand {
@@ -220,32 +179,32 @@ main {
 }
 
 .nav-btn {
-  border: none;
+  border: 1px solid var(--border-strong);
   padding: 10px 16px;
   border-radius: 999px;
-  background: var(--surface-1);
-  color: var(--text);
+  background: var(--surface);
+  color: var(--ink);
   cursor: pointer;
   font-size: 13px;
-  letter-spacing: 0.04em;
-  transition: all 0.2s ease;
+  font-weight: 500;
+  transition: background 0.2s ease;
 }
 
 .nav-btn:hover {
-  background: var(--surface-3);
+  background: var(--bg);
 }
 
 .nav-btn.active {
-  background: var(--surface-2);
-  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: var(--accent-soft);
+  color: var(--accent-ink);
 }
 
 .panel {
-  background: linear-gradient(135deg, var(--panel-grad-1), var(--panel-grad-2));
+  background: var(--surface);
   padding: 32px;
   border-radius: var(--radius);
-  box-shadow: var(--shadow);
-  border: 1px solid var(--border-soft);
+  border: 1px solid var(--border);
   animation: fadeIn 0.4s ease;
 }
 
@@ -253,21 +212,21 @@ main {
   margin-bottom: 18px;
   padding: 12px 16px;
   border-radius: 12px;
-  background: var(--surface-1);
+  background: var(--bg);
   border: 1px solid var(--border);
-  color: var(--text);
+  color: var(--ink);
 }
 
 .status-banner.warn {
-  background: var(--warn-bg);
-  border-color: var(--warn-border);
-  color: var(--warn-text);
+  background: var(--warn-soft);
+  border-color: var(--warn-soft);
+  color: var(--warn);
 }
 
 .status-banner.alert {
-  background: var(--alert-bg);
-  border-color: var(--alert-border);
-  color: var(--alert-text);
+  background: var(--danger-soft);
+  border-color: var(--danger-soft);
+  color: var(--danger);
 }
 
 .view.hidden {
@@ -304,10 +263,10 @@ h1 {
 }
 
 .step-card {
-  background: var(--panel);
+  background: var(--surface);
   border-radius: 16px;
   padding: 20px;
-  border: 1px solid var(--border-soft);
+  border: 1px solid var(--border);
 }
 
 .step-label {
@@ -351,21 +310,21 @@ h1 {
 
 .field select,
 .field input:not([type="checkbox"]):not([type="radio"]) {
-  background: var(--panel-strong);
+  background: var(--surface);
   border: 1px solid var(--border);
   padding: 10px 12px;
   border-radius: 10px;
-  color: var(--text);
+  color: var(--ink);
 }
 
 .field-row input:not([type="checkbox"]):not([type="radio"]) {
   flex: 1;
   min-width: 140px;
-  background: var(--panel-strong);
+  background: var(--surface);
   border: 1px solid var(--border);
   padding: 10px 12px;
   border-radius: 10px;
-  color: var(--text);
+  color: var(--ink);
 }
 
 .checkbox,
@@ -421,8 +380,8 @@ div.checkbox input[type="checkbox"] {
   position: absolute;
   right: 6px;
   border: none;
-  background: var(--surface-2);
-  color: var(--text);
+  background: var(--border);
+  color: var(--ink);
   padding: 6px 10px;
   border-radius: 8px;
   font-size: 12px;
@@ -430,7 +389,7 @@ div.checkbox input[type="checkbox"] {
 }
 
 .password-toggle:hover {
-  background: var(--surface-3);
+  background: var(--border-strong);
 }
 
 .passphrase-hint {
@@ -445,7 +404,7 @@ div.checkbox input[type="checkbox"] {
 .passphrase-meter-track {
   height: 6px;
   border-radius: 3px;
-  background: var(--surface-1);
+  background: var(--bg);
   overflow: hidden;
 }
 
@@ -453,20 +412,20 @@ div.checkbox input[type="checkbox"] {
   height: 100%;
   width: 0;
   border-radius: 3px;
-  background: var(--strength-weak);
+  background: var(--danger);
   transition: width 0.2s ease, background 0.2s ease;
 }
 
 .passphrase-meter-bar.weak {
-  background: var(--strength-weak);
+  background: var(--danger);
 }
 
 .passphrase-meter-bar.okay {
-  background: var(--strength-okay);
+  background: var(--warn);
 }
 
 .passphrase-meter-bar.strong {
-  background: var(--strength-strong);
+  background: var(--ok);
 }
 
 .passphrase-meter-label {
@@ -476,15 +435,15 @@ div.checkbox input[type="checkbox"] {
 }
 
 .passphrase-meter-label.weak {
-  color: var(--strength-weak);
+  color: var(--danger);
 }
 
 .passphrase-meter-label.okay {
-  color: var(--strength-okay);
+  color: var(--warn);
 }
 
 .passphrase-meter-label.strong {
-  color: var(--strength-strong);
+  color: var(--ok);
 }
 
 .drive-detect:empty {
@@ -495,7 +454,7 @@ div.checkbox input[type="checkbox"] {
   margin-top: 12px;
   padding: 12px;
   border-radius: 10px;
-  background: var(--surface-1);
+  background: var(--bg);
   color: var(--muted);
 }
 
@@ -503,7 +462,7 @@ div.checkbox input[type="checkbox"] {
   margin-top: 14px;
   padding: 14px;
   border-radius: 14px;
-  background: var(--surface-1);
+  background: var(--bg);
   border: 1px solid var(--border);
 }
 
@@ -516,7 +475,7 @@ div.checkbox input[type="checkbox"] {
 
 .device-panel-title {
   font-weight: 600;
-  color: var(--text);
+  color: var(--ink);
 }
 
 .device-panel-subtitle {
@@ -536,11 +495,11 @@ div.checkbox input[type="checkbox"] {
 }
 
 .preflight-item.ok {
-  color: var(--success-text);
+  color: var(--ok);
 }
 
 .preflight-item.warn {
-  color: var(--warn-text);
+  color: var(--warn);
 }
 
 .device-list {
@@ -551,8 +510,8 @@ div.checkbox input[type="checkbox"] {
 .device-card {
   padding: 12px;
   border-radius: 12px;
-  background: var(--surface-1);
-  border: 1px solid var(--border-soft);
+  background: var(--bg);
+  border: 1px solid var(--border);
 }
 
 .device-card-header {
@@ -565,7 +524,7 @@ div.checkbox input[type="checkbox"] {
 
 .device-card-title {
   font-weight: 600;
-  color: var(--text);
+  color: var(--ink);
 }
 
 .device-card-meta {
@@ -580,8 +539,8 @@ div.checkbox input[type="checkbox"] {
   gap: 10px;
   padding: 8px 10px;
   border-radius: 10px;
-  border: 1px solid var(--border-soft);
-  background: var(--surface-1);
+  border: 1px solid var(--border);
+  background: var(--bg);
   cursor: pointer;
 }
 
@@ -591,7 +550,7 @@ div.checkbox input[type="checkbox"] {
 }
 
 .partition-status.warn {
-  color: var(--warn-text);
+  color: var(--warn);
 }
 
 .partition-row + .partition-row {
@@ -605,7 +564,7 @@ div.checkbox input[type="checkbox"] {
 }
 
 .partition-title {
-  color: var(--text);
+  color: var(--ink);
   font-weight: 500;
 }
 
@@ -627,7 +586,7 @@ div.checkbox input[type="checkbox"] {
 }
 
 .drive-space-warning {
-  color: var(--alert-text);
+  color: var(--danger);
   font-weight: 600;
 }
 
@@ -635,8 +594,8 @@ div.checkbox input[type="checkbox"] {
   margin-top: 16px;
   padding: 14px;
   border-radius: 12px;
-  border: 1px solid var(--danger-border);
-  background: var(--danger-bg);
+  border: 1px solid var(--danger-soft);
+  background: var(--danger-soft);
   display: grid;
   gap: 10px;
 }
@@ -672,7 +631,7 @@ div.checkbox input[type="checkbox"] {
 .backup-progress-track {
   height: 8px;
   border-radius: 4px;
-  background: var(--surface-1);
+  background: var(--bg);
   overflow: hidden;
 }
 
@@ -680,12 +639,8 @@ div.checkbox input[type="checkbox"] {
   height: 100%;
   width: 0;
   border-radius: 4px;
-  background: var(--accent-2);
+  background: var(--accent);
   transition: width 0.3s ease;
-}
-
-.backup-progress-wrap:not(.hidden) .backup-progress-bar {
-  background: linear-gradient(90deg, var(--accent-2), var(--accent));
 }
 
 .backup-progress-text {
@@ -719,9 +674,9 @@ div.checkbox input[type="checkbox"] {
 }
 
 .backup-target-row {
-  background: var(--surface-1);
+  background: var(--bg);
   border-radius: 12px;
-  border: 1px solid var(--border-soft);
+  border: 1px solid var(--border);
   overflow: hidden;
 }
 
@@ -736,7 +691,7 @@ div.checkbox input[type="checkbox"] {
 }
 
 .backup-target-row.expanded .backup-target-header {
-  border-bottom: 1px solid var(--border-soft);
+  border-bottom: 1px solid var(--border);
 }
 
 .backup-target-top {
@@ -748,25 +703,25 @@ div.checkbox input[type="checkbox"] {
 
 .backup-target-name {
   font-weight: 600;
-  color: var(--text);
+  color: var(--ink);
 }
 
 .backup-target-badge {
   font-size: 11px;
   padding: 3px 8px;
   border-radius: 999px;
-  background: var(--surface-1);
+  background: var(--bg);
   color: var(--muted);
 }
 
 .backup-target-badge.connected {
-  background: rgba(76, 175, 80, 0.2);
-  color: var(--success-text);
+  background: var(--ok-soft);
+  color: var(--ok);
 }
 
 .backup-target-badge.backing-up {
-  background: rgba(33, 150, 243, 0.2);
-  color: var(--accent-2);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
 }
 
 .backup-target-sources {
@@ -795,7 +750,7 @@ div.checkbox input[type="checkbox"] {
   border: none;
   padding: 6px 0;
   text-align: left;
-  color: var(--accent-2);
+  color: var(--accent-ink);
   cursor: pointer;
   font-size: 13px;
   text-decoration: none;
@@ -823,10 +778,10 @@ div.checkbox input[type="checkbox"] {
 }
 
 .status-card {
-  background: var(--panel);
+  background: var(--surface);
   padding: 18px;
   border-radius: 14px;
-  border: 1px solid var(--border-soft);
+  border: 1px solid var(--border);
 }
 
 .status-title {
@@ -883,34 +838,39 @@ div.checkbox input[type="checkbox"] {
 }
 
 .btn {
-  border: none;
-  padding: 12px 18px;
-  border-radius: 12px;
+  border: 1px solid transparent;
+  min-height: 40px;
+  padding: 10px 18px;
+  border-radius: 10px;
   cursor: pointer;
+  font-size: 14px;
   font-weight: 600;
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  transition: background 0.2s ease;
 }
 
-
 .btn.primary {
-  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  background: var(--accent);
   color: var(--on-accent);
-  box-shadow: 0 14px 30px rgba(76, 210, 165, 0.25);
+}
+
+.btn.primary:hover {
+  filter: brightness(0.92);
 }
 
 .btn.secondary {
-  background: var(--surface-2);
-  color: var(--text);
+  background: var(--surface);
+  border-color: var(--border-strong);
+  color: var(--ink);
+}
+
+.btn.secondary:hover {
+  background: var(--bg);
 }
 
 .btn.ghost {
   background: transparent;
   border: 1px solid var(--border-strong);
-  color: var(--text);
-}
-
-.btn:hover {
-  transform: translateY(-1px);
+  color: var(--ink);
 }
 
 .chip-list {
@@ -926,11 +886,11 @@ div.checkbox input[type="checkbox"] {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  background: var(--surface-2);
+  background: var(--border);
   border-radius: 999px;
   padding: 6px 6px 6px 10px;
   font-size: 12px;
-  color: var(--text);
+  color: var(--ink);
 }
 
 .chip-text {
@@ -949,8 +909,8 @@ div.checkbox input[type="checkbox"] {
   padding: 0;
   border: none;
   border-radius: 50%;
-  background: var(--surface-3);
-  color: var(--text);
+  background: var(--border-strong);
+  color: var(--ink);
   font-size: 16px;
   line-height: 1;
   cursor: pointer;
@@ -964,7 +924,8 @@ div.checkbox input[type="checkbox"] {
 }
 
 .chip-remove:hover {
-  background: rgba(255, 92, 92, 0.4);
+  background: var(--danger-soft);
+  color: var(--danger);
 }
 
 #modal-discontinue-field.deleting .wipe-option {
@@ -972,14 +933,14 @@ div.checkbox input[type="checkbox"] {
 }
 
 .chip-rename:hover {
-  background: var(--surface-2);
+  background: var(--border);
 }
 
 .devtools-toggle {
   position: fixed;
   right: 16px;
   bottom: 16px;
-  background: var(--surface-1);
+  background: var(--bg);
   color: var(--muted);
   border: 1px solid var(--border-strong);
   padding: 8px 12px;
@@ -990,8 +951,8 @@ div.checkbox input[type="checkbox"] {
 }
 
 .devtools-toggle:hover {
-  color: var(--text);
-  background: var(--surface-2);
+  color: var(--ink);
+  background: var(--border);
 }
 
 .snapshot-list {
@@ -1003,7 +964,7 @@ div.checkbox input[type="checkbox"] {
 .snapshot-item {
   padding: 12px;
   border-radius: 12px;
-  background: var(--surface-1);
+  background: var(--bg);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1044,7 +1005,7 @@ div.checkbox input[type="checkbox"] {
   padding-left: 0;
   padding: 8px;
   border-radius: 12px;
-  background: var(--surface-1);
+  background: var(--bg);
 }
 
 .browse-row {
@@ -1057,7 +1018,7 @@ div.checkbox input[type="checkbox"] {
 .browse-toggle {
   background: none;
   border: none;
-  color: var(--text);
+  color: var(--ink);
   cursor: pointer;
   width: 18px;
   padding: 0;
@@ -1095,7 +1056,7 @@ div.checkbox input[type="checkbox"] {
 
 .modal-card {
   width: min(520px, 100%);
-  background: var(--panel);
+  background: var(--surface);
   border-radius: 18px;
   padding: 24px;
   border: 1px solid var(--border);
@@ -1111,13 +1072,13 @@ div.checkbox input[type="checkbox"] {
   height: 62vh;
   border: 0;
   border-radius: 8px;
-  background: #fff;
+  background: var(--paper);
 }
 
 .loading-overlay {
   position: fixed;
   inset: 0;
-  background: var(--overlay-strong);
+  background: var(--overlay);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1130,7 +1091,7 @@ div.checkbox input[type="checkbox"] {
 }
 
 .loading-card {
-  background: var(--panel);
+  background: var(--surface);
   border-radius: 18px;
   padding: 32px 40px;
   border: 1px solid var(--border);
@@ -1145,7 +1106,7 @@ div.checkbox input[type="checkbox"] {
 .loading-spinner {
   width: 40px;
   height: 40px;
-  border: 3px solid var(--surface-2);
+  border: 3px solid var(--border);
   border-top-color: var(--accent);
   border-radius: 50%;
   animation: spin 0.9s linear infinite;
@@ -1153,7 +1114,7 @@ div.checkbox input[type="checkbox"] {
 
 .loading-message {
   margin: 0;
-  color: var(--text);
+  color: var(--ink);
   font-size: 15px;
 }
 
@@ -1181,16 +1142,6 @@ body.setup-loading .device-danger {
   }
 }
 
-@keyframes float {
-  0%,
-  100% {
-    transform: translateY(0px);
-  }
-  50% {
-    transform: translateY(18px);
-  }
-}
-
 @media (max-width: 700px) {
   .top-bar {
     flex-direction: column;
@@ -1214,8 +1165,6 @@ body.setup-loading .device-danger {
 .btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
-  transform: none;
-  box-shadow: none;
 }
 
 .actions.no-drives #backup-now,
@@ -1231,9 +1180,9 @@ body.setup-loading .device-danger {
 
 /* Important notice inside a form (e.g. "there is no passphrase reset"). */
 .callout {
-  background: var(--warn-bg);
-  border: 1px solid var(--warn-border);
-  color: var(--text);
+  background: var(--warn-soft);
+  border: 1px solid var(--warn-soft);
+  color: var(--ink);
   border-radius: 10px;
   padding: 10px 12px;
   margin: 8px 0;
@@ -1264,11 +1213,11 @@ body.setup-loading .device-danger {
 }
 
 .last-run.warn {
-  color: var(--warn-text);
+  color: var(--warn);
 }
 
 .last-run.alert {
-  color: var(--alert-text);
+  color: var(--danger);
 }
 
 /* Short in-app confirmation ("It's now safe to unplug the drive."). */
@@ -1278,8 +1227,8 @@ body.setup-loading .device-danger {
   bottom: 24px;
   transform: translateX(-50%);
   max-width: min(32rem, calc(100vw - 32px));
-  background: var(--panel-strong);
-  color: var(--text);
+  background: var(--surface);
+  color: var(--ink);
   border: 1px solid var(--border-strong);
   border-radius: 12px;
   padding: 12px 16px;
@@ -1299,13 +1248,13 @@ body.setup-loading .device-danger {
 
 /* Destructive confirm buttons (erase, forget). */
 .btn.danger {
-  background: var(--danger-text);
-  color: var(--panel);
+  background: var(--danger);
+  color: var(--surface);
 }
 
 #modal-error,
 #edit-folders-error {
-  color: var(--alert-text);
+  color: var(--danger);
 }
 
 /* Drive card header is a button (keyboard + screen readers). */
@@ -1320,6 +1269,6 @@ button.backup-target-header {
 }
 
 button.backup-target-header:focus-visible {
-  outline: 2px solid var(--focus-ring);
+  outline: 2px solid var(--accent);
   outline-offset: -3px; /* inside: the card clips anything outside */
 }

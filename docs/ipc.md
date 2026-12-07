@@ -312,14 +312,25 @@ if the name doesn't match, the drive isn't plugged in, or this backup is backing
 Request: `{"drive_id": "...", "confirm_label": "<the backup's name>"}` → Response: status, as
 `GET /v1/status`.
 
+## Passphrase Suggestion
+`POST /v1/passphrase-suggestion`
+
+Four random words from the EFF large wordlist (7776 words, picked with the operating system's
+random source), for the passphrase step of a new backup. Every call is a new draw. The agent
+keeps no copy and never logs it.
+
+Request: no body → Response: `{"passphrase": "maple orbit tundra violin"}`
+
 ## Passphrase Sheet
 `POST /v1/drives/passphrase-sheet`
 
-Returns a printable page (backup name, blank for the passphrase, restore steps) as HTML in the
-current language; the app offers it once, right after a new backup is set up, and prints it.
-Contains no secrets.
+Returns a printable page (backup name, the passphrase or a blank to write it on, restore steps) as
+HTML in the current language. Right after a new backup is set up the app sends the passphrase and
+shows the sheet on the last setup step; opened later, without it, the sheet has the blank line.
+The page is never logged or written anywhere.
 
-Request: `{"drive_id": "..."}` → Response: `{"html": "<!doctype html>…"}`
+Request: `{"drive_id": "...", "passphrase": "..."}` (`passphrase` optional) → Response:
+`{"html": "<!doctype html>…"}`
 
 ## Cancel Restore
 `POST /v1/restore/cancel`

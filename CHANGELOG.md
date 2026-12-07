@@ -7,6 +7,7 @@
 - Setting up a backup starts with the drive: four steps (Drive, Folders, Passphrase, Done) with Back and Continue, the same for the first run and for Add backup. Each drive says whether it works on Windows, Mac and Linux; a disk inside the computer is marked and never picked for you. Your own folders are chosen with the folder picker.
 - Plugging in a drive with backups made on another computer asks what to do: get files back from one of them, continue one of them on this computer, or start a separate new backup. Getting files back never backs up into that backup. Nothing on the drive changes until you choose.
 - Setting up a backup shows each drive's size and free space, and each folder's size and number of files. If the ticked folders won't fit on the drive, Aegis says which folder is biggest and waits until you untick a folder or choose a bigger drive.
+- Setting up a backup suggests a passphrase of four random words (Suggest another gives new ones; you can still type your own). The last step shows it on the passphrase sheet to print, and Finish waits until you tick that you have saved it. The first backup starts right away, while you save the passphrase.
 
 ## 1.0.1 (2026-12-06)
 

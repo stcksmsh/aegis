@@ -147,6 +147,7 @@ function showView(id) {
   document.body.dataset.view = id;
   currentView = id;
   if (id !== "restore") restoreOnlyId = restoreOnlyPass = null;
+  if (id !== "setup") leaveSaveStep();
   if (id === "setup") {
     fetchDevices();
     fetchPreflight();
@@ -1288,10 +1289,8 @@ function openSetup() {
   eraseOption.checked = false;
   erasePhrase.value = "";
   clearPassphraseFields("passphrase", "passphrase-confirm");
-  const remember = !!(currentStatus?.first_run || currentStatus?.config?.remember_passphrase);
-  document.getElementById("remember-passphrase").checked = remember;
-  document.getElementById("paranoid-mode").checked = !remember;
   showView("setup");
+  resetPassphraseStep(!!(currentStatus?.first_run || currentStatus?.config?.remember_passphrase));
   renderSetup();
 }
 
@@ -1309,19 +1308,34 @@ function renderSetup() {
   const problemEl = document.getElementById("setup-problem");
   problemEl.textContent = problem;
   problemEl.classList.toggle("hidden", !problem);
+  // Step 4 of a new backup: the drive is set up, so there is no way back, only Finish.
+  const saving = setupStep === 3 && !!saveStep;
+  const saved = document.getElementById("passphrase-saved").checked;
   const back = document.getElementById("setup-back");
   back.textContent = t(setupStep === 3 ? "not_now" : "back");
   back.disabled = setupStep === 0 && !!currentStatus?.first_run && !(currentStatus.trusted_drives || []).length;
+  back.classList.toggle("hidden", saving);
+  document.getElementById("setup-finish-note").classList.toggle("hidden", !saving || saved);
   document.getElementById("setup-erase-link").classList.toggle("hidden", setupStep !== 0);
   const next = document.getElementById("setup-next");
   if (setupStep === 1) renderFolderSizes(sel);
-  next.textContent = waitingForSizes ? t("counting") : t(["continue", "continue", "set_up_this_drive", "run_first_backup_now"][setupStep]);
+  if (setupStep === 2) renderPassphraseStep();
+  next.textContent = waitingForSizes
+    ? t("counting")
+    : saving
+      ? t("finish")
+      : t(["continue", "continue", "set_up_this_drive", "run_first_backup_now"][setupStep]);
   next.disabled =
     setupStep === 0 ? !sel || !!problem
     : setupStep === 1 ? !setupSources().length || !setupSpace(sel).fits || waitingForSizes
+    : setupStep === 2 ? !ownPassphrase && !suggestedPassphrase
+    : saving ? !saved
     : setupStep === 3 ? (currentStatus?.running_drive_ids || []).includes(pickedInstanceId)
     : false;
-  if (setupStep === 3) updateSetupSummary(currentStatus);
+  if (setupStep === 3) {
+    renderSaveStep(currentStatus);
+    if (!saving) updateSetupSummary(currentStatus);
+  }
 }
 
 async function setupNext() {
@@ -1335,6 +1349,7 @@ async function setupNext() {
   }
   if (setupStep === 1 && !(await sizesLetContinue())) return;
   if (setupStep === 2) return finishSetup(sel);
+  if (setupStep === 3 && saveStep) return showView("dashboard");
   if (setupStep === 3) {
     showView("dashboard");
     return startBackup(pickedInstanceId);
@@ -1399,9 +1414,8 @@ async function addSetupFolder() {
 
 // Passphrase step's Continue: erase if asked, open the drive, set it up, then step 4.
 async function finishSetup(sel) {
-  const passphrase = document.getElementById("passphrase").value;
-  const passphraseError = checkNewPassphrase(passphrase, document.getElementById("passphrase-confirm").value);
-  if (passphraseError) return uiAlert(passphraseError);
+  const { passphrase, error } = chosenPassphrase();
+  if (error) return uiAlert(error);
   const erase = eraseOption.checked;
   if (
     erase &&
@@ -1414,7 +1428,7 @@ async function finishSetup(sel) {
     return;
   const label = document.getElementById("setup-name").value.trim() || null;
   const remember_passphrase = document.getElementById("remember-passphrase").checked;
-  const paranoid_mode = document.getElementById("paranoid-mode").checked;
+  const paranoid_mode = !remember_passphrase;
   const before = currentStatus?.config || {};
   const post = (path, body) =>
     fetch(`${API}${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -1456,6 +1470,8 @@ async function finishSetup(sel) {
     if (before.remember_passphrase !== remember_passphrase || before.paranoid_mode !== paranoid_mode)
       await saveConfig({ remember_passphrase, paranoid_mode });
     await fetchStatus();
+    if (!data.existing && !data.joined)
+      openSaveStep(passphrase, { drive: driveName(sel.device), erased: erase, label });
     showHandoverInfo(data);
   } catch (err) {
     console.error(err);
@@ -1810,15 +1826,7 @@ function showHandoverInfo(data) {
     );
     return;
   }
-  if (!data?.existing) {
-    // A new backup: offer the sheet once, while the passphrase is fresh in mind.
-    uiConfirm(t("sheet_offer_body"), t("print_passphrase_sheet"), {
-      confirmText: t("print_passphrase_sheet"),
-      cancelText: t("not_now"),
-    }).then((yes) => yes && openPassphraseSheet(data.drive_id));
-    return;
-  }
-  if (!(data.previous_computers || []).length) return;
+  if (!data?.existing || !(data.previous_computers || []).length) return;
   const lines = data.previous_computers.map(
     (c) =>
       `• ${t("computer_last_backup", { host: c.host || t("unknown_computer"), date: new Date(c.last_backup).toLocaleDateString(LANG) })}:\n    ` +
@@ -1830,18 +1838,27 @@ function showHandoverInfo(data) {
   );
 }
 
-async function openPassphraseSheet(driveId) {
+// The sheet with the passphrase on it (`passphrase`, right after setup) or a line to write it
+// on; `print` opens the print dialog as soon as it is shown.
+async function openPassphraseSheet(driveId, { passphrase = null, print = false } = {}) {
   try {
     const res = await fetch(`${API}/drives/passphrase-sheet`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ drive_id: driveId }),
+      body: JSON.stringify(passphrase ? { drive_id: driveId, passphrase } : { drive_id: driveId }),
     });
-    if (!res.ok) throw new Error(await res.text());
+    if (!res.ok) throw new Error(`passphrase sheet: ${res.status}`);
     const { html } = await res.json();
     // Shown and printed inside Aegis: opening an .html file depends on whatever app the
     // desktop has picked for it.
-    document.getElementById("sheet-frame").srcdoc = html;
+    const frame = document.getElementById("sheet-frame");
+    frame.onload = print
+      ? () => {
+          frame.onload = null;
+          frame.contentWindow?.print();
+        }
+      : null;
+    frame.srcdoc = html;
     document.getElementById("sheet-overlay").classList.remove("hidden");
     setBackgroundInert(true);
     document.getElementById("sheet-print").focus();
@@ -2340,9 +2357,9 @@ function setupListeners() {
     )
   );
 
-  const paranoid = document.getElementById("paranoid-mode");
-  paranoid.addEventListener("change", () => {
-    if (paranoid.checked) sessionPassphrase = restoreOnlyPass = null;
+  const remember = document.getElementById("remember-passphrase");
+  remember.addEventListener("change", () => {
+    if (!remember.checked) sessionPassphrase = restoreOnlyPass = null;
   });
 
   document.getElementById("loading-cancel").addEventListener("click", () => {

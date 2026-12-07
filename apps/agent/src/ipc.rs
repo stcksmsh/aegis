@@ -362,14 +362,31 @@ async fn maintenance(
     Ok(StatusCode::NO_CONTENT)
 }
 
-#[derive(Debug, Deserialize)]
+// No Debug: the request may carry the passphrase.
+#[derive(Deserialize)]
 struct SheetRequest {
     drive_id: String,
+    /// Sent right after setup, so the sheet shows it; without it the sheet has a line to write
+    /// it on by hand.
+    #[serde(default)]
+    passphrase: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
 struct SheetResponse {
     html: String,
+}
+
+#[derive(Serialize)]
+struct SuggestionResponse {
+    passphrase: String,
+}
+
+/// A fresh passphrase suggestion for a new backup. Never logged.
+async fn suggest_passphrase() -> Json<SuggestionResponse> {
+    Json(SuggestionResponse {
+        passphrase: crate::passphrase::suggest(),
+    })
 }
 
 /// A printable passphrase sheet for one backup, as an HTML page (the UI shows and prints it).
@@ -399,6 +416,7 @@ async fn passphrase_sheet(
         label: &label,
         drive_label: drive_label.as_deref(),
         created: &created,
+        passphrase: req.passphrase.as_deref(),
     });
     Ok(Json(SheetResponse { html }))
 }
@@ -508,6 +526,7 @@ pub async fn serve(listener: tokio::net::TcpListener, state: SharedState) -> any
         .route("/v1/drives/delete-backup", post(delete_backup))
         .route("/v1/drives/update", post(update_drive))
         .route("/v1/drives/passphrase-sheet", post(passphrase_sheet))
+        .route("/v1/passphrase-suggestion", post(suggest_passphrase))
         .route("/v1/maintenance", post(maintenance))
         .with_state(state)
         .layer(cors)

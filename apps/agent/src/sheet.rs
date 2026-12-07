@@ -1,13 +1,15 @@
-//! Printable passphrase sheet for one backup: name, a blank to write the passphrase on, and
-//! restore steps, in the chosen language. Contains no secrets; the app shows it and prints it
-//! itself (opening an .html file depends on whatever app the desktop has for it). Never
-//! written to the drive (the backup name may be private).
+//! Printable passphrase sheet for one backup: name, the passphrase (right after setup, while
+//! the app still has it) or a blank to write it on, and restore steps, in the chosen language.
+//! The app shows it and prints it itself (opening an .html file depends on whatever app the
+//! desktop has for it). It may hold the passphrase, so it is only ever returned to the app:
+//! never logged, never written to the drive or anywhere else.
 
 pub struct SheetInfo<'a> {
     pub instance_id: &'a str,
     pub label: &'a str,
     pub drive_label: Option<&'a str>,
     pub created: &'a str,
+    pub passphrase: Option<&'a str>,
 }
 
 fn esc(s: &str) -> String {
@@ -37,6 +39,12 @@ pub fn render(info: &SheetInfo) -> String {
         t("sheet_write_by_hand"),
         t("sheet_warning"),
     );
+    let pass_box = match info.passphrase {
+        Some(p) => format!("<b>{pass}</b>\n<div class=\"pass\">{}</div>", esc(p)),
+        None => format!(
+            "<b>{pass}</b> {by_hand}\n<div class=\"blank\"></div><div class=\"blank\"></div>"
+        ),
+    };
     let steps: String = [
         crate::i18n::t("sheet_step_plug_in"),
         crate::i18n::tr(
@@ -62,6 +70,7 @@ h1 {{ font-size: 22px; margin-bottom: 4px; }}
 table {{ border-collapse: collapse; margin: 16px 0; }}
 td {{ padding: 4px 16px 4px 0; vertical-align: top; }}
 .blank {{ border-bottom: 1px solid #000; height: 36px; margin: 8px 0; }}
+.pass {{ font-size: 26px; font-weight: 600; margin: 8px 0 12px; overflow-wrap: anywhere; }}
 .box {{ border: 2px solid #000; padding: 12px 16px; margin: 16px 0; }}
 ol {{ padding-left: 20px; }}
 </style></head><body>
@@ -73,8 +82,7 @@ ol {{ padding-left: 20px; }}
 <tr><td>{printed}</td><td>{created}</td></tr>
 </table>
 <div class="box">
-<b>{pass}</b> {by_hand}
-<div class="blank"></div><div class="blank"></div>
+{pass_box}
 {warning}
 </div>
 <h2>{restore_h}</h2>
@@ -89,15 +97,34 @@ ol {{ padding-left: 20px; }}
 mod tests {
     use super::*;
 
-    #[test]
-    fn sheet_escapes_label() {
-        let html = render(&SheetInfo {
+    fn sheet(passphrase: Option<&str>) -> String {
+        render(&SheetInfo {
             instance_id: "ab12",
             label: "<script>x</script> & Co",
             drive_label: None,
             created: "2026-11-20",
-        });
+            passphrase,
+        })
+    }
+
+    #[test]
+    fn sheet_escapes_label() {
+        let html = sheet(None);
         assert!(html.contains("&lt;script&gt;x&lt;/script&gt; &amp; Co"));
         assert!(!html.contains("<script>x"));
+    }
+
+    #[test]
+    fn setup_sheet_shows_the_passphrase() {
+        let html = sheet(Some("maple orbit <b>tundra"));
+        assert!(html.contains(r#"<div class="pass">maple orbit &lt;b&gt;tundra</div>"#));
+        assert!(!html.contains(r#"class="blank""#));
+    }
+
+    #[test]
+    fn later_sheet_has_a_line_to_write_it_on() {
+        let html = sheet(None);
+        assert!(html.contains(r#"<div class="blank"></div>"#));
+        assert!(!html.contains(r#"class="pass""#));
     }
 }

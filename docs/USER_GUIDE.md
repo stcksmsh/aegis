@@ -36,11 +36,13 @@ Setting up a backup takes four steps: **Drive**, **Folders**, **Passphrase**, **
 
 1. **Drive.** Plug in a USB drive and pick it. Each drive shows its size and, once your computer has opened it, how much space is free. Each drive also says whether it **Works on Windows, Mac and Linux** or is only readable on one of them; a disk inside your computer is marked **This computer's own drive** and is never picked for you. Don't see your drive? Unplug it and plug it back in. You can use a drive that already has files; Aegis stores backups in a hidden `.aegis` folder and does not touch your other files. Erasing the drive is optional: only if you want it wiped first, click **Erase a drive first…**, tick **Erase this drive** and type ERASE.
 2. **Folders.** Tick the folders to protect: Documents, Pictures, Desktop, or click **Add folder** to choose your own. Each folder shows how big it is and how many files it holds (big folders say **Counting…** for a moment), and a bar shows how much of the drive's free space the ticked folders need. If they won't fit, Aegis names the biggest folder and **Continue** stays off until you untick a folder or go **Back** and choose a bigger drive. The first backup is usually a little smaller than the bar shows, because Aegis compresses your files. You can give the backup a name under **Name this backup** (optional).
-3. **Passphrase.** Choose a passphrase. Write it down on paper and keep it somewhere safe.
+3. **Passphrase.** Aegis suggests a passphrase of four random words, for example *maple orbit tundra violin*: easy to type, very hard to guess. Click **Suggest another** for different words, or **Use my own passphrase instead** to type one yourself.
    > ⚠️ Without the passphrase, nobody can open your backups — not even you. There is no reset.
 
-   Then choose **Remember my passphrase on this computer** (needed for automatic backups) or **Ask for my passphrase every time**. You can change this later in **Settings**. Click **Set up this drive**.
-4. **Done.** Click **Run first backup now** (or **Not now**). The first backup takes longest; later ones only copy what changed. How fast it goes depends mostly on the drive: a cheap USB stick writes about 10 MB per second (roughly 25 minutes for 15 GB), a USB SSD ten times faster.
+   **Remember it on this computer** is ticked: backups then start by themselves when you plug in the drive. Untick it to type the passphrase every time (no automatic backups). You can change this later in **Settings**. Click **Set up this drive**.
+4. **Done.** Save your passphrase before you finish: click **Print…** to print the passphrase sheet (or save it as a PDF), or copy the words into a password manager. Keep it somewhere safe, never with the drive. Then tick **I have saved my passphrase** and click **Finish**. Meanwhile the first backup has already started; you can close the window, it keeps going. The first backup takes longest; later ones only copy what changed. How fast it goes depends mostly on the drive: a cheap USB stick writes about 10 MB per second (roughly 25 minutes for 15 GB), a USB SSD ten times faster.
+
+   If you continued a backup that was already on the drive, there is nothing to save: step 4 says what happens next. Click **Run first backup now** (or **Not now**).
 
 ## 3. Everyday use
 
@@ -120,7 +122,7 @@ Only need some files from another computer's backup (for example, after that com
 
 ### Passphrase sheet
 
-When a new backup is set up, Aegis offers to **Print passphrase sheet**. It shows a page inside Aegis; click **Print…** to print it (or save it as a PDF): the backup's name, a blank to write the passphrase on by hand, and how to get your files back, in the language Aegis is set to. Keep it in a safe place, never together with the drive.
+The last step of setting up a new backup shows the passphrase sheet: the backup's name, the passphrase, the drive and how to get your files back, in the language Aegis is set to. Click **Print…** to print it (or save it as a PDF). Keep it in a safe place, never together with the drive.
 
 ## 7. Settings explained
 

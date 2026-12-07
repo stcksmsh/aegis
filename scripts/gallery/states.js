@@ -10,6 +10,8 @@ const NOW = Date.UTC(2026, 2, 12, 15, 0) / 1000;
 const DAY = 86400;
 const MOUNT = "/media/ana/SANDISK";
 const PASS = "maple-orbit-candle-river";
+// What POST /passphrase-suggestion answers, in turn: the first on step 3, the next on "Suggest another".
+const SUGGESTED = ["maple orbit tundra violin", "candle river atlas pepper"];
 // POST /folders/size answers: the three usual folders and the folder the picker adds.
 const FOLDER_SIZES = {
   "~/Documents": { bytes: 2.3e9, files: 1830, complete: true },
@@ -198,7 +200,9 @@ function fixtures(lang) {
 
 // Answers every state starts from; a state's `api` replaces single entries.
 function baseApi(f) {
+  let suggestions = 0;
   return {
+    "POST /passphrase-suggestion": () => ({ passphrase: SUGGESTED[suggestions++ % SUGGESTED.length] }),
     "GET /i18n": f.i18n,
     "GET /status": f.status(),
     "GET /devices": { devices: [] },
@@ -253,15 +257,29 @@ const withoutB2 = (f, api) => {
 const b2Gone = (ui) => ui.page.waitForFunction(() => !document.querySelector('.backup-card[data-drive-id="b2"]'), { timeout: 5000 });
 
 // First run: setup opens by itself, with a USB stick plugged in. Setting it up turns the
-// agent's status into "one backup, on this drive".
-const firstRun = (f) => ({
-  "GET /status": f.status({ firstRun: true, newDrive: true }),
+// agent's status into "one backup, on this drive"; its first backup then runs at 78%.
+// `extra`: more for every status (e.g. the language).
+const firstRun = (f, extra = {}) => ({
+  "GET /status": f.status({ firstRun: true, newDrive: true, ...extra }),
   "GET /devices": f.usb(),
   "POST /drives/setup": (body, api) => {
-    api["GET /status"] = f.status({ backups: [f.backup("b1", body.label || "Family laptop", { connected: true, last: null })] });
+    api["GET /status"] = f.status({ backups: [f.backup("b1", body.label || "Family laptop", { connected: true, last: null })], ...extra });
     return { drive_id: "b1", repository_id: "r1", existing: false, previous_computers: [], joined: false, added_folders: [] };
   },
+  "POST /backup/run": firstBackup(f, SUGGESTED[0], extra),
 });
+// Step 4 starts the first backup with the passphrase just chosen; any other body fails the state.
+const firstBackup = (f, passphrase, extra = {}) => (body, api) => {
+  if (JSON.stringify(body) !== JSON.stringify({ drive_id: "b1", passphrase })) return undefined;
+  const prog = f.progress(78, 2433, 3120);
+  api["GET /status"] = f.status({
+    backups: [f.backup("b1", "Family laptop", { connected: true, last: null })],
+    running: { b1: prog },
+    lastRun: f.run("Success", prog.message, null, "BackingUp"),
+    ...extra,
+  });
+  return {};
+};
 // One backup already, a new stick plugged in: what Add backup opens on.
 const oneBackup = (f) => ({
   "GET /status": f.status({ backups: [f.backup("b1", "Family laptop", { last: NOW - 2 * DAY })], newDrive: true }),
@@ -289,13 +307,15 @@ async function setupPassphrase(ui) {
   await ui.click("#src-desktop");
   await ui.type("#setup-name", "Family laptop");
   await ui.click("#setup-next");
-  await ui.type("#passphrase", PASS);
-  await ui.type("#passphrase-confirm", PASS);
+  await textIs(ui, "#pass-words", SUGGESTED[0]);
 }
-async function setupSheetOffer(ui) {
+// Continue on the suggestion: step 4, Finish locked until the passphrase is saved.
+async function setupSaveStep(ui) {
   await setupPassphrase(ui);
   await ui.click("#setup-next");
-  await ui.see("#modal-overlay:not(.hidden) #modal-cancel");
+  await textIs(ui, "#setup-save:not(.hidden) #sheet-preview-pass", SUGGESTED[0]);
+  await ui.see(".done-row.busy .meter-bar");
+  await disabled(ui, "#setup-next");
 }
 async function disabled(ui, sel) {
   if (!(await ui.page.$eval(sel, (el) => el.disabled))) throw new Error(`${sel} is not disabled`);
@@ -668,7 +688,9 @@ const states = [
         api["GET /status"] = f.status({ backups: [f.backup("b1", "Family laptop", { connected: true, last: null })], unknown: 3 });
         return { drive_id: "b1", repository_id: "r1", existing: false, previous_computers: [], joined: false, added_folders: [] };
       },
+      "POST /backup/run": firstBackup(f, PASS, { unknown: 3 }),
     }),
+    // With the user's own passphrase this time: the request and step 4 carry it, not the suggestion.
     go: async (ui) => {
       await driveFound(ui, 3);
       await ui.click("#found-new");
@@ -676,11 +698,12 @@ const states = [
       await ui.click("#setup-next");
       await ui.type("#setup-name", "Family laptop");
       await ui.click("#setup-next");
+      await textIs(ui, "#pass-words", SUGGESTED[0]);
+      await ui.click("#pass-use-own");
       await ui.type("#passphrase", PASS);
       await ui.type("#passphrase-confirm", PASS);
       await ui.click("#setup-next");
-      await ui.click("#modal-overlay:not(.hidden) #modal-cancel");
-      await ui.see('.setup-step[data-step="3"]:not(.hidden) #setup-summary li');
+      await textIs(ui, "#setup-save:not(.hidden) #sheet-preview-pass", PASS);
     },
   },
   {
@@ -943,7 +966,7 @@ const states = [
       await ui.click("#setup-next");
       await textIs(ui, "#setup-next", "Counting…");
       await disabled(ui, "#setup-next");
-      await ui.see('.setup-step[data-step="2"]:not(.hidden) #passphrase');
+      await ui.see('.setup-step[data-step="2"]:not(.hidden) #pass-words');
     },
   },
   {
@@ -985,7 +1008,7 @@ const states = [
       await ui.click("#setup-next");
       await ui.see('.setup-step[data-step="1"]:not(.hidden) #src-docs:checked');
       await ui.click("#setup-next");
-      await ui.see('.setup-step[data-step="2"]:not(.hidden) #passphrase');
+      await ui.see('.setup-step[data-step="2"]:not(.hidden) #pass-words');
     },
   },
   {
@@ -1099,12 +1122,38 @@ const states = [
   },
   { name: "setup-3-passphrase", api: firstRun, go: setupPassphrase },
   {
-    // A second backup set to "Ask every time" while the first one remembers its passphrase:
+    // Step 3 opens on a suggestion; "Suggest another" replaces it.
+    name: "setup-3-suggested",
+    api: firstRun,
+    go: async (ui) => {
+      await setupPassphrase(ui);
+      await ui.see("#pass-strength:not(.hidden)");
+      await ui.see("#remember-passphrase:checked");
+      await ui.click("#pass-another");
+      await textIs(ui, "#pass-words", SUGGESTED[1]);
+    },
+  },
+  {
+    // "Use my own passphrase instead": the two fields and the strength meter.
+    name: "setup-3-own-passphrase",
+    api: firstRun,
+    go: async (ui) => {
+      await setupPassphrase(ui);
+      await ui.click("#pass-use-own");
+      if (await ui.page.$("#pass-suggested:not(.hidden)")) throw new Error("the suggestion is still showing");
+      await ui.type("#passphrase", PASS);
+      await ui.type("#passphrase-confirm", PASS);
+      await ui.see("#passphrase-meter-label:not(:empty)");
+    },
+  },
+  {
+    // A second backup set to type the passphrase every time while the first one remembers it:
     // settings are saved too, which is what deletes the remembered passphrase.
     name: "add-backup-ask-every-time",
     api: (f) => ({
       ...oneBackup(f),
       "POST /drives/setup": (body, api) => firstRun(f)["POST /drives/setup"](body, api),
+      "POST /backup/run": firstBackup(f, SUGGESTED[0]),
       "POST /config": (body) =>
         JSON.stringify(body) === JSON.stringify({ remember_passphrase: false, paranoid_mode: true })
           ? f.status({ backups: [f.backup("b1", "Family laptop", { connected: true, last: null })] })
@@ -1115,22 +1164,19 @@ const states = [
       await setupDrives(ui);
       await ui.click("#setup-next");
       await ui.click("#setup-next");
-      await ui.type("#passphrase", PASS);
-      await ui.type("#passphrase-confirm", PASS);
-      await ui.click("#paranoid-mode");
+      await textIs(ui, "#pass-words", SUGGESTED[0]);
+      await ui.click("#remember-passphrase");
       const saved = ui.page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/config"), { timeout: 5000 });
       await ui.click("#setup-next");
-      await ui.click("#modal-overlay:not(.hidden) #modal-cancel");
       await saved;
-      await ui.see('.setup-step[data-step="3"]:not(.hidden) #setup-summary li');
+      await ui.see("#setup-save:not(.hidden) #passphrase-saved");
     },
   },
-  { name: "setup-3-sheet-offer", api: firstRun, go: setupSheetOffer },
   {
-    // Drive → Folders → Passphrase → Done. The setup request must carry the stick's mount
-    // path, the ticked folders (Desktop unticked, Recipes added) and the name; anything else
-    // gets no answer and fails the state.
-    name: "setup-4-done",
+    // Drive → Folders → Passphrase → Save it. The setup request must carry the stick's mount
+    // path, the ticked folders (Desktop unticked, Recipes added), the name and the suggested
+    // passphrase; anything else gets no answer and fails the state. Finish stays locked.
+    name: "setup-4-finish-disabled",
     api: (f) => ({
       ...firstRun(f),
       "POST /drives/setup": (body, api) => {
@@ -1142,7 +1188,7 @@ const states = [
             { label: "Pictures", path: "~/Pictures" },
             { label: "Recipes", path: "/home/ana/Recipes" },
           ],
-          passphrase: PASS,
+          passphrase: SUGGESTED[0],
           remember_passphrase: true,
           paranoid_mode: false,
         };
@@ -1151,10 +1197,36 @@ const states = [
       },
     }),
     go: async (ui) => {
-      await setupSheetOffer(ui);
-      await ui.click("#modal-cancel");
-      await ui.see('.setup-step[data-step="3"]:not(.hidden) #setup-summary li');
+      await setupSaveStep(ui);
+      await ui.see("#setup-finish-note:not(.hidden)");
+      if (await ui.page.$("#modal-overlay:not(.hidden)")) throw new Error("a dialog opened");
+    },
+  },
+  {
+    // Ticking "I have saved my passphrase" unlocks Finish, which goes home.
+    name: "setup-4-saved",
+    api: firstRun,
+    go: async (ui) => {
+      await setupSaveStep(ui);
+      await ui.click("#passphrase-saved");
       await ui.see("#setup-next:not([disabled])");
+      if (await ui.page.$("#setup-finish-note:not(.hidden)")) throw new Error("the hint still shows");
+    },
+  },
+  {
+    // Print opens the sheet with the passphrase on it.
+    name: "setup-4-print",
+    api: (f) => ({
+      ...firstRun(f),
+      "POST /drives/passphrase-sheet": (body) =>
+        JSON.stringify(body) === JSON.stringify({ drive_id: "b1", passphrase: SUGGESTED[0] })
+          ? { html: `<!doctype html><html><body><h1>Aegis</h1><b>Passphrase</b><div class="pass">${SUGGESTED[0]}</div></body></html>` }
+          : undefined,
+    }),
+    go: async (ui) => {
+      await setupSaveStep(ui);
+      await ui.click("#sheet-preview-print");
+      await ui.see("#sheet-overlay:not(.hidden)");
     },
   },
   {
@@ -1248,6 +1320,10 @@ const states = [
     api: (f) => ({ ...firstRun(f), "GET /status": f.status({ firstRun: true, newDrive: true, language: "sr" }) }),
     go: setupAddedFolder,
   },
+  { name: "setup-3-suggested-sr-800x600", lang: "sr", size: [800, 600], api: (f) => firstRun(f, { language: "sr" }), go: setupPassphrase },
+  { name: "setup-4-sr-800x600", lang: "sr", size: [800, 600], api: (f) => firstRun(f, { language: "sr" }), go: setupSaveStep },
+  { name: "setup-3-suggested-dark", dark: true, api: firstRun, go: setupPassphrase },
+  { name: "setup-4-dark", dark: true, api: firstRun, go: setupSaveStep },
 ];
 
 module.exports = { NOW, states, fixtures, baseApi };

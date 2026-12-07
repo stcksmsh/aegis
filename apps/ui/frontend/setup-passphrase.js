@@ -1,0 +1,159 @@
+// Setup step 3: a suggested passphrase (or the user's own), and step 4 for a new backup:
+// save the passphrase before Finish while the first backup runs.
+// Loaded before app.js, whose functions these use when called.
+
+// The suggestion on step 3: null while none has arrived or the agent couldn't give one.
+let suggestedPassphrase = null;
+let suggestionFailed = false;
+let suggestionRequest = 0;
+// "Use my own passphrase instead" is chosen.
+let ownPassphrase = false;
+// The new backup's passphrase for step 4, in memory only; dropped on Finish or when setup is left.
+let savePassphrase = null;
+// Step 4 for a new backup: the drive's name, whether it was erased, the backup's name, and why
+// the first backup couldn't start ("" if it did).
+let saveStep = null;
+
+// Asks the agent for a new suggestion; the one shown stays until it arrives.
+async function suggestPassphrase() {
+  const request = ++suggestionRequest;
+  let words = null;
+  try {
+    const res = await fetch(`${API}/passphrase-suggestion`, { method: "POST" });
+    if (res.ok) words = (await res.json()).passphrase || null;
+  } catch (_) {
+    // The agent is unreachable: said on screen, "Use my own" still works.
+  }
+  if (request !== suggestionRequest) return;
+  suggestedPassphrase = words;
+  suggestionFailed = !words;
+  renderSetup();
+}
+
+// Step 3 opens on a fresh suggestion, the remember box from the saved choice.
+function resetPassphraseStep(remember) {
+  suggestedPassphrase = null;
+  suggestionFailed = false;
+  ownPassphrase = false;
+  savePassphrase = saveStep = null;
+  document.getElementById("passphrase-saved").checked = false;
+  document.getElementById("remember-passphrase").checked = remember;
+  suggestPassphrase();
+}
+
+function renderPassphraseStep() {
+  document.getElementById("pass-suggested").classList.toggle("hidden", ownPassphrase);
+  document.getElementById("pass-own").classList.toggle("hidden", !ownPassphrase);
+  document.getElementById("pass-words").textContent = suggestedPassphrase || "";
+  document.getElementById("pass-strength").classList.toggle("hidden", !suggestedPassphrase);
+  document.getElementById("pass-unavailable").classList.toggle("hidden", !suggestionFailed);
+}
+
+// The passphrase Continue sets the drive up with, or an error message.
+function chosenPassphrase() {
+  if (!ownPassphrase) return suggestedPassphrase ? { passphrase: suggestedPassphrase } : { error: t("couldn_t_suggest_a_passphrase") };
+  const passphrase = document.getElementById("passphrase").value;
+  const error = checkNewPassphrase(passphrase, document.getElementById("passphrase-confirm").value);
+  return error ? { error } : { passphrase };
+}
+
+// A new backup is set up: show its sheet preview and start its first backup.
+async function openSaveStep(passphrase, info) {
+  savePassphrase = passphrase;
+  saveStep = { ...info, startError: "" };
+  document.getElementById("passphrase-saved").checked = false;
+  try {
+    const res = await fetch(`${API}/backup/run`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ drive_id: pickedInstanceId, passphrase }),
+    });
+    // 409: it is already running, which is what was wanted.
+    if (!res.ok && res.status !== 409) saveStep.startError = (await res.text()).trim() || t("couldn_t_start_the_backup_plea");
+  } catch (_) {
+    saveStep.startError = t("couldn_t_start_the_backup_plea");
+  }
+  renderSetup();
+}
+
+function leaveSaveStep() {
+  savePassphrase = saveStep = null;
+}
+
+function renderSaveStep(status) {
+  const saving = !!saveStep;
+  document.getElementById("setup-save").classList.toggle("hidden", !saving);
+  document.getElementById("setup-next-steps").classList.toggle("hidden", saving);
+  if (!saving) return;
+  const name = (status?.trusted_drives || []).find((d) => d.drive_id === pickedInstanceId)?.label || saveStep.label || t("your_backup");
+  document.getElementById("sheet-preview-title").textContent = `${t("sheet_title")} · ${name}`;
+  document.getElementById("sheet-preview-pass").textContent = savePassphrase;
+  document.getElementById("sheet-preview-meta").textContent = t("sheet_preview_meta", {
+    drive: saveStep.drive,
+    date: new Date().toLocaleDateString(LANG, { day: "numeric", month: "short", year: "numeric" }),
+  });
+  renderFirstBackup(status);
+}
+
+// ✓ Drive prepared, then the first backup: starting, its progress, finished or failed.
+function renderFirstBackup(status) {
+  const row = (icon, title, ...body) => {
+    const li = el("li", `done-row ${icon}`);
+    const text = el("div", "done-row-text");
+    text.append(el("span", "done-row-title", title), ...body);
+    li.append(el("span", "done-icon"), text);
+    return li;
+  };
+  const prepared = row(
+    "ok",
+    t("drive_prepared"),
+    el("span", "muted", t(saveStep.erased ? "drive_erased_and_ready" : "drive_ready_files_kept", { drive: saveStep.drive }))
+  );
+  const close = t("you_can_close_this_window");
+  const id = pickedInstanceId;
+  const run = lastRunOf({ drive_id: id }, status || {});
+  let backup;
+  if ((status?.running_drive_ids || []).includes(id)) {
+    const prog = status.backup_progress?.[id];
+    if (prog?.total_files) {
+      const pct = Math.round((prog.percent_done || 0) * 100);
+      const meter = el("div", "meter");
+      const bar = el("div", "meter-bar");
+      bar.style.width = `${pct}%`;
+      meter.append(bar);
+      const live = status.last_run?.drive_id === id ? status.last_run : null;
+      backup = row("busy", t("first_backup_percent", { pct }), meter, el("span", "muted", `${progressSentence(prog, live)} ${close}`));
+    } else {
+      backup = row("busy", t("first_backup"), el("span", "muted", `${prog?.message || t("backing_up_dots")} ${close}`));
+    }
+  } else if (run) {
+    backup = row(run.status === "Failed" ? "failed" : "ok", t("first_backup"), el("span", "muted", run.message));
+  } else if (saveStep.startError) {
+    backup = row("failed", t("first_backup"), el("span", "muted", saveStep.startError));
+  } else {
+    backup = row("busy", t("first_backup"), el("span", "muted", `${t("backing_up_dots")} ${close}`));
+  }
+  const list = document.getElementById("done-progress");
+  // Rebuilt only when something shown changed, so the refresh every 1.5 s doesn't flicker.
+  const shown = prepared.outerHTML + backup.outerHTML;
+  if (list.dataset.shown !== shown) {
+    list.dataset.shown = shown;
+    list.replaceChildren(prepared, backup);
+  }
+}
+
+document.getElementById("pass-another").addEventListener("click", suggestPassphrase);
+document.getElementById("pass-use-own").addEventListener("click", () => {
+  ownPassphrase = true;
+  renderSetup();
+  document.getElementById("passphrase").focus();
+});
+document.getElementById("pass-use-suggested").addEventListener("click", () => {
+  ownPassphrase = false;
+  if (!suggestedPassphrase) suggestPassphrase();
+  renderSetup();
+});
+document.getElementById("passphrase-saved").addEventListener("change", () => renderSetup());
+document.getElementById("sheet-preview-print").addEventListener("click", () =>
+  openPassphraseSheet(pickedInstanceId, { passphrase: savePassphrase, print: true })
+);

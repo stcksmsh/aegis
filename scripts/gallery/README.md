@@ -48,7 +48,7 @@ the state has no fixture for, or the "Can't connect to Aegis" banner is showing.
 | `drive-found-continue-join.png` | Continue with a passphrase this computer already uses: fails unless the setup request carries no folders; the dialog says nothing was added |
 | `drive-found-get-files-back-then-back-up.png` | Get files back, then Back up now on this computer's own backup: fails unless that backup request carries no passphrase from the other computer |
 | `drive-found-new-backup.png` | Start a new backup: setup step 1 with the drive picked |
-| `drive-found-new-backup-done.png` | Start a new backup, the whole walk-through; fails unless the setup request carries `new_instance: true` |
+| `drive-found-new-backup-done.png` | Start a new backup with your own passphrase, the whole walk-through; fails unless the setup request carries `new_instance: true`. Ends on step 4 |
 | `home-menu-open.png` | Home, a card's ⋯ menu opened with the keyboard |
 | `home-menu-escape.png` | Same menu closed with Escape; fails unless focus is back on ⋯ |
 | `home-menu-rename.png` | Rename from the second card's ⋯ menu, saved |
@@ -80,10 +80,13 @@ the state has no fixture for, or the "Can't connect to Aegis" banner is showing.
 | `setup-2-nothing-ticked.png` | Step 2 with nothing ticked; Continue disabled |
 | `setup-2-picked-documents.png` | Step 2, the home's Documents picked again: its card is ticked, not added twice |
 | `setup-2-long-name.png` | Step 2 with a ~60-character backup name typed |
-| `setup-3-passphrase.png` | Step 3: passphrase typed in |
-| `setup-3-sheet-offer.png` | After setting up the drive: the "Print passphrase sheet" offer |
-| `setup-4-done.png` | The whole walk-through; fails unless the setup request carries the drive, the ticked folders and the name. Step 4: what happens next |
-| `add-backup-ask-every-time.png` | Add backup with "Ask every time" while another backup remembers its passphrase; fails unless settings are saved with that choice |
+| `setup-3-passphrase.png` | Step 3: the suggested passphrase |
+| `setup-3-suggested.png` | Step 3 after "Suggest another": a different suggestion, "Very strong", Remember ticked |
+| `setup-3-own-passphrase.png` | Step 3, "Use my own passphrase instead": both fields typed, the strength meter |
+| `add-backup-ask-every-time.png` | Add backup with "Remember it" unticked while another backup remembers its passphrase; fails unless settings are saved with that choice. Ends on step 4 |
+| `setup-4-finish-disabled.png` | The whole walk-through; fails unless the setup request carries the drive, the ticked folders, the name and the suggestion. Step 4: the passphrase to save, the first backup at 78%, Finish disabled |
+| `setup-4-saved.png` | Step 4 with "I have saved my passphrase" ticked: Finish enabled |
+| `setup-4-print.png` | Step 4, Print: the sheet with the passphrase on it; fails unless the request carries it |
 | `restore-tree.png` | Restore, backups listed, Documents opened, one file checked |
 | `settings.png` | Settings |
 | `home-sr.png` | Home (up to date) in Serbian |
@@ -96,6 +99,10 @@ the state has no fixture for, or the "Can't connect to Aegis" banner is showing.
 | `setup-2-folders-sr-800x600.png` | Setup step 2 in Serbian in an 800×600 window |
 | `drive-found-sr-800x600.png` | Drive with 3 backups found, in Serbian in an 800×600 window |
 | `drive-found-dark.png` | Drive with 3 backups found, system in dark mode |
+| `setup-3-suggested-sr-800x600.png` | Setup step 3 in Serbian in an 800×600 window |
+| `setup-4-sr-800x600.png` | Setup step 4 in Serbian in an 800×600 window |
+| `setup-3-suggested-dark.png` | Setup step 3, system in dark mode |
+| `setup-4-dark.png` | Setup step 4, system in dark mode |
 
 Pictures are the whole page, except the 800×600 ones, which show only the window.
 

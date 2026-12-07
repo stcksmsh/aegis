@@ -95,8 +95,9 @@ pub struct AgentConfig {
     pub language: Option<String>,
     /// Backups from another computer opened here only to get files back (key = instance id).
     /// Kept apart from `trusted_drives` so nothing that backs up, reminds or lists backups
-    /// ever sees them; only restore looks them up (`restorable`).
-    #[serde(default)]
+    /// ever sees them; only restore looks them up (`restorable`). Never saved: forgotten when the
+    /// drive is unplugged or the app restarts.
+    #[serde(skip)]
     pub restore_drives: HashMap<String, TrustedDrive>,
     /// Fields written by a newer Aegis; kept as-is on save.
     #[serde(flatten)]

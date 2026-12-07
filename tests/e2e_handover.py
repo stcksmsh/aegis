@@ -118,6 +118,11 @@ def drive_instances(mount):
         return set(json.load(f)["instances"])
 
 
+def backup_folders(drive_id):
+    return next(d["backup_sources"] for d in call("GET", "/status")["trusted_drives"]
+                if d["drive_id"] == drive_id)
+
+
 def by_host(snaps):
     out = {}
     for s in snaps:
@@ -144,9 +149,14 @@ def main():
         assert res["existing"] and res["drive_id"] == drive_id, res
         prev = res["previous_computers"]
         assert prev[0]["host"] == "computer-a" and prev[0]["folders"] == [a.src], prev
-        # The drive's other backups are still unknown here; the continued one no longer is.
-        unknown = len(drive_instances(mount)) - 1
-        assert call("GET", "/status")["drive"]["unknown_backups"] == unknown, call("GET", "/status")["drive"]
+        # This computer now backs up to the drive, so it no longer asks about the other backups.
+        assert call("GET", "/status")["drive"]["unknown_backups"] == 0, call("GET", "/status")["drive"]
+
+        step("computer B continues the same backup again: its folders stay as they are")
+        before = backup_folders(drive_id)
+        res = setup(mount, None)
+        assert res["joined"] and res["added_folders"] == [], res
+        assert backup_folders(drive_id) == before, (backup_folders(drive_id), before)
         b.backup(drive_id)
         b.backup(drive_id)
 
@@ -178,7 +188,7 @@ def main():
         res = call("POST", "/drives/setup", {**other, "new_instance": True})
         assert not res["existing"] and res["drive_id"] not in before, res
         assert drive_instances(mount) == before | {res["drive_id"]}
-        assert call("GET", "/status")["drive"]["unknown_backups"] == unknown, call("GET", "/status")["drive"]
+        assert call("GET", "/status")["drive"]["unknown_backups"] == 0, call("GET", "/status")["drive"]
 
     step("computer C opens the backup only to get files back")
     with Computer(agent, work, "computer-c"):

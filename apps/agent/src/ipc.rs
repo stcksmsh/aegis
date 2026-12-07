@@ -860,15 +860,8 @@ async fn setup_drive(
 
     if req.restore_only {
         let (meta, repo_id) = found.ok_or_else(no_backup_opened)?;
-        let drive_id = crate::restore_only::open(
-            &state,
-            &mount_path,
-            &marker,
-            meta,
-            &repo_id,
-            &req.passphrase,
-        )
-        .await?;
+        let drive_id =
+            crate::restore_only::open(&state, &mount_path, &marker, meta, &repo_id).await;
         return Ok(Json(SetupDriveResponse {
             drive_id,
             repository_id: repo_id,

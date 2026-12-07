@@ -292,6 +292,7 @@ async function disabled(ui, sel) {
 }
 
 // A stick with `n` backups made on another computer; this computer has one backup elsewhere.
+const OTHER_PASS = "the other laptop's passphrase";
 const foundDrive = (f, n, extra = {}) => ({
   "GET /status": f.status({ backups: [f.backup("b1", "Family laptop", { last: NOW - 2 * DAY })], newDrive: true, unknown: n, ...extra }),
   "GET /devices": f.usb(),
@@ -300,6 +301,7 @@ const foundDrive = (f, n, extra = {}) => ({
 async function driveFound(ui, n, lang = "en") {
   const s = i18n(lang).strings;
   const want = [
+    ["#drive-found-drive", s.drive_plugged_in.replace("{{name}}", "SanDisk Ultra")],
     ["#drive-found-title", s[`drive_found_title_${new Intl.PluralRules(lang).select(n)}`].replace("{{count}}", n)],
     ["#found-restore .found-choice-name", s.get_files_back],
     ["#found-continue .found-choice-name", s.continue_a_backup_here],
@@ -466,11 +468,7 @@ const states = [
         const want = {
           mount_path: MOUNT,
           label: null,
-          backup_sources: [
-            { label: "Documents", path: "~/Documents" },
-            { label: "Pictures", path: "~/Pictures" },
-            { label: "Desktop", path: "~/Desktop" },
-          ],
+          backup_sources: null,
           passphrase: PASS,
           remember_passphrase: true,
           paranoid_mode: false,
@@ -478,7 +476,6 @@ const states = [
         if (JSON.stringify(body) !== JSON.stringify(want)) return undefined;
         api["GET /status"] = f.status({
           backups: [f.backup("b1", "Family laptop", { last: NOW - 2 * DAY }), f.backup("b4", "Old laptop", { connected: true, last: NOW - 9 * DAY })],
-          unknown: 2,
         });
         return {
           drive_id: "b4",
@@ -513,11 +510,7 @@ const states = [
         const want = {
           mount_path: MOUNT,
           label: null,
-          backup_sources: [
-            { label: "Documents", path: "~/Documents" },
-            { label: "Pictures", path: "~/Pictures" },
-            { label: "Desktop", path: "~/Desktop" },
-          ],
+          backup_sources: null,
           passphrase: PASS,
           remember_passphrase: true,
           paranoid_mode: false,
@@ -540,6 +533,71 @@ const states = [
       await ui.see("#restore:not(.hidden)");
       await ui.click("#load-snapshots");
       await ui.see(".snapshot-item");
+    },
+  },
+  {
+    // Continue with a passphrase this computer already uses: the backups join, no folder is
+    // added (the request carries none), and the dialog says so.
+    name: "drive-found-continue-join",
+    api: (f) => ({
+      ...foundDrive(f, 1),
+      "POST /drives/setup": (body, api) => {
+        const want = { mount_path: MOUNT, label: null, backup_sources: null, passphrase: PASS, remember_passphrase: true, paranoid_mode: false };
+        if (JSON.stringify(body) !== JSON.stringify(want)) return undefined;
+        api["GET /status"] = f.status({ backups: [f.backup("b1", "Family laptop", { connected: true, last: NOW - 2 * DAY })] });
+        return { drive_id: "b1", repository_id: "r1", existing: true, previous_computers: [], joined: true, added_folders: [] };
+      },
+      "POST /backup/run": (body) => (JSON.stringify(body) === JSON.stringify({ drive_id: "b1", passphrase: null }) ? {} : undefined),
+    }),
+    go: async (ui) => {
+      await driveFound(ui, 1);
+      await ui.click("#found-continue");
+      await ui.type("#modal-passphrase", PASS);
+      await ui.click("#modal-confirm");
+      const want = i18n("en").strings.joined_nothing_added.replace("{{name}}", "Family laptop");
+      await ui.page.waitForFunction(
+        (text) => !document.getElementById("modal-overlay").classList.contains("hidden") && document.getElementById("modal-body").textContent === text,
+        { timeout: 5000 },
+        want
+      );
+    },
+  },
+  {
+    // After Get files back, the other computer's passphrase stays with that backup: Back up now
+    // on this computer's own backup sends none (the fixture answers nothing else).
+    name: "drive-found-get-files-back-then-back-up",
+    api: (f) => ({
+      ...foundDrive(f, 3),
+      "POST /drives/setup": (body) =>
+        body.restore_only && body.passphrase === OTHER_PASS
+          ? { drive_id: "c7", repository_id: "r7", existing: true, previous_computers: [], joined: false, added_folders: [] }
+          : undefined,
+      "POST /snapshots": (body, api) => {
+        if (JSON.stringify(body) !== JSON.stringify({ drive_id: "c7", passphrase: OTHER_PASS })) return undefined;
+        // The other computer's drive goes; this computer's own drive comes in.
+        api["GET /status"] = f.status({ backups: [f.backup("b1", "Family laptop", { connected: true, last: NOW - 2 * DAY })] });
+        return { snapshots: [{ id: "snapc", time: new Date((NOW - 30 * DAY) * 1000).toISOString(), hostname: "old-laptop", tags: null, paths: ["/home/ana/Documents"] }] };
+      },
+      "POST /snapshots/stats": { total_size: 4.1e8, total_file_count: 512 },
+      "POST /backup/run": (body, api) => {
+        if (JSON.stringify(body) !== JSON.stringify({ drive_id: "b1", passphrase: null })) return undefined;
+        api["GET /status"] = f.status({
+          backups: [f.backup("b1", "Family laptop", { connected: true, last: NOW - 2 * DAY })],
+          running: { b1: f.progress(5, 66, 1330) },
+        });
+        return {};
+      },
+    }),
+    go: async (ui) => {
+      await driveFound(ui, 3);
+      await ui.click("#found-restore");
+      await ui.type("#modal-passphrase", OTHER_PASS);
+      await ui.click("#modal-confirm");
+      await ui.click("#load-snapshots");
+      await ui.see(".snapshot-item");
+      await ui.click("#home-btn");
+      await ui.click('.backup-card[data-drive-id="b1"] .card-actions .btn.primary');
+      await ui.see('.backup-card.running[data-drive-id="b1"]');
     },
   },
   {

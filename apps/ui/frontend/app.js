@@ -146,7 +146,7 @@ function showView(id) {
   document.getElementById("home-btn").classList.toggle("hidden", ["dashboard", "setup", "drive-found"].includes(id));
   document.body.dataset.view = id;
   currentView = id;
-  if (id !== "restore") restoreOnlyId = null;
+  if (id !== "restore") restoreOnlyId = restoreOnlyPass = null;
   if (id === "setup") {
     fetchDevices();
     fetchPreflight();
@@ -384,18 +384,22 @@ function requestPassphrase(message) {
 // accepted it, so a typo never sticks. `verifies: false` for calls that accept any passphrase
 // up front (starting a backup checks it later). Returns { res, detail }, or null if cancelled.
 async function postWithPassphrase(path, payload, promptMessage, { verifies = true } = {}) {
+  // Another computer's backup opened with Get files back has its own passphrase, used for it
+  // alone and never sent anywhere else.
+  const scoped = !!restoreOnlyId && payload.drive_id === restoreOnlyId;
+  const remember = (value) => (scoped ? (restoreOnlyPass = value) : (sessionPassphrase = value));
   const post = (passphrase) =>
     fetch(`${API}${path}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ...payload, passphrase }),
     });
-  let res = await post(sessionPassphrase);
+  let res = await post(scoped ? restoreOnlyPass : sessionPassphrase);
   let detail = res.ok ? "" : await res.text();
   let message = promptMessage;
   while (!res.ok && /passphrase/i.test(detail)) {
     if (/wrong/i.test(detail)) {
-      sessionPassphrase = null;
+      remember(null);
       message = t("that_passphrase_didn_t_open_th");
     }
     const passphrase = await requestPassphrase(message);
@@ -403,7 +407,7 @@ async function postWithPassphrase(path, payload, promptMessage, { verifies = tru
     res = await post(passphrase);
     detail = res.ok ? "" : await res.text();
     if (res.ok && verifies && !currentStatus?.config?.paranoid_mode) {
-      sessionPassphrase = passphrase;
+      remember(passphrase);
     }
   }
   return { res, detail: detail.trim() };
@@ -582,6 +586,7 @@ let pickedInstanceId = null;
 // A backup from another computer opened only to get files back ("Get files back"). The agent
 // doesn't list it as one of this drive's backups, so Restore acts on it while that view is open.
 let restoreOnlyId = null;
+let restoreOnlyPass = null;
 
 function applyPickedInstance(status) {
   const ids = status?.drive?.instance_ids || [];
@@ -662,10 +667,7 @@ function renderDriveFound(status) {
     showView("drive-found");
   }
   const count = status.drive.unknown_backups;
-  const sel = [...partitionIndex.values()].find((s) => s.mountpoint && s.mountpoint === key);
-  document.getElementById("drive-found-drive").textContent = t("drive_plugged_in", {
-    name: sel ? driveName(sel.device) : t("usb_drive"),
-  });
+  document.getElementById("drive-found-drive").textContent = pluggedInText(status.drive);
   document.getElementById("drive-found-title").textContent = t("drive_found_title", { count });
   document.getElementById("drive-found-lead").textContent = t("drive_found_lead", { count });
 }
@@ -694,7 +696,7 @@ async function continueBackupHere(restoreOnly = false) {
         body: JSON.stringify({
           mount_path,
           label: null,
-          backup_sources: DEFAULT_SOURCES,
+          backup_sources: null,
           passphrase,
           remember_passphrase: !!config.remember_passphrase,
           paranoid_mode: !!config.paranoid_mode,
@@ -715,8 +717,8 @@ async function continueBackupHere(restoreOnly = false) {
     const data = await res.json();
     leaveDriveFound();
     if (restoreOnly) {
-      if (!config.paranoid_mode) sessionPassphrase = passphrase;
       restoreOnlyId = data.drive_id;
+      restoreOnlyPass = config.paranoid_mode ? null : passphrase;
       openRestore(data.drive_id);
       return fetchStatus();
     }
@@ -765,6 +767,13 @@ function button(className, text, onClick, disabled = false) {
   return b;
 }
 
+// "<drive> is plugged in", named as the drive list names it; the device list may arrive after
+// the status, so the drive strip refreshes both places.
+function pluggedInText(drive) {
+  const dev = deviceList.find((d) => (d.partitions || []).some((p) => (p.mountpoints || []).includes(drive.mount_path)));
+  return t("drive_plugged_in", { name: dev?.model || t("usb_drive") });
+}
+
 // The plugged-in drive: its name, free space and Eject. A drive with no backup known here
 // shows too; the header's Add backup sets it up.
 function renderDriveStrip(status) {
@@ -772,8 +781,8 @@ function renderDriveStrip(status) {
   const drive = status.drive;
   strip.classList.toggle("hidden", !drive?.connected);
   if (!drive?.connected) return;
-  const dev = deviceList.find((d) => (d.partitions || []).some((p) => (p.mountpoints || []).includes(drive.mount_path)));
-  document.getElementById("drive-strip-name").textContent = t("drive_plugged_in", { name: dev?.model || t("usb_drive") });
+  document.getElementById("drive-strip-name").textContent = pluggedInText(drive);
+  document.getElementById("drive-found-drive").textContent = pluggedInText(drive);
   const free = drive.free_bytes;
   const total = drive.total_bytes;
   const known = typeof free === "number" && typeof total === "number" && total > 0;
@@ -1760,7 +1769,7 @@ async function saveConfig(payload, savedNoteId) {
       return false;
     }
     currentStatus = await res.json();
-    if (currentStatus.config?.paranoid_mode) sessionPassphrase = null;
+    if (currentStatus.config?.paranoid_mode) sessionPassphrase = restoreOnlyPass = null;
     configFormsFilled = false;
     renderStatus(currentStatus);
     const note = savedNoteId && document.getElementById(savedNoteId);
@@ -2323,7 +2332,7 @@ function setupListeners() {
 
   const paranoid = document.getElementById("paranoid-mode");
   paranoid.addEventListener("change", () => {
-    if (paranoid.checked) sessionPassphrase = null;
+    if (paranoid.checked) sessionPassphrase = restoreOnlyPass = null;
   });
 
   document.getElementById("loading-cancel").addEventListener("click", () => {

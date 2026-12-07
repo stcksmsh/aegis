@@ -406,10 +406,12 @@ fn trusted_instances(config: &crate::config::AgentConfig, marker: &DriveMarker) 
     ids
 }
 
-/// How many backups on this drive this computer doesn't know (another computer made them).
-/// Zero for drives written by a newer Aegis, which stay untouched until updated.
+/// How many backups on this drive this computer doesn't know (another computer made them),
+/// which is what the "drive already has backups" screen asks about. Zero for a drive this
+/// computer already backs up to (it is in use here; its other backups stay reachable through
+/// Add backup) and for drives written by a newer Aegis, which stay untouched until updated.
 pub(crate) fn unknown_backups(config: &crate::config::AgentConfig, marker: &DriveMarker) -> u32 {
-    if marker.drive_format > DRIVE_FORMAT {
+    if marker.drive_format > DRIVE_FORMAT || !trusted_instances(config, marker).is_empty() {
         return 0;
     }
     let ids: std::collections::HashSet<&String> = marker.instances.iter().collect();
@@ -447,17 +449,7 @@ async fn handle_removed(state: &SharedState, devnode: &Path) -> anyhow::Result<(
     guard.drive_status.mount_path = None;
     guard.drive_status.devnode = None;
 
-    // A backup opened only to get files back isn't in the drive's instance list here.
-    let restore_only = guard
-        .restore_drive_id
-        .as_ref()
-        .is_some_and(|id| guard.config.restore_drives.contains_key(id));
-    if restore_only {
-        guard.restore_drive_id = None;
-        if let Some(cancel) = guard.restore_cancel_token.take() {
-            cancel.cancel();
-        }
-    }
+    crate::restore_only::forget(&mut guard);
 
     for id in &was_ids {
         if let Some(cancel) = guard.running_cancel_tokens.remove(id) {
@@ -891,19 +883,22 @@ mod unknown_backup_tests {
         marker.instances = vec!["aa".into(), "bb".into(), "cc".into(), "cc".into()];
         let mut config = AgentConfig::default();
         assert_eq!(unknown_backups(&config, &marker), 3);
+        // A backup this computer has on another drive changes nothing here.
+        config.trusted_drives.insert("dd".into(), known("ff"));
+        assert_eq!(unknown_backups(&config, &marker), 3);
+    }
+
+    #[test]
+    fn a_drive_this_computer_backs_up_to_asks_nothing() {
+        let mut marker = DriveMarker::new(None);
+        marker.instances = vec!["aa".into(), "bb".into(), "cc".into()];
+        let mut config = AgentConfig::default();
         config
             .trusted_drives
             .insert("bb".into(), known(&marker.drive_id));
-        // A backup this computer has on another drive changes nothing here.
-        config.trusted_drives.insert("dd".into(), known("ff"));
-        assert_eq!(unknown_backups(&config, &marker), 2);
-        config
-            .trusted_drives
-            .insert("aa".into(), known(&marker.drive_id));
-        config
-            .trusted_drives
-            .insert("cc".into(), known(&marker.drive_id));
+        // aa and cc are another computer's, but this drive is already in use here.
         assert_eq!(unknown_backups(&config, &marker), 0);
+        assert_eq!(trusted_instances(&config, &marker), vec!["bb".to_string()]);
     }
 
     #[test]

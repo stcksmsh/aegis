@@ -1,15 +1,12 @@
 //! Backups made on another computer, opened here only to get files back
-//! (`AgentConfig::restore_drives`). Nothing is written to the drive; the entry lives in this
-//! computer's settings, where only restore looks for it.
+//! (`AgentConfig::restore_drives`). Nothing is written to the drive or to this computer's disk:
+//! the entry lives in memory while the drive stays plugged in, and its passphrase is never
+//! saved (the app keeps it for that backup only).
 
 use crate::config::TrustedDrive;
 use crate::drive::{DriveMarker, InstanceMeta};
-use crate::keychain;
-use crate::logging::Redact;
-use crate::state::SharedState;
-use axum::http::StatusCode;
+use crate::state::{AgentRuntimeState, SharedState};
 use std::path::Path;
-use tracing::error;
 
 /// Remembers the backup `meta` (its passphrase already checked) as restorable and returns its
 /// id. A backup this computer already backs up to stays as it is.
@@ -19,12 +16,11 @@ pub(crate) async fn open(
     marker: &DriveMarker,
     meta: InstanceMeta,
     repo_id: &str,
-    passphrase: &str,
-) -> Result<String, (StatusCode, String)> {
+) -> String {
     let id = meta.instance_id.clone();
     let mut guard = state.write().await;
     if guard.config.trusted_drives.contains_key(&id) {
-        return Ok(id);
+        return id;
     }
     // Like any setup, this names the drive in use; it is connected but not trusted here.
     let mount_str = mount_path.to_string_lossy().to_string();
@@ -50,17 +46,56 @@ pub(crate) async fn open(
     };
     guard.config.restore_drives.insert(id.clone(), entry);
     guard.drive_status.unknown_backups = crate::usb::unknown_backups(&guard.config, marker);
-    guard.config.save().map_err(|_| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            crate::i18n::t("couldn_t_save_settings_check_f"),
-        )
-    })?;
-    // Same rule as any backup: kept only where the user chose to remember passphrases.
-    if guard.config.remember_passphrase {
-        if let Err(err) = keychain::store_passphrase(&id, passphrase) {
-            error!("Keychain store failed: {}", Redact::new(err));
+    id
+}
+
+/// The drive was unplugged: forget every backup opened only to get files back, and stop a
+/// restore from one of them.
+pub(crate) fn forget(state: &mut AgentRuntimeState) {
+    let restoring = state
+        .restore_drive_id
+        .as_ref()
+        .is_some_and(|id| state.config.restore_drives.contains_key(id));
+    if restoring {
+        state.restore_drive_id = None;
+        if let Some(cancel) = state.restore_cancel_token.take() {
+            cancel.cancel();
         }
     }
-    Ok(id)
+    state.config.restore_drives.clear();
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::config::{AgentConfig, TrustedDrive};
+
+    fn entry() -> TrustedDrive {
+        serde_json::from_value(serde_json::json!({
+            "drive_id": "d1", "label": null, "repository_path": ".aegis/repo",
+            "repository_id": null, "last_seen_epoch": null
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn unplugging_forgets_and_stops_its_restore() {
+        let mut state = crate::state::AgentRuntimeState::new(AgentConfig::default(), None);
+        state.config.restore_drives.insert("a1".into(), entry());
+        let cancel = tokio_util::sync::CancellationToken::new();
+        state.restore_drive_id = Some("a1".into());
+        state.restore_cancel_token = Some(cancel.clone());
+        super::forget(&mut state);
+        assert!(state.config.restore_drives.is_empty());
+        assert!(cancel.is_cancelled() && state.restore_drive_id.is_none());
+    }
+
+    #[test]
+    fn a_restart_forgets_it() {
+        let mut config = AgentConfig::default();
+        config.restore_drives.insert("a1".into(), entry());
+        let saved = serde_json::to_string(&config).unwrap();
+        assert!(!saved.contains("restore_drives"), "never written to disk");
+        let loaded: AgentConfig = serde_json::from_str(&saved).unwrap();
+        assert!(loaded.restore_drives.is_empty());
+    }
 }

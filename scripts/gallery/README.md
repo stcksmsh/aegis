@@ -39,12 +39,14 @@ the state has no fixture for, or the "Can't connect to Aegis" banner is showing.
 | `home-three-backups.png` | Home, 3 backups: up to date, backing up, not connected |
 | `home-low-space.png` | Home, the plugged-in drive has less than 10 % free |
 | `home-new-drive.png` | Home, a USB drive plugged in that has no backup yet |
-| `drive-found-1.png` | A drive plugged in with 1 backup made on another computer: the three choices |
+| `drive-found-1.png` | A drive plugged in with 1 backup made on another computer: the drive name and the three choices |
 | `drive-found-3.png` | The same with 3 backups |
 | `drive-found-first-run.png` | First run with such a drive: this screen instead of setup |
 | `drive-found-not-now.png` | After Not now: home, and the screen stays away while the drive stays plugged in |
-| `drive-found-continue.png` | Continue a backup here: fails unless the setup request adopts a backup (no `new_instance`); home lists it and says which computer used it |
+| `drive-found-continue.png` | Continue a backup here: fails unless the setup request adopts a backup (no `new_instance`, no folders); home lists it and says which computer used it |
 | `drive-found-get-files-back.png` | Get files back: fails unless the setup request carries `restore_only: true` and the version list asks for that backup with the passphrase just typed; lands on Restore |
+| `drive-found-continue-join.png` | Continue with a passphrase this computer already uses: fails unless the setup request carries no folders; the dialog says nothing was added |
+| `drive-found-get-files-back-then-back-up.png` | Get files back, then Back up now on this computer's own backup: fails unless that backup request carries no passphrase from the other computer |
 | `drive-found-new-backup.png` | Start a new backup: setup step 1 with the drive picked |
 | `drive-found-new-backup-done.png` | Start a new backup, the whole walk-through; fails unless the setup request carries `new_instance: true` |
 | `home-menu-open.png` | Home, a card's ⋯ menu opened with the keyboard |

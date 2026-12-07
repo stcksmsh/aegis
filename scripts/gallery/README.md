@@ -86,6 +86,9 @@ the state has no fixture for, or the "Can't connect to Aegis" banner is showing.
 | `add-backup-ask-every-time.png` | Add backup with "Remember it" unticked while another backup remembers its passphrase; fails unless settings are saved with that choice. Ends on step 4 |
 | `setup-4-finish-disabled.png` | The whole walk-through; fails unless the setup request carries the drive, the ticked folders, the name and the suggestion. Step 4: the passphrase to save, the first backup at 78%, Finish disabled |
 | `setup-4-saved.png` | Step 4 with "I have saved my passphrase" ticked: Finish enabled |
+| `setup-4-finished.png` | After Finish: home, and no passphrase left on the page |
+| `setup-3-continuing.png` | Add backup on a drive with another computer's backup (after "Not now"): step 3 asks for that backup's passphrase, no suggestion |
+| `setup-3-continuing-done.png` | That passphrase opens the backup: "What happens next", no save step |
 | `setup-4-print.png` | Step 4, Print: the sheet with the passphrase on it; fails unless the request carries it |
 | `restore-tree.png` | Restore, backups listed, Documents opened, one file checked |
 | `settings.png` | Settings |

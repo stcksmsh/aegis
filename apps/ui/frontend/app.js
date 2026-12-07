@@ -147,7 +147,7 @@ function showView(id) {
   document.body.dataset.view = id;
   currentView = id;
   if (id !== "restore") restoreOnlyId = restoreOnlyPass = null;
-  if (id !== "setup") leaveSaveStep();
+  if (id !== "setup") leavePassphraseSteps();
   if (id === "setup") {
     fetchDevices();
     fetchPreflight();
@@ -1319,7 +1319,7 @@ function renderSetup() {
   document.getElementById("setup-erase-link").classList.toggle("hidden", setupStep !== 0);
   const next = document.getElementById("setup-next");
   if (setupStep === 1) renderFolderSizes(sel);
-  if (setupStep === 2) renderPassphraseStep();
+  if (setupStep === 2) renderPassphraseStep(sel);
   next.textContent = waitingForSizes
     ? t("counting")
     : saving
@@ -1328,7 +1328,7 @@ function renderSetup() {
   next.disabled =
     setupStep === 0 ? !sel || !!problem
     : setupStep === 1 ? !setupSources().length || !setupSpace(sel).fits || waitingForSizes
-    : setupStep === 2 ? !ownPassphrase && !suggestedPassphrase
+    : setupStep === 2 ? !typingOwnPassphrase(sel) && !suggestedPassphrase
     : saving ? !saved
     : setupStep === 3 ? (currentStatus?.running_drive_ids || []).includes(pickedInstanceId)
     : false;
@@ -1414,7 +1414,7 @@ async function addSetupFolder() {
 
 // Passphrase step's Continue: erase if asked, open the drive, set it up, then step 4.
 async function finishSetup(sel) {
-  const { passphrase, error } = chosenPassphrase();
+  const { passphrase, error } = chosenPassphrase(sel);
   if (error) return uiAlert(error);
   const erase = eraseOption.checked;
   if (

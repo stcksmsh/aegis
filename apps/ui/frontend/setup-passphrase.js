@@ -41,17 +41,47 @@ function resetPassphraseStep(remember) {
   suggestPassphrase();
 }
 
-function renderPassphraseStep() {
-  document.getElementById("pass-suggested").classList.toggle("hidden", ownPassphrase);
-  document.getElementById("pass-own").classList.toggle("hidden", !ownPassphrase);
+// The picked drive holds another computer's backups and the user didn't choose "Start a new
+// backup" or erasing: they are continuing one of them here, so its passphrase is asked for
+// (a new one still sets up a separate backup, after asking).
+function continuingOnDrive(sel) {
+  const d = currentStatus?.drive;
+  return !!(
+    sel?.mountpoint &&
+    d?.connected &&
+    d.unknown_backups > 0 &&
+    d.mount_path === sel.mountpoint &&
+    sel.mountpoint !== newBackupMount &&
+    !eraseOption.checked
+  );
+}
+
+function typingOwnPassphrase(sel) {
+  return ownPassphrase || continuingOnDrive(sel);
+}
+
+function renderPassphraseStep(sel) {
+  const continuing = continuingOnDrive(sel);
+  const own = ownPassphrase || continuing;
+  for (const [id, key] of [
+    ["pass-title", continuing ? "type_this_backup_s_passphrase" : "lock_it_with_a_passphrase"],
+    ["pass-lead", continuing ? "continuing_passphrase_lead" : "passphrase_step_lead"],
+  ]) {
+    const node = document.getElementById(id);
+    node.dataset.i18n = key;
+    node.textContent = t(key);
+  }
+  document.getElementById("pass-use-suggested").classList.toggle("hidden", continuing);
+  document.getElementById("pass-suggested").classList.toggle("hidden", own);
+  document.getElementById("pass-own").classList.toggle("hidden", !own);
   document.getElementById("pass-words").textContent = suggestedPassphrase || "";
   document.getElementById("pass-strength").classList.toggle("hidden", !suggestedPassphrase);
   document.getElementById("pass-unavailable").classList.toggle("hidden", !suggestionFailed);
 }
 
 // The passphrase Continue sets the drive up with, or an error message.
-function chosenPassphrase() {
-  if (!ownPassphrase) return suggestedPassphrase ? { passphrase: suggestedPassphrase } : { error: t("couldn_t_suggest_a_passphrase") };
+function chosenPassphrase(sel) {
+  if (!typingOwnPassphrase(sel)) return suggestedPassphrase ? { passphrase: suggestedPassphrase } : { error: t("couldn_t_suggest_a_passphrase") };
   const passphrase = document.getElementById("passphrase").value;
   const error = checkNewPassphrase(passphrase, document.getElementById("passphrase-confirm").value);
   return error ? { error } : { passphrase };
@@ -76,8 +106,13 @@ async function openSaveStep(passphrase, info) {
   renderSetup();
 }
 
-function leaveSaveStep() {
-  savePassphrase = saveStep = null;
+// Setup is left or finished: nothing keeps a passphrase, in memory or on screen.
+function leavePassphraseSteps() {
+  suggestionRequest++; // a suggestion still on its way is dropped
+  suggestedPassphrase = savePassphrase = saveStep = null;
+  for (const id of ["pass-words", "sheet-preview-pass"]) document.getElementById(id).textContent = "";
+  document.getElementById("sheet-frame").srcdoc = "";
+  clearPassphraseFields("passphrase", "passphrase-confirm");
 }
 
 function renderSaveStep(status) {

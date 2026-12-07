@@ -317,6 +317,22 @@ async function setupSaveStep(ui) {
   await ui.see(".done-row.busy .meter-bar");
   await disabled(ui, "#setup-next");
 }
+// Not now on the drive-found screen, then Add backup on that drive, to step 3; fails unless it
+// asks for the backup's passphrase and suggests none.
+async function continuingStep3(ui) {
+  await driveFound(ui, 3);
+  await ui.click("#found-not-now");
+  await ui.click("#add-backup-btn");
+  await setupDrives(ui);
+  await ui.click("#setup-next");
+  await ui.click("#setup-next");
+  await textIs(ui, "#pass-title", i18n("en").strings.type_this_backup_s_passphrase);
+  await ui.see("#passphrase");
+  for (const sel of ["#pass-suggested", "#pass-another", "#pass-use-suggested"]) {
+    const node = await ui.page.$(sel);
+    if (node && (await node.isVisible())) throw new Error(`${sel} is showing`);
+  }
+}
 async function disabled(ui, sel) {
   if (!(await ui.page.$eval(sel, (el) => el.disabled))) throw new Error(`${sel} is not disabled`);
 }
@@ -1211,6 +1227,66 @@ const states = [
       await ui.click("#passphrase-saved");
       await ui.see("#setup-next:not([disabled])");
       if (await ui.page.$("#setup-finish-note:not(.hidden)")) throw new Error("the hint still shows");
+    },
+  },
+  {
+    // Finish goes home, and no passphrase is left on the page.
+    name: "setup-4-finished",
+    api: firstRun,
+    go: async (ui) => {
+      await setupSaveStep(ui);
+      await ui.click("#passphrase-saved");
+      await ui.click("#setup-next:not([disabled])");
+      await ui.see('#dashboard:not(.hidden) .backup-card[data-drive-id="b1"]');
+      const left = await ui.page.evaluate(() =>
+        ["#pass-words", "#sheet-preview-pass"].map((s) => document.querySelector(s).textContent).filter(Boolean)
+      );
+      if (left.length || (await ui.page.content()).includes(SUGGESTED[0])) throw new Error("the passphrase is still on the page");
+    },
+  },
+  {
+    // Add backup on a drive with another computer's backups (after "Not now"): step 3 asks for
+    // that backup's passphrase: the field, no suggestion, no "Suggest another".
+    name: "setup-3-continuing",
+    api: (f) => foundDrive(f, 3),
+    go: async (ui) => {
+      await continuingStep3(ui);
+      await ui.type("#passphrase", PASS);
+      await ui.type("#passphrase-confirm", PASS);
+    },
+  },
+  {
+    // The passphrase opens that backup (existing): "What happens next", no save step.
+    name: "setup-3-continuing-done",
+    api: (f) => ({
+      ...foundDrive(f, 3),
+      "POST /drives/setup": (body, api) => {
+        const want = {
+          mount_path: MOUNT,
+          label: null,
+          backup_sources: [
+            { label: "Documents", path: "~/Documents" },
+            { label: "Pictures", path: "~/Pictures" },
+            { label: "Desktop", path: "~/Desktop" },
+          ],
+          passphrase: PASS,
+          remember_passphrase: true,
+          paranoid_mode: false,
+        };
+        if (JSON.stringify(body) !== JSON.stringify(want)) return undefined;
+        api["GET /status"] = f.status({
+          backups: [f.backup("b1", "Family laptop", { last: NOW - 2 * DAY }), f.backup("b4", "Old laptop", { connected: true, last: NOW - 9 * DAY })],
+        });
+        return { drive_id: "b4", repository_id: "r4", existing: true, previous_computers: [], joined: false, added_folders: [] };
+      },
+    }),
+    go: async (ui) => {
+      await continuingStep3(ui);
+      await ui.type("#passphrase", PASS);
+      await ui.type("#passphrase-confirm", PASS);
+      await ui.click("#setup-next");
+      await ui.see("#setup-next-steps:not(.hidden) #setup-summary li");
+      if (await ui.page.$("#setup-save:not(.hidden)")) throw new Error("the save step showed for an existing backup");
     },
   },
   {

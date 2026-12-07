@@ -424,5 +424,7 @@
   "drive_erased_and_ready": "{{drive}} was erased and is ready.",
   "first_backup": "First backup",
   "first_backup_percent": "First backup · {{pct}}%",
-  "you_can_close_this_window": "You can close this window."
+  "you_can_close_this_window": "You can close this window.",
+  "type_this_backup_s_passphrase": "Type the passphrase of the backup on this drive",
+  "continuing_passphrase_lead": "This drive has a backup made on another computer. Type its passphrase to continue that backup here. A new passphrase sets up a separate backup instead, after asking."
 }

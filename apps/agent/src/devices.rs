@@ -37,6 +37,9 @@ pub struct PartitionInfo {
     pub size: String,
     pub fstype: Option<String>,
     pub mountpoints: Vec<String>,
+    /// Bytes free and in all on the opened partition; `None` when it isn't opened.
+    pub free_bytes: Option<u64>,
+    pub total_bytes: Option<u64>,
 }
 
 #[cfg(target_os = "linux")]
@@ -121,6 +124,8 @@ pub fn list_removable_devices() -> anyhow::Result<Vec<DeviceInfo>> {
                     size: child.size.unwrap_or_else(|| "unknown".to_string()),
                     fstype: child.fstype,
                     mountpoints: normalize_mountpoints(child.mountpoints),
+                    free_bytes: None,
+                    total_bytes: None,
                 }
             })
             .collect();
@@ -134,6 +139,7 @@ pub fn list_removable_devices() -> anyhow::Result<Vec<DeviceInfo>> {
             partitions,
         });
     }
+    add_free_space(&mut devices, crate::usb::disk_space_for_mount);
     log_devices_if_changed(&devices);
     debug!("device scan: returning {} removable disk(s)", devices.len());
     Ok(devices)
@@ -552,6 +558,24 @@ fn wait_for_udev_after_format() {
     std::thread::sleep(std::time::Duration::from_millis(1200));
 }
 
+/// Fills in free and total bytes of every opened partition from `space(mount)`.
+#[cfg(any(target_os = "linux", test))]
+fn add_free_space(
+    devices: &mut [DeviceInfo],
+    space: impl Fn(&std::path::Path) -> Option<(u64, u64)>,
+) {
+    for part in devices.iter_mut().flat_map(|d| &mut d.partitions) {
+        if let Some((free, total)) = part
+            .mountpoints
+            .first()
+            .and_then(|m| space(std::path::Path::new(m)))
+        {
+            part.free_bytes = Some(free);
+            part.total_bytes = Some(total);
+        }
+    }
+}
+
 /// Human-readable size like lsblk's, e.g. "14.9G".
 #[cfg(any(not(target_os = "linux"), test))]
 fn human_size(bytes: u64) -> String {
@@ -626,6 +650,8 @@ pub fn list_removable_devices() -> anyhow::Result<Vec<DeviceInfo>> {
                     Some(fstype)
                 },
                 mountpoints: vec![mount.clone()],
+                free_bytes: Some(disk.available_space()),
+                total_bytes: Some(disk.total_space()),
             };
             DeviceInfo {
                 path: mount,
@@ -883,6 +909,41 @@ mod non_linux_tests {
     fn human_size_formats_like_lsblk() {
         assert_eq!(human_size(500), "500B");
         assert_eq!(human_size(15_600_000_000), "14.5G");
+    }
+
+    #[test]
+    fn opened_partitions_get_free_space() {
+        use super::{add_free_space, DeviceInfo, PartitionInfo};
+        let part = |path: &str, mount: Option<&str>| PartitionInfo {
+            path: path.into(),
+            name: path.into(),
+            size: "28.7G".into(),
+            fstype: Some("exfat".into()),
+            mountpoints: mount.into_iter().map(String::from).collect(),
+            free_bytes: None,
+            total_bytes: None,
+        };
+        let mut devices = vec![DeviceInfo {
+            path: "/dev/sdb".into(),
+            name: "sdb".into(),
+            size: "57.3G".into(),
+            model: None,
+            removable: true,
+            internal: false,
+            partitions: vec![
+                part("/dev/sdb1", Some("/media/ana/STICK")),
+                part("/dev/sdb2", None),
+            ],
+        }];
+        add_free_space(&mut devices, |m| {
+            (m == std::path::Path::new("/media/ana/STICK")).then_some((52, 64))
+        });
+        let parts = &devices[0].partitions;
+        assert_eq!(
+            (parts[0].free_bytes, parts[0].total_bytes),
+            (Some(52), Some(64))
+        );
+        assert_eq!((parts[1].free_bytes, parts[1].total_bytes), (None, None));
     }
 
     #[cfg(target_os = "windows")]

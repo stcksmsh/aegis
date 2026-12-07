@@ -442,5 +442,17 @@
     "start_a_new_backup": "Starta en ny säkerhetskopia",
     "start_a_new_backup_body": "Lägg till en separat säkerhetskopia bredvid de andra, med en egen lösenfras.",
     "drive_found_later": "Du kan alltid göra det här senare via Lägg till säkerhetskopia.",
-    "type_the_passphrase_of_the_bac": "Skriv lösenfrasen för säkerhetskopian du vill fortsätta på den här datorn."
+    "type_the_passphrase_of_the_bac": "Skriv lösenfrasen för säkerhetskopian du vill fortsätta på den här datorn.",
+    "which_drive_should_hold_your_backups": "Vilken enhet ska lagra dina säkerhetskopior?",
+    "setup_drive_lead": "Anslut ett USB-minne eller en extern hårddisk. Filer som redan finns på den lämnas orörda; säkerhetskopiorna hamnar i en egen dold mapp.",
+    "name_this_backup": "Ge säkerhetskopian ett namn",
+    "size_free": "{{size}} · {{free}} ledigt",
+    "counting": "Räknar…",
+    "more_than_size": "Mer än {{size}}",
+    "size_of_free_on": "{{size}} av {{free}} ledigt på {{drive}}",
+    "size_to_back_up": "{{size}} att säkerhetskopiera",
+    "does_not_fit_untick": "Det får inte plats på den här enheten. Avmarkera {{folder}} ({{size}}) eller välj en större enhet.",
+    "does_not_fit_bigger_drive": "Det får inte plats på den här enheten. Välj en större enhet eller en mindre mapp.",
+    "folder_size_files_one": "{{size}} · {{files}} fil",
+    "folder_size_files_other": "{{size}} · {{files}} filer"
 }

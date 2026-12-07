@@ -889,6 +889,17 @@ mod unknown_backup_tests {
     }
 
     #[test]
+    fn backup_known_here_under_another_drive_id_is_not_counted() {
+        let mut marker = DriveMarker::new(None);
+        marker.instances = vec!["aa".into(), "bb".into()];
+        let mut config = AgentConfig::default();
+        // bb is this computer's, recorded for a different drive id (e.g. a copied stick).
+        config.trusted_drives.insert("bb".into(), known("other"));
+        assert!(trusted_instances(&config, &marker).is_empty());
+        assert_eq!(unknown_backups(&config, &marker), 1);
+    }
+
+    #[test]
     fn a_drive_this_computer_backs_up_to_asks_nothing() {
         let mut marker = DriveMarker::new(None);
         marker.instances = vec!["aa".into(), "bb".into(), "cc".into()];

@@ -393,5 +393,17 @@
   "start_a_new_backup": "Start a new backup",
   "start_a_new_backup_body": "Add a separate backup next to the others, with its own passphrase.",
   "drive_found_later": "You can always do this later from Add backup.",
-  "type_the_passphrase_of_the_bac": "Type the passphrase of the backup you want to continue on this computer."
+  "type_the_passphrase_of_the_bac": "Type the passphrase of the backup you want to continue on this computer.",
+  "which_drive_should_hold_your_backups": "Which drive should hold your backups?",
+  "setup_drive_lead": "Plug in a USB stick or external drive. Files already on it stay untouched; backups go into their own hidden folder.",
+  "name_this_backup": "Name this backup",
+  "size_free": "{{size}} · {{free}} free",
+  "counting": "Counting…",
+  "more_than_size": "More than {{size}}",
+  "size_of_free_on": "{{size}} of {{free}} free on {{drive}}",
+  "size_to_back_up": "{{size}} to back up",
+  "does_not_fit_untick": "That won't fit on this drive. Untick {{folder}} ({{size}}) or choose a bigger drive.",
+  "does_not_fit_bigger_drive": "That won't fit on this drive. Choose a bigger drive or a smaller folder.",
+  "folder_size_files_one": "{{size}} · {{files}} file",
+  "folder_size_files_other": "{{size}} · {{files}} files"
 }

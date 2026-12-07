@@ -62,12 +62,16 @@ the state has no fixture for, or the "Can't connect to Aegis" banner is showing.
 | `setup-first-run.png` | First run: New backup opens by itself on step 1 (Drive); Back is disabled |
 | `add-backup.png` | Add backup in the header, a new USB drive plugged in |
 | `add-backup-from-empty-home.png` | Add backup on the empty home |
-| `setup-1-drives.png` | Step 1: an exFAT stick (picked), an NTFS disk and this computer's own disk, with their badges |
+| `setup-1-drives.png` | Step 1: an exFAT stick (picked), an NTFS disk and this computer's own disk, with their badges, sizes and free space |
 | `setup-1-no-drive.png` | Step 1, no drive plugged in; Continue disabled |
 | `setup-1-erase.png` | Step 1, "Erase a drive first…" opened; Continue asks for ERASE |
 | `setup-1-long-drive-name.png` | Step 1 with a ~60-character drive name |
 | `setup-1-drive-unplugged.png` | The drive is unplugged on step 2: back to step 1, folder choices kept |
-| `setup-2-folders.png` | Step 2: the three usual folders |
+| `setup-2-folders.png` | Step 2: the three usual folders with their sizes and file counts, and the free-space bar |
+| `setup-2-counting.png` | Step 2 while the folders are still being counted |
+| `setup-2-counting-continue.png` | Continue clicked while counting: waits a few seconds, then goes on |
+| `setup-2-does-not-fit.png` | The ticked folders don't fit: the message names Pictures; Continue disabled |
+| `setup-2-does-not-fit-unticked.png` | Pictures unticked: it fits again and Continue is back on |
 | `setup-2-added-folder.png` | Step 2 with a folder added from the picker |
 | `setup-2-nothing-ticked.png` | Step 2 with nothing ticked; Continue disabled |
 | `setup-2-picked-documents.png` | Step 2, the home's Documents picked again: its card is ticked, not added twice |
@@ -120,7 +124,6 @@ Add one entry to the `states` list in `states.js`:
 These screens don't exist in the current UI yet; the slice that builds each adds its state:
 
 - Dialogs added to the "⋯" menu — S8
-- Free space, folder sizes and "does not fit" in setup — S5
 - First backup with test restore, "Your backup works" — S6
 - Restore redesign (when / what / where) — S7
 - Errors with a fix button — S11

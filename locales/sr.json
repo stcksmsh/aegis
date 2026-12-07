@@ -397,5 +397,18 @@
     "start_a_new_backup": "Направи нову копију",
     "start_a_new_backup_body": "Додајте засебну копију поред осталих, са сопственом лозинком.",
     "drive_found_later": "Ово увек можете урадити касније преко дугмета Додај копију.",
-    "type_the_passphrase_of_the_bac": "Унесите лозинку копије коју желите да наставите на овом рачунару."
+    "type_the_passphrase_of_the_bac": "Унесите лозинку копије коју желите да наставите на овом рачунару.",
+    "which_drive_should_hold_your_backups": "Који диск ће чувати ваше копије?",
+    "setup_drive_lead": "Укључите USB стик или спољни диск. Фајлови који су већ на њему остају нетакнути; копије иду у посебну скривену фасциклу.",
+    "name_this_backup": "Назовите ову копију",
+    "size_free": "{{size}} · слободно {{free}}",
+    "counting": "Пребројавање…",
+    "more_than_size": "Више од {{size}}",
+    "size_of_free_on": "{{size}} од {{free}} слободно на диску {{drive}}",
+    "size_to_back_up": "За копирање: {{size}}",
+    "does_not_fit_untick": "То не стаје на овај диск. Искључите фасциклу {{folder}} ({{size}}) или изаберите већи диск.",
+    "does_not_fit_bigger_drive": "То не стаје на овај диск. Изаберите већи диск или мању фасциклу.",
+    "folder_size_files_one": "{{size}} · {{files}} фајл",
+    "folder_size_files_few": "{{size}} · {{files}} фајла",
+    "folder_size_files_other": "{{size}} · {{files}} фајлова"
 }

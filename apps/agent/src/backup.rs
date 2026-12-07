@@ -473,10 +473,36 @@ async fn count_source_files(sources: Vec<BackupSource>) -> anyhow::Result<HashMa
 }
 
 fn count_files(root: &Path) -> std::io::Result<u64> {
-    let mut count = 0;
+    measure_folder(root, None).map(|m| m.files)
+}
+
+/// Size of a folder's files, as `POST /v1/folders/size` reports it.
+#[derive(Debug, serde::Serialize, PartialEq)]
+pub(crate) struct FolderSize {
+    pub bytes: u64,
+    pub files: u64,
+    /// False when `deadline` passed first: the folder holds at least this much.
+    pub complete: bool,
+}
+
+/// Regular files below `root` and their bytes. Symlinks are not followed; unreadable entries
+/// below the folder are skipped. Stops at `deadline` with what it has counted so far.
+pub(crate) fn measure_folder(
+    root: &Path,
+    deadline: Option<std::time::Instant>,
+) -> std::io::Result<FolderSize> {
+    let mut size = FolderSize {
+        bytes: 0,
+        files: 0,
+        complete: true,
+    };
     let mut dirs = vec![root.to_path_buf()];
     let mut first = true;
     while let Some(dir) = dirs.pop() {
+        if deadline.is_some_and(|d| std::time::Instant::now() >= d) {
+            size.complete = false;
+            break;
+        }
         let entries = match std::fs::read_dir(&dir) {
             Ok(e) => e,
             Err(err) if first => return Err(err),
@@ -486,12 +512,15 @@ fn count_files(root: &Path) -> std::io::Result<u64> {
         for entry in entries.flatten() {
             match entry.file_type() {
                 Ok(ft) if ft.is_dir() => dirs.push(entry.path()),
-                Ok(ft) if ft.is_file() => count += 1,
+                Ok(ft) if ft.is_file() => {
+                    size.files += 1;
+                    size.bytes += entry.metadata().map_or(0, |m| m.len());
+                }
                 _ => {}
             }
         }
     }
-    Ok(count)
+    Ok(size)
 }
 
 /// Folders (keys) that lost more than 30% of their files, and at least 50, since last time.
@@ -707,6 +736,50 @@ mod tests {
         let count = count_files(&root);
         let _ = std::fs::remove_dir_all(&root);
         assert_eq!(count.unwrap(), 3);
+    }
+
+    #[test]
+    fn measures_folder_without_following_symlinks_or_stopping_at_unreadable() {
+        let base = std::env::temp_dir().join(format!("aegis-measure-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let root = base.join("folder");
+        let outside = base.join("outside");
+        std::fs::create_dir_all(root.join("a/b")).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(root.join("one"), [0; 10]).unwrap();
+        std::fs::write(root.join("a/two"), [0; 200]).unwrap();
+        std::fs::write(root.join("a/b/three"), [0; 3000]).unwrap();
+        std::fs::write(outside.join("big"), [0; 50_000]).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::os::unix::fs::symlink(&outside, root.join("a/out-dir")).unwrap();
+            std::os::unix::fs::symlink(outside.join("big"), root.join("out-file")).unwrap();
+            std::fs::create_dir(root.join("locked")).unwrap();
+            std::fs::write(root.join("locked/secret"), [0; 7]).unwrap();
+            std::fs::set_permissions(root.join("locked"), std::fs::Permissions::from_mode(0))
+                .unwrap();
+        }
+        let size = measure_folder(&root, None);
+        let past = measure_folder(&root, Some(std::time::Instant::now()));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(root.join("locked"), std::fs::Permissions::from_mode(0o755))
+                .unwrap();
+        }
+        let missing = measure_folder(&base.join("gone"), None);
+        let _ = std::fs::remove_dir_all(&base);
+        assert_eq!(
+            size.unwrap(),
+            FolderSize {
+                bytes: 3210,
+                files: 3,
+                complete: true
+            }
+        );
+        assert!(!past.unwrap().complete);
+        assert!(missing.is_err());
     }
 
     #[test]

@@ -1306,6 +1306,12 @@ body[data-view="setup"] .brand-name {
   overflow-wrap: anywhere;
 }
 
+.folder-card-meta {
+  margin-top: -6px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
 .folder-card.add {
   align-items: center;
   justify-content: center;
@@ -1326,6 +1332,21 @@ body[data-view="setup"] .brand-name {
   align-items: flex-end;
   gap: 24px;
   margin-top: 8px;
+}
+
+.setup-space {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 220px;
+  padding-bottom: 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.setup-space.over .meter-bar {
+  background: var(--danger);
 }
 
 .setup-name input {

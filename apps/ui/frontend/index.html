@@ -39,8 +39,8 @@
         <button class="btn ghost hidden" id="home-btn" type="button" data-i18n="back"></button>
         <section id="setup" class="view hidden">
           <div class="setup-step" data-step="0">
-            <h1 data-i18n="connect_your_usb_drive"></h1>
-            <p class="lead" data-i18n="plug_in_the_usb_drive_you_want"></p>
+            <h1 data-i18n="which_drive_should_hold_your_backups"></h1>
+            <p class="lead" data-i18n="setup_drive_lead"></p>
             <div class="choice-list" id="setup-drives" role="radiogroup" data-i18n-aria="drive"></div>
             <p class="setup-problem hidden" id="setup-problem" role="status"></p>
             <p class="setup-hint">
@@ -62,17 +62,22 @@
             <h1 data-i18n="what_to_back_up_to_this_drive"></h1>
             <p class="lead" data-i18n="choose_which_folders_to_back_u"></p>
             <div class="folder-choices" id="setup-folders">
-              <label class="folder-card"><span class="folder-card-top"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><input type="checkbox" id="src-docs" checked /></span><span class="folder-card-name" data-i18n="documents"></span></label>
-              <label class="folder-card"><span class="folder-card-top"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><input type="checkbox" id="src-pics" checked /></span><span class="folder-card-name" data-i18n="pictures"></span></label>
-              <label class="folder-card"><span class="folder-card-top"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><input type="checkbox" id="src-desktop" checked /></span><span class="folder-card-name" data-i18n="desktop"></span></label>
+              <label class="folder-card"><span class="folder-card-top"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><input type="checkbox" id="src-docs" checked /></span><span class="folder-card-name" data-i18n="documents"></span><span class="folder-card-meta"></span></label>
+              <label class="folder-card"><span class="folder-card-top"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><input type="checkbox" id="src-pics" checked /></span><span class="folder-card-name" data-i18n="pictures"></span><span class="folder-card-meta"></span></label>
+              <label class="folder-card"><span class="folder-card-top"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><input type="checkbox" id="src-desktop" checked /></span><span class="folder-card-name" data-i18n="desktop"></span><span class="folder-card-meta"></span></label>
               <button class="folder-card add" id="add-folder" type="button"><span class="folder-card-plus" aria-hidden="true">+</span><span data-i18n="add_folder"></span></button>
             </div>
             <div class="setup-name-row">
               <label class="field setup-name">
-                <span data-i18n="name_optional"></span>
+                <span data-i18n="name_this_backup"></span>
                 <input id="setup-name" type="text" data-i18n-placeholder="e_g_work_backup" />
               </label>
+              <div class="setup-space" id="setup-space">
+                <span id="setup-space-text"></span>
+                <div class="meter" id="setup-space-meter"><div class="meter-bar" id="setup-space-bar"></div></div>
+              </div>
             </div>
+            <p class="setup-problem hidden" id="setup-fit" role="status"></p>
           </div>
 
           <div class="setup-step hidden" data-step="2">
@@ -398,6 +403,7 @@
 
     <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
     <button class="devtools-toggle hidden" id="devtools-toggle" type="button" data-i18n="devtools"></button>
+    <script src="setup-sizes.js"></script>
     <script src="app.js"></script>
     <script src="extras.js"></script>
   </body>

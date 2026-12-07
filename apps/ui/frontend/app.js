@@ -1225,9 +1225,10 @@ function renderDevices() {
       icon.innerHTML = USB_ICON;
       const text = el("span", "choice-text");
       const name = driveName(device);
+      const size = (part.size || device.size || "").replace(/^([\d.,]+)\s*([KMGT])$/, "$1 $2B");
       text.append(
         el("span", "choice-name", parts.length > 1 ? `${name} · ${t("part_of_drive", { n: i + 1 })}` : name),
-        el("span", "choice-meta", (part.size || device.size || "").replace(/^([\d.,]+)\s*([KMGT])$/, "$1 $2B"))
+        el("span", "choice-meta", part.free_bytes != null ? t("size_free", { size, free: formatBytes(part.free_bytes) }) : size)
       );
       const badges = el("span", "choice-badges");
       const fs = fsBadge(part.fstype);
@@ -1276,6 +1277,7 @@ function openSetup() {
   setupStep = 0;
   newBackupMount = null;
   setupFolders = [];
+  folderSizes = new Map();
   document.querySelectorAll("#setup-folders .folder-card.custom").forEach((card) => card.remove());
   document.querySelectorAll("#setup-folders input").forEach((box) => (box.checked = true));
   document.getElementById("setup-name").value = "";
@@ -1309,10 +1311,11 @@ function renderSetup() {
   back.disabled = setupStep === 0 && !!currentStatus?.first_run && !(currentStatus.trusted_drives || []).length;
   document.getElementById("setup-erase-link").classList.toggle("hidden", setupStep !== 0);
   const next = document.getElementById("setup-next");
-  next.textContent = t(["continue", "continue", "set_up_this_drive", "run_first_backup_now"][setupStep]);
+  if (setupStep === 1) renderFolderSizes(sel);
+  next.textContent = waitingForSizes ? t("counting") : t(["continue", "continue", "set_up_this_drive", "run_first_backup_now"][setupStep]);
   next.disabled =
     setupStep === 0 ? !sel || !!problem
-    : setupStep === 1 ? !setupSources().length
+    : setupStep === 1 ? !setupSources().length || !setupSpace(sel).fits || waitingForSizes
     : setupStep === 3 ? (currentStatus?.running_drive_ids || []).includes(pickedInstanceId)
     : false;
   if (setupStep === 3) updateSetupSummary(currentStatus);
@@ -1326,6 +1329,17 @@ async function setupNext() {
       return uiAlert(t("this_drive_needs_erasing_first"));
     }
     if (eraseOption.checked && !isEraseWord(erasePhrase.value)) return uiAlert(t("type_erase_in_the_box_to_confi"));
+  }
+  // Folders still being measured: wait a few seconds for them, then go on unless what is
+  // known by then doesn't fit.
+  if (setupStep === 1 && setupSpace(sel).counting) {
+    waitingForSizes = true;
+    renderSetup();
+    const pending = [...folderSizes.values()].filter((size) => size instanceof Promise);
+    await Promise.race([Promise.all(pending), new Promise((done) => setTimeout(done, 3000))]);
+    waitingForSizes = false;
+    renderSetup();
+    if (setupStep !== 1 || !setupSpace(getSelectedPartition()).fits) return;
   }
   if (setupStep === 2) return finishSetup(sel);
   if (setupStep === 3) {
@@ -1381,7 +1395,7 @@ async function addSetupFolder() {
   box.type = "checkbox";
   box.checked = true;
   top.append(document.querySelector("#setup-folders svg").cloneNode(true), box);
-  card.append(top, el("span", "folder-card-name", label));
+  card.append(top, el("span", "folder-card-name", label), el("span", "folder-card-meta"));
   card.title = path;
   document.getElementById("add-folder").before(card);
   renderSetup();

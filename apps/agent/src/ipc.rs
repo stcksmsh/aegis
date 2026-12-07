@@ -490,6 +490,7 @@ pub async fn serve(listener: tokio::net::TcpListener, state: SharedState) -> any
         .route("/v1/status", get(get_status))
         .route("/v1/i18n", get(get_i18n))
         .route("/v1/devices", get(list_devices))
+        .route("/v1/folders/size", post(folder_size))
         .route("/v1/preflight", get(preflight))
         .route("/v1/config", post(update_config))
         .route("/v1/drives/setup", post(setup_drive))
@@ -529,6 +530,31 @@ async fn list_devices(
     })?;
     debug!("list_devices: returning {} device(s)", devices.len());
     Ok(Json(DevicesResponse { devices }))
+}
+
+#[derive(Debug, Deserialize)]
+struct FolderSizeRequest {
+    path: String,
+}
+
+/// Measuring a folder stops after this; a bigger one is reported as "at least".
+const FOLDER_SIZE_LIMIT: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// Size and file count of a folder the user may back up (`~/` or absolute path).
+async fn folder_size(
+    Json(req): Json<FolderSizeRequest>,
+) -> Result<Json<crate::backup::FolderSize>, (StatusCode, String)> {
+    let path = crate::backup::expand_home(&req.path);
+    if !path.is_absolute() || !path.is_dir() {
+        return Err((StatusCode::BAD_REQUEST, "not a folder".to_string()));
+    }
+    let deadline = std::time::Instant::now() + FOLDER_SIZE_LIMIT;
+    tokio::task::spawn_blocking(move || crate::backup::measure_folder(&path, Some(deadline)))
+        .await
+        .ok()
+        .and_then(Result::ok)
+        .map(Json)
+        .ok_or_else(|| (StatusCode::BAD_REQUEST, "folder can't be read".to_string()))
 }
 
 #[cfg(target_os = "linux")]
@@ -1855,6 +1881,28 @@ fn resolve_passphrase(
 
 #[cfg(test)]
 mod tests {
+    #[tokio::test]
+    async fn folder_size_takes_only_folders() {
+        use super::*;
+        let ask = |path: &str| {
+            folder_size(Json(FolderSizeRequest {
+                path: path.to_string(),
+            }))
+        };
+        let dir = std::env::temp_dir().join(format!("aegis-folder-size-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("f"), "abc").unwrap();
+        let ok = ask(dir.to_str().unwrap()).await;
+        let file = ask(dir.join("f").to_str().unwrap()).await;
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(ok.unwrap().0.bytes, 3);
+        assert_eq!(file.unwrap_err().0, StatusCode::BAD_REQUEST);
+        assert_eq!(
+            ask("Documents").await.unwrap_err().0,
+            StatusCode::BAD_REQUEST
+        );
+    }
+
     #[test]
     fn config_update_keeps_fields_it_does_not_send() {
         let mut config = crate::config::AgentConfig::default();

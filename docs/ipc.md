@@ -34,7 +34,24 @@ Lists the drives offered for setup: `{"devices": [...]}`. Each device has:
 - `internal`: boolean — the disk sits inside the computer (SATA, NVMe, SAS, SCSI, RAID, ATA).
   Windows only, where internal second disks are offered too; `false` on Linux and macOS and
   whenever Windows can't tell
-- `partitions`: list of `path`, `name`, `size`, `fstype` (string or `null`), `mountpoints`
+- `partitions`: list of `path`, `name`, `size`, `fstype` (string or `null`), `mountpoints`,
+  `free_bytes` and `total_bytes` (bytes free and in all on the opened partition; `null` when it
+  isn't opened)
+
+Example partition:
+`{"path": "/dev/sdb1", "name": "sdb1", "size": "57.3G", "fstype": "exfat", "mountpoints": ["/media/ana/SANDISK"], "free_bytes": 55834574848, "total_bytes": 61530439680}`
+
+## Folder Size
+`POST /v1/folders/size`
+
+Size and file count of a folder the user may back up, for the setup screen.
+Request: `{"path": "~/Pictures"}` (`~/` for the home folder, or an absolute path).
+
+Response: `{"bytes": 40909563904, "files": 12400, "complete": true}`. Only regular files count;
+symlinks are not followed and unreadable entries are skipped. Measuring stops after 10 seconds:
+`complete` is then `false` and the folder holds at least that much.
+
+Errors: `400` when the path isn't an absolute folder or can't be read.
 
 ## Status
 `GET /v1/status`

@@ -10,6 +10,13 @@ const NOW = Date.UTC(2026, 2, 12, 15, 0) / 1000;
 const DAY = 86400;
 const MOUNT = "/media/ana/SANDISK";
 const PASS = "maple-orbit-candle-river";
+// POST /folders/size answers: the three usual folders and the folder the picker adds.
+const FOLDER_SIZES = {
+  "~/Documents": { bytes: 2.3e9, files: 1830, complete: true },
+  "~/Pictures": { bytes: 10.1e9, files: 12400, complete: true },
+  "~/Desktop": { bytes: 1.2e9, files: 96, complete: true },
+  "/home/ana/Recipes": { bytes: 0.31e9, files: 1, complete: true },
+};
 
 function readLocale(code) {
   const all = JSON.parse(fs.readFileSync(path.join(LOCALES, `${code}.json`), "utf8"));
@@ -154,7 +161,9 @@ function fixtures(lang) {
         size: "28.7G",
         model,
         removable: true,
-        partitions: [{ path: "/dev/sdb1", name: "sdb1", size: "28.7G", fstype: "exfat", mountpoints: [MOUNT] }],
+        partitions: [
+          { path: "/dev/sdb1", name: "sdb1", size: "28.7G", fstype: "exfat", mountpoints: [MOUNT], free_bytes: 18.2e9, total_bytes: 30.8e9 },
+        ],
       },
     ],
   });
@@ -170,7 +179,7 @@ function fixtures(lang) {
         size: "931.5G",
         model: "WD Elements",
         removable: true,
-        partitions: [{ path: "/dev/sdc1", name: "sdc1", size: "931.5G", fstype: "ntfs", mountpoints: [] }],
+        partitions: [{ path: "/dev/sdc1", name: "sdc1", size: "931.5G", fstype: "ntfs", mountpoints: [], free_bytes: null, total_bytes: null }],
       },
       {
         path: "D:\\",
@@ -179,7 +188,7 @@ function fixtures(lang) {
         model: null,
         removable: true,
         internal: true,
-        partitions: [{ path: "D:\\", name: "Data", size: "476.9G", fstype: "NTFS", mountpoints: ["D:\\"] }],
+        partitions: [{ path: "D:\\", name: "Data", size: "476.9G", fstype: "NTFS", mountpoints: ["D:\\"], free_bytes: 210.4e9, total_bytes: 512.1e9 }],
       },
     ],
   });
@@ -194,6 +203,7 @@ function baseApi(f) {
     "GET /status": f.status(),
     "GET /devices": { devices: [] },
     "GET /preflight": { restic: true, can_list: true, can_mount: true, can_format: true, can_wipe: false, platform: "linux" },
+    "POST /folders/size": (body) => FOLDER_SIZES[body.path],
   };
 }
 
@@ -290,6 +300,22 @@ async function setupSheetOffer(ui) {
 async function disabled(ui, sel) {
   if (!(await ui.page.$eval(sel, (el) => el.disabled))) throw new Error(`${sel} is not disabled`);
 }
+// Waits until `sel` shows exactly `text`.
+async function textIs(ui, sel, text) {
+  await ui.see(sel);
+  await ui.page
+    .waitForFunction((s, want) => document.querySelector(s)?.textContent === want, { timeout: 5000 }, sel, text)
+    .catch(async () => {
+      throw new Error(`${sel} shows "${await ui.page.$eval(sel, (el) => el.textContent)}", not "${text}"`);
+    });
+}
+// Folder sizes never arrive: the agent is still counting.
+const stillCounting = (ui) =>
+  ui.page.evaluate(() => {
+    const real = window.fetch;
+    window.fetch = (url, opts) => (String(url).endsWith("/folders/size") ? new Promise(() => {}) : real(url, opts));
+  });
+const meta = (id) => `.folder-card:has(#${id}) .folder-card-meta`;
 
 // A stick with `n` backups made on another computer; this computer has one backup elsewhere.
 const OTHER_PASS = "the other laptop's passphrase";
@@ -314,6 +340,7 @@ async function driveFound(ui, n, lang = "en") {
   }
 }
 
+const bigPictures = (body) => (body.path === "~/Pictures" ? { bytes: 24e9, files: 31200, complete: true } : FOLDER_SIZES[body.path]);
 const LONG_BACKUP = "Grandma's photo archive from the summer house, 1998 to 2024";
 const LONG_DRIVE = "SanDisk Extreme PRO USB 3.2 Solid State Flash Drive 1TB Black";
 
@@ -840,6 +867,10 @@ const states = [
       await ui.see('input[value="/dev/sdb1"]:checked');
       await ui.see(".choice-card .badge.ok");
       await ui.see(".choice-card:nth-child(3) .badge.warn + .badge");
+      // Opened drives show their free space; the one not opened yet only its size.
+      await textIs(ui, ".choice-card:nth-child(1) .choice-meta", "28.7 GB · 17.0 GB free");
+      await textIs(ui, ".choice-card:nth-child(2) .choice-meta", "931.5 GB");
+      await textIs(ui, ".choice-card:nth-child(3) .choice-meta", "476.9 GB · 196.0 GB free");
     },
   },
   {
@@ -868,7 +899,67 @@ const states = [
     api: (f) => ({ ...firstRun(f), "GET /devices": f.usb(LONG_DRIVE) }),
     go: setupDrives,
   },
-  { name: "setup-2-folders", api: firstRun, go: setupFolders },
+  {
+    // Each folder's size and file count; the ticked ones against the stick's free space.
+    name: "setup-2-folders",
+    api: firstRun,
+    go: async (ui) => {
+      await setupFolders(ui);
+      await textIs(ui, meta("src-docs"), "2.1 GB · 1,830 files");
+      await textIs(ui, meta("src-pics"), "9.4 GB · 12,400 files");
+      await textIs(ui, "#setup-space-text", "12.7 GB of 17.0 GB free on SanDisk Ultra");
+      await ui.see("#setup-next:not([disabled])");
+    },
+  },
+  {
+    // Folder sizes not in yet: the cards appear at once and say so.
+    name: "setup-2-counting",
+    api: firstRun,
+    go: async (ui) => {
+      await setupDrives(ui);
+      await stillCounting(ui);
+      await ui.click("#setup-next");
+      await textIs(ui, meta("src-pics"), "Counting…");
+      await ui.see("#setup-next:not([disabled])");
+    },
+  },
+  {
+    // Continue while still counting waits a few seconds, then goes on.
+    name: "setup-2-counting-continue",
+    api: firstRun,
+    go: async (ui) => {
+      await setupDrives(ui);
+      await stillCounting(ui);
+      await ui.click("#setup-next");
+      await ui.click("#setup-next");
+      await textIs(ui, "#setup-next", "Counting…");
+      await disabled(ui, "#setup-next");
+      await ui.see('.setup-step[data-step="2"]:not(.hidden) #passphrase');
+    },
+  },
+  {
+    // Pictures is too big for the stick: say so, name it, and keep Continue off.
+    name: "setup-2-does-not-fit",
+    api: (f) => ({ ...firstRun(f), "POST /folders/size": bigPictures }),
+    go: async (ui) => {
+      await setupFolders(ui);
+      await textIs(ui, "#setup-fit", "That won't fit on this drive. Untick Pictures (22.4 GB) or choose a bigger drive.");
+      await ui.see("#setup-space.over");
+      await disabled(ui, "#setup-next");
+    },
+  },
+  {
+    // Unticking the folder it named makes it fit again.
+    name: "setup-2-does-not-fit-unticked",
+    api: (f) => ({ ...firstRun(f), "POST /folders/size": bigPictures }),
+    go: async (ui) => {
+      await setupFolders(ui);
+      await ui.see("#setup-fit:not(.hidden)");
+      await ui.click("#src-pics");
+      await ui.page.waitForSelector("#setup-fit.hidden", { timeout: 5000 });
+      await ui.see("#setup-next:not([disabled])");
+    },
+  },
   { name: "setup-2-added-folder", api: firstRun, go: setupAddedFolder },
   {
     name: "setup-2-nothing-ticked",

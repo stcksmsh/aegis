@@ -1,25 +1,35 @@
-# State 2026-12-06
+# State 2026-12-07 (PAUSED by owner; no subagents running)
 
 ## Goal
 Aegis 1.1.0: UI/flow redesign + trust features + bug reporting + Microsoft Store build. Plan: docs/PLAN-1.1.md (slices S1-S15). Mockups (owner-approved): .claude/tmp/mockups/*.dc.html in the main checkout (from aegis-mockups.zip).
 
 ## Done
 - v1.0.0 released (5a0c6c0). v1.0.1 released 2026-12-06 (tag on 0b9b0c0) = plan S0.
+- Plan docs: PR #12 (413bada). S2 tokens-light: PR #13 (9ddfcc6). S1 ui-gallery: PR #14 (fedaac2). internal-disks: PR #15 (bb5a9a4), owner Windows check of `internal` still open. lastrun-id: PR #17 (5eb26a9). S3 home-cards: PR #16 (e3eec5b). demo-home: PR #18 (e52abcd). S4a setup-drive-first: PR #19 (9ad7913). demo-setup: PR #20 (4efa91d). S4b drive-found: PR #21 (213e88c). setup-sizes: PR #22 (3cd78c8). S5a passphrase-step: PR #23 (b7dea2e). Weblate conflict fix: PR #25 (091fb02). S5b save-pdf: PR #24 (087d741).
 
 ## In flight
-- plan-1.1 docs PR (this file + docs/PLAN-1.1.md), branch claude/plan-1.1.
+none
 
 ## Next
-1. Group A: S1 gallery in CI (needs ci.yml gate approval), S2 tokens + light default. Parallel.
-2. Group B (S3 home, S4 setup, S5 passphrase) serial: same frontend files.
-3. Then C, D, E, S15 per plan.
-4. Carried over: Windows offers internal second disks for setup; minors (kit README languages in kit.rs + i18n.rs; 2-partition Windows stick 2nd letter waits 3 s); owner times plug-in on real Mac/Windows.
+1. PAUSED after S5b (owner). On resume: S6 (test restore; fills the step-4 progress list in setup-passphrase.js), S7, S8 (S8 adds the card-menu entry for the blank-line sheet).
+2. Then C, D, E, S15 per plan.
+3. Carried over: minors (kit README languages in kit.rs + i18n.rs; 2-partition Windows stick 2nd letter waits 3 s); owner times plug-in on real Mac/Windows.
 
 ## Waiting on owner
-- See coordinator's last message (gate approval for S1, local-build rule).
-- Later: S12 support email, S13 Sponsors, S14 Partner Center identity values.
+- Resume development (paused after #24). Then S6.
+- Owner to try Save as PDF and Print on a real Mac and Windows machine (only compiled in CI there). Open minor: a save started while the previous hidden window is closing may say "Couldn't save" (sheet_print.rs:210).
+- Owner made GitHub Sponsors 2026-12-07 (S13). Later: S12 support email, S14 Partner Center identity values.
 
 ## Decisions
+- Owner 2026-12-07: pause development after S5b (save-pdf) is merged. No new slices until the owner resumes.
+- Owner 2026-12-07: S5b = B: "Save as PDF" opens a native save dialog and writes a real PDF via each OS webview's own PDF export (src-tauri, no new crate; same-version direct deps of crates tauri already pulls are ok). Also make Print work on macOS if window.print() is dead in WKWebView.
+- Coordinator 2026-12-07: S5 split: S5a suggested passphrase + save step (sheet now carries the passphrase when given at setup, blank line otherwise), words via Rust OsRng + EFF list; S5b Save as PDF separately.
+- Coordinator 2026-12-07 (premium rule): restore-only opens never keychain the passphrase; entry dropped on unplug/restart; drive-found screen not shown for drives this computer already backs up to; Continue never silently changes an existing backup's folders.
+- Owner 2026-12-07: "most polished and premium, that's what we do" = standing rule: pick the most polished option. Applied: drive-found Get files back = restore-only opening (no auto backups, no card); setup sizes = add agent data (free space, folder size/count, fit bar) after S4b.
+- Coordinator 2026-12-06: S4a ships without drive free space, folder sizes, fit bar (agent lacks data); Edit folders dialog's typed path stays until S8.
+- Owner 2026-12-06: "merge yourself, continue working": coordinator merges each PR once verify ok, review clean/minor at head, CI all green, branch has master. Then keeps going through the plan.
+- Owner 2026-12-06: Windows keeps internal second disks in the setup list, marked as internal (agent flag `internal` + "Internal disk" badge in S4).
+- Owner 2026-12-06: S1 may change .github/workflows/ci.yml (gallery job; coordinator applies via GitHub API). Local builds allowed again (lifts the earlier ban).
 - Owner 2026-12-06: 1.1 plan approved, all mockups "all ok". Name stays Aegis; no hardcoded product name in new code.
 - Owner 2026-12-06: 1.0.1 waited for both speedups and Swedish; empty languages stay empty.
 - Owner 2026-12-06: macOS/Windows detection = OS drive-arrival events.
@@ -27,11 +37,21 @@ Aegis 1.1.0: UI/flow redesign + trust features + bug reporting + Microsoft Store
 - Owner 2026-11-21: prune when <10% free, keep 3 newest; shrink threshold >30% and >=50 files, warn only.
 
 ## Hard-won facts
-- Owner 2026-12-06: NO local builds until lifted. Builders and reviewers rely on CI only; say so in every brief.
+- Coordinator briefs, verify and CI logs live in .claude/tmp/coord/
+- Swedish sits at the 95% offer line after S4a: any new en key needs sv text or Swedish stops being offered. Owed: step-1 heading 'Which drive should hold your backups?' and 'Name this backup' label.
+- POST /drives/setup writes remember/ask into config but does not delete saved passphrases; only POST /config does (ipc.rs ~674, ~915).
+- i18n test serbian_matches_english (apps/agent/src/i18n.rs) needs sr.json keys == en.json keys, and flatten() drops "" values: new en keys need real Serbian text in sr.json (empty fails). Any slice changing en keys must include locales/sr.json in scope.
+- S11 open (agent has one global last_run): 'Up to date' badge has no age limit; a failed run's problem state is lost when another backup runs; 'running too long' banner measures whichever run wrote last.
+- No API to cancel a running backup (only /restore/cancel). Candidate for S11.
+- Local builds allowed (owner 2026-12-06).
+- Weblate conflict 2026-12-07: our slices edit sv.json/sr.json directly, so Weblate's rebase can conflict. Fix: fetch https://hosted.weblate.org/git/aegis/app/ master, replay its commits on a branch, PR (#25), then Weblate 'Discard local changes' (NOT 'Reset and reapply': rewrites old DB values). Weblate API token in env WEBLATE_TOKEN (.claude/settings.local.json); Weblate set to rebase, push on commit, 1 h. language_name has a translator explanation (2026-12-07). Weblate translates language_name literally: check it.
 - Weblate PRs: merge with `gh pr merge --merge`, never squash.
 - Release: release.yml checks tauri.conf version == tag; [security] from tag message. Feeds are assets on track-* releases.
 - Demo/screens: scripts/demo/make-demo.sh installs puppeteer-core@23 into $DEMO_DIR/node; record.js drives file:// frontend with /usr/bin/google-chrome.
 - Frontend theming today: :root dark default, :root[data-theme="light"] set by app.js; font Fira Sans stack.
+- Gate change in a slice: put the gate path in Scope In AND "## Gate files", else verify fails scope. Apply it via gh api contents PUT on the branch.
 - Worktrees of squash-merged PRs #7, #8, #10, #11 stay (hook refuses removal). Harmless.
 - `gh pr edit` broken: use gh api. Each push cancels the previous CI run: watch run ids.
-- Merge per PR only on owner's "merge <n>".
+- Merge: owner delegated merging 2026-12-06, but the auto-mode classifier blocks `gh pr merge` without the owner's word in the session: ask for "merge <n>".
+- Builders delete target/gallery on finish: take captures from the CI "ui-gallery" artifact (`gh run download <run> -D ...`).
+- Project lint skips test code: clippy on tests only shows in `nonslop slice verify`. config.rs:300 items_after_test_module pre-exists (all-targets).

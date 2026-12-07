@@ -327,6 +327,9 @@ async function continuingStep3(ui) {
   await setupDrives(ui);
   await ui.click("#setup-next");
   await ui.click("#setup-next");
+  await continuingStep3Shown(ui);
+}
+async function continuingStep3Shown(ui) {
   await textIs(ui, "#pass-title", i18n("en").strings.type_this_backup_s_passphrase);
   await ui.see("#passphrase");
   const aids = ["#passphrase-confirm", "#pass-own .passphrase-meter", "#pass-own .passphrase-hint"];
@@ -334,6 +337,15 @@ async function continuingStep3(ui) {
     const node = await ui.page.$(sel);
     if (node && (await node.isVisible())) throw new Error(`${sel} is showing`);
   }
+}
+// Runs in the page: the agent's answer (409) when a passphrase opens none of the drive's
+// backups, for any drive setup that doesn't ask for a separate backup.
+function opensNoBackup() {
+  const real = window.fetch;
+  window.fetch = (url, opts) =>
+    String(url).endsWith("/drives/setup") && !JSON.parse(opts.body).new_instance
+      ? Promise.resolve(new Response("opens none", { status: 409 }))
+      : real(url, opts);
 }
 async function disabled(ui, sel) {
   if (!(await ui.page.$eval(sel, (el) => el.disabled))) throw new Error(`${sel} is not disabled`);
@@ -1305,17 +1317,17 @@ const states = [
     }),
     go: async (ui) => {
       await continuingStep3(ui);
-      // The agent's answer to a passphrase that opens none of the drive's backups.
-      await ui.page.evaluate(() => {
-        const real = window.fetch;
-        window.fetch = (url, opts) =>
-          String(url).endsWith("/drives/setup") && !JSON.parse(opts.body).new_instance
-            ? Promise.resolve(new Response("opens none", { status: 409 }))
-            : real(url, opts);
-      });
+      await ui.page.evaluate(opensNoBackup);
       await ui.type("#passphrase", "abc");
-      await ui.click("#setup-next");
-      await ui.click("#modal-overlay:not(.hidden) #modal-confirm");
+      // Cancel: still the continuing step, the typed passphrase kept to fix.
+      for (const answer of ["#modal-cancel", "#modal-confirm"]) {
+        await ui.click("#setup-next");
+        await ui.click(`#modal-overlay:not(.hidden) ${answer}`);
+        await ui.page.waitForSelector("#modal-overlay.hidden", { timeout: 5000 });
+        if (answer === "#modal-confirm") continue;
+        await continuingStep3Shown(ui);
+        if ((await ui.page.$eval("#passphrase", (el) => el.value)) !== "abc") throw new Error("Cancel lost the typed passphrase");
+      }
       await textIs(ui, "#pass-words", SUGGESTED[0]);
       await textIs(ui, "#pass-title", i18n("en").strings.lock_it_with_a_passphrase);
       if (await ui.page.$eval("#passphrase", (el) => el.value)) throw new Error("the typed passphrase is still there");

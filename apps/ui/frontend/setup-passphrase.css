@@ -154,6 +154,14 @@
   line-height: 1.5;
 }
 
+/* Print and the saved box share a row so the box (it unlocks Finish) fits small windows. */
+.done-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+}
+
 .done-actions .btn {
   min-height: 44px;
   padding: 0 22px;

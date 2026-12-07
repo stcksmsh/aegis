@@ -108,13 +108,13 @@
                   <input id="passphrase" type="password" data-i18n-placeholder="type_a_passphrase" autocomplete="new-password" aria-describedby="passphrase-meter-label" />
                   <button type="button" class="password-toggle" data-toggle-for="passphrase" data-i18n-aria="show_passphrase" data-i18n="show"></button>
                 </div>
-                <p class="muted passphrase-hint" data-i18n="use_4_random_words_e_g_maple_o"></p>
-                <div class="passphrase-meter" aria-live="polite">
+                <p class="muted passphrase-hint new-only" data-i18n="use_4_random_words_e_g_maple_o"></p>
+                <div class="passphrase-meter new-only" aria-live="polite">
                   <div class="passphrase-meter-track"><div class="passphrase-meter-bar" id="passphrase-meter-bar"></div></div>
                   <span class="passphrase-meter-label" id="passphrase-meter-label"></span>
                 </div>
               </div>
-              <div class="field">
+              <div class="field new-only">
                 <label for="passphrase-confirm" data-i18n="confirm_passphrase"></label>
                 <div class="password-field">
                   <input id="passphrase-confirm" type="password" data-i18n-placeholder="re_enter_passphrase" autocomplete="new-password" />
@@ -150,10 +150,10 @@
                   <p class="muted" data-i18n="keep_it_somewhere_safe"></p>
                   <div class="done-actions">
                     <button class="btn primary" id="sheet-preview-print" type="button" data-i18n="print"></button>
+                    <label class="checkbox saved-check">
+                      <input id="passphrase-saved" type="checkbox" /> <span data-i18n="i_have_saved_my_passphrase"></span>
+                    </label>
                   </div>
-                  <label class="checkbox saved-check">
-                    <input id="passphrase-saved" type="checkbox" /> <span data-i18n="i_have_saved_my_passphrase"></span>
-                  </label>
                 </section>
                 <section class="setup-card">
                   <ol class="done-progress" id="done-progress"></ol>

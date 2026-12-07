@@ -318,7 +318,8 @@ async function setupSaveStep(ui) {
   await disabled(ui, "#setup-next");
 }
 // Not now on the drive-found screen, then Add backup on that drive, to step 3; fails unless it
-// asks for the backup's passphrase and suggests none.
+// asks for the backup's passphrase in one field, with no suggestion and none of the aids for
+// making up a new one (confirm field, meter, hint).
 async function continuingStep3(ui) {
   await driveFound(ui, 3);
   await ui.click("#found-not-now");
@@ -328,7 +329,8 @@ async function continuingStep3(ui) {
   await ui.click("#setup-next");
   await textIs(ui, "#pass-title", i18n("en").strings.type_this_backup_s_passphrase);
   await ui.see("#passphrase");
-  for (const sel of ["#pass-suggested", "#pass-another", "#pass-use-suggested"]) {
+  const aids = ["#passphrase-confirm", "#pass-own .passphrase-meter", "#pass-own .passphrase-hint"];
+  for (const sel of ["#pass-suggested", "#pass-another", "#pass-use-suggested", ...aids]) {
     const node = await ui.page.$(sel);
     if (node && (await node.isVisible())) throw new Error(`${sel} is showing`);
   }
@@ -1160,6 +1162,7 @@ const states = [
       await ui.type("#passphrase", PASS);
       await ui.type("#passphrase-confirm", PASS);
       await ui.see("#passphrase-meter-label:not(:empty)");
+      await ui.see("#pass-own .passphrase-hint");
     },
   },
   {
@@ -1246,13 +1249,12 @@ const states = [
   },
   {
     // Add backup on a drive with another computer's backups (after "Not now"): step 3 asks for
-    // that backup's passphrase: the field, no suggestion, no "Suggest another".
+    // that backup's passphrase: one field, no suggestion, no confirm field or meter.
     name: "setup-3-continuing",
     api: (f) => foundDrive(f, 3),
     go: async (ui) => {
       await continuingStep3(ui);
       await ui.type("#passphrase", PASS);
-      await ui.type("#passphrase-confirm", PASS);
     },
   },
   {
@@ -1283,7 +1285,6 @@ const states = [
     go: async (ui) => {
       await continuingStep3(ui);
       await ui.type("#passphrase", PASS);
-      await ui.type("#passphrase-confirm", PASS);
       await ui.click("#setup-next");
       await ui.see("#setup-next-steps:not(.hidden) #setup-summary li");
       if (await ui.page.$("#setup-save:not(.hidden)")) throw new Error("the save step showed for an existing backup");
@@ -1397,7 +1398,28 @@ const states = [
     go: setupAddedFolder,
   },
   { name: "setup-3-suggested-sr-800x600", lang: "sr", size: [800, 600], api: (f) => firstRun(f, { language: "sr" }), go: setupPassphrase },
-  { name: "setup-4-sr-800x600", lang: "sr", size: [800, 600], api: (f) => firstRun(f, { language: "sr" }), go: setupSaveStep },
+  {
+    // The saved box unlocks Finish, so it shows whole above the footer without scrolling.
+    name: "setup-4-sr-800x600",
+    lang: "sr",
+    size: [800, 600],
+    api: (f) => firstRun(f, { language: "sr" }),
+    go: async (ui) => {
+      await setupSaveStep(ui);
+      const { box, footer, scrolled } = await ui.page.evaluate(() => {
+        const label = document.querySelector("#passphrase-saved").closest("label").getBoundingClientRect();
+        const card = document.querySelector("#passphrase-saved").closest(".setup-card").getBoundingClientRect();
+        const scroller = [...document.querySelectorAll("*")].find((n) => n.scrollTop > 0);
+        return {
+          box: { top: label.top, bottom: Math.max(label.bottom, card.bottom) },
+          footer: document.querySelector(".setup-footer").getBoundingClientRect().top,
+          scrolled: !!scroller || window.scrollY > 0,
+        };
+      });
+      if (scrolled) throw new Error("the page scrolled");
+      if (box.top < 0 || box.bottom > footer) throw new Error(`the saved box spans ${box.top}-${box.bottom}, the footer starts at ${footer}`);
+    },
+  },
   { name: "setup-3-suggested-dark", dark: true, api: firstRun, go: setupPassphrase },
   { name: "setup-4-dark", dark: true, api: firstRun, go: setupSaveStep },
 ];

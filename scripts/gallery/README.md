@@ -87,7 +87,7 @@ the state has no fixture for, or the "Can't connect to Aegis" banner is showing.
 | `setup-4-finish-disabled.png` | The whole walk-through; fails unless the setup request carries the drive, the ticked folders, the name and the suggestion. Step 4: the passphrase to save, the first backup at 78%, Finish disabled |
 | `setup-4-saved.png` | Step 4 with "I have saved my passphrase" ticked: Finish enabled |
 | `setup-4-finished.png` | After Finish: home, and no passphrase left on the page |
-| `setup-3-continuing.png` | Add backup on a drive with another computer's backup (after "Not now"): step 3 asks for that backup's passphrase, no suggestion |
+| `setup-3-continuing.png` | Add backup on a drive with another computer's backup (after "Not now"): step 3 asks for that backup's passphrase in one field: no suggestion, confirm field or meter |
 | `setup-3-continuing-done.png` | That passphrase opens the backup: "What happens next", no save step |
 | `setup-4-print.png` | Step 4, Print: the sheet with the passphrase on it; fails unless the request carries it |
 | `restore-tree.png` | Restore, backups listed, Documents opened, one file checked |
@@ -103,7 +103,7 @@ the state has no fixture for, or the "Can't connect to Aegis" banner is showing.
 | `drive-found-sr-800x600.png` | Drive with 3 backups found, in Serbian in an 800×600 window |
 | `drive-found-dark.png` | Drive with 3 backups found, system in dark mode |
 | `setup-3-suggested-sr-800x600.png` | Setup step 3 in Serbian in an 800×600 window |
-| `setup-4-sr-800x600.png` | Setup step 4 in Serbian in an 800×600 window |
+| `setup-4-sr-800x600.png` | Setup step 4 in Serbian in an 800×600 window: the saved box shows whole above the footer |
 | `setup-3-suggested-dark.png` | Setup step 3, system in dark mode |
 | `setup-4-dark.png` | Setup step 4, system in dark mode |
 

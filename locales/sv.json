@@ -475,5 +475,5 @@
     "first_backup_percent": "Första säkerhetskopian · {{pct}} %",
     "you_can_close_this_window": "Du kan stänga det här fönstret.",
     "type_this_backup_s_passphrase": "Skriv lösenfrasen för säkerhetskopian på den här enheten",
-    "continuing_passphrase_lead": "Den här enheten har en säkerhetskopia från en annan dator. Skriv dess lösenfras för att fortsätta den säkerhetskopian här. En ny lösenfras skapar i stället en separat säkerhetskopia, efter att du har fått frågan."
+    "continuing_passphrase_lead": "Den här enheten har en säkerhetskopia från en annan dator. Skriv dess lösenfras för att fortsätta den säkerhetskopian här."
 }

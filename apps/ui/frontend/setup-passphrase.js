@@ -71,6 +71,9 @@ function renderPassphraseStep(sel) {
     node.dataset.i18n = key;
     node.textContent = t(key);
   }
+  // An existing passphrase is typed once: no confirm field, meter or hint for making one up.
+  for (const node of document.querySelectorAll("#pass-own .new-only")) node.classList.toggle("hidden", continuing);
+  document.getElementById("passphrase").autocomplete = continuing ? "current-password" : "new-password";
   document.getElementById("pass-use-suggested").classList.toggle("hidden", continuing);
   document.getElementById("pass-suggested").classList.toggle("hidden", own);
   document.getElementById("pass-own").classList.toggle("hidden", !own);
@@ -83,6 +86,7 @@ function renderPassphraseStep(sel) {
 function chosenPassphrase(sel) {
   if (!typingOwnPassphrase(sel)) return suggestedPassphrase ? { passphrase: suggestedPassphrase } : { error: t("couldn_t_suggest_a_passphrase") };
   const passphrase = document.getElementById("passphrase").value;
+  if (continuingOnDrive(sel)) return passphrase ? { passphrase } : { error: t("enter_your_passphrase") };
   const error = checkNewPassphrase(passphrase, document.getElementById("passphrase-confirm").value);
   return error ? { error } : { passphrase };
 }

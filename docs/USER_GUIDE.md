@@ -40,7 +40,7 @@ Setting up a backup takes four steps: **Drive**, **Folders**, **Passphrase**, **
    > ⚠️ Without the passphrase, nobody can open your backups — not even you. There is no reset.
 
    **Remember it on this computer** is ticked: backups then start by themselves when you plug in the drive. Untick it to type the passphrase every time (no automatic backups). You can change this later in **Settings**. Click **Set up this drive**.
-4. **Done.** Save your passphrase before you finish: click **Print…** to print the passphrase sheet (or save it as a PDF), or copy the words into a password manager. Keep it somewhere safe, never with the drive. Then tick **I have saved my passphrase** and click **Finish**. Meanwhile the first backup has already started; you can close the window, it keeps going. The first backup takes longest; later ones only copy what changed. How fast it goes depends mostly on the drive: a cheap USB stick writes about 10 MB per second (roughly 25 minutes for 15 GB), a USB SSD ten times faster.
+4. **Done.** Save your passphrase before you finish: click **Print…** to print the passphrase sheet or **Save as PDF…** to keep it as a file, or copy the words into a password manager. Keep it somewhere safe, never with the drive. Then tick **I have saved my passphrase** and click **Finish**. Meanwhile the first backup has already started; you can close the window, it keeps going. The first backup takes longest; later ones only copy what changed. How fast it goes depends mostly on the drive: a cheap USB stick writes about 10 MB per second (roughly 25 minutes for 15 GB), a USB SSD ten times faster.
 
    If you continued a backup that was already on the drive, there is nothing to save: step 4 says what happens next. Click **Run first backup now** (or **Not now**).
 
@@ -122,7 +122,7 @@ Only need some files from another computer's backup (for example, after that com
 
 ### Passphrase sheet
 
-The last step of setting up a new backup shows the passphrase sheet: the backup's name, the passphrase, the drive and how to get your files back, in the language Aegis is set to. Click **Print…** to print it (or save it as a PDF). Keep it in a safe place, never together with the drive.
+The last step of setting up a new backup shows the passphrase sheet: the backup's name, the passphrase, the drive and how to get your files back, in the language Aegis is set to. Click **Print…** to print it, or **Save as PDF…** to save it as a file: Aegis suggests your Documents folder and a file name, and says where it saved it. Keep the paper or the file in a safe place, never together with the drive.
 
 ## 7. Settings explained
 

@@ -78,6 +78,16 @@ async function capture(browser, state) {
         }
       };
     }, NOW * 1000);
+    // The desktop app's commands, answered as it would on success; the page offers what only
+    // the app can do (Save as PDF).
+    if (state.inApp) {
+      await page.evaluateOnNewDocument((saved) => {
+        window.__TAURI__ = {
+          core: { invoke: async (cmd) => (cmd === "save_sheet_pdf" ? saved : null) },
+          app: { getVersion: async () => "1.1.0" },
+        };
+      }, state.inApp.savedPdf || null);
+    }
     page.on("pageerror", (e) => problems.push(`page error: ${e.message}`));
     page.on("console", (m) => m.type() === "error" && problems.push(`console error: ${m.text()}`));
     await page.setRequestInterception(true);

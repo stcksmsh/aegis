@@ -286,10 +286,11 @@ const oneBackup = (f) => ({
   "GET /devices": f.usb(),
 });
 const setupDrives = (ui) => ui.see('.setup-step[data-step="0"]:not(.hidden) input[name="setup-drive"]:checked');
-// The desktop app's folder picker, answering `path`.
+// The desktop app's folder picker, answering `path`; other commands as before (inApp states).
 const picker = (ui, path) =>
   ui.page.evaluate((p) => {
-    window.__TAURI__ = { core: { invoke: async (cmd) => (cmd === "select_folder" ? p : null) } };
+    const before = window.__TAURI__?.core?.invoke;
+    window.__TAURI__ = { core: { invoke: async (cmd, args) => (cmd === "select_folder" ? p : before ? before(cmd, args) : null) } };
   }, path);
 async function setupFolders(ui) {
   await setupDrives(ui);
@@ -310,13 +311,42 @@ async function setupPassphrase(ui) {
   await textIs(ui, "#pass-words", SUGGESTED[0]);
 }
 // Continue on the suggestion: step 4, Finish locked until the passphrase is saved.
-async function setupSaveStep(ui) {
+async function reachSaveStep(ui) {
   await setupPassphrase(ui);
   await ui.click("#setup-next");
   await textIs(ui, "#setup-save:not(.hidden) #sheet-preview-pass", SUGGESTED[0]);
   await ui.see(".done-row.busy .meter-bar");
   await disabled(ui, "#setup-next");
+  await ui.see("#sheet-preview-print");
 }
+// Outside the desktop app there is no save dialog: Print only.
+async function setupSaveStep(ui) {
+  await reachSaveStep(ui);
+  await notShown(ui, "#sheet-preview-pdf");
+}
+// Fails unless the saved box and the rest of its card show whole above the footer, unscrolled.
+async function savedBoxFits(ui) {
+  const { box, footer, scrolled } = await ui.page.evaluate(() => {
+    const label = document.querySelector("#passphrase-saved").closest("label").getBoundingClientRect();
+    const card = document.querySelector("#passphrase-saved").closest(".setup-card").getBoundingClientRect();
+    const scroller = [...document.querySelectorAll("*")].find((n) => n.scrollTop > 0);
+    return {
+      box: { top: label.top, bottom: Math.max(label.bottom, card.bottom) },
+      footer: document.querySelector(".setup-footer").getBoundingClientRect().top,
+      scrolled: !!scroller || window.scrollY > 0,
+    };
+  });
+  if (scrolled) throw new Error("the page scrolled");
+  if (box.top < 0 || box.bottom > footer) throw new Error(`the saved box spans ${box.top}-${box.bottom}, the footer starts at ${footer}`);
+}
+// The agent's sheet for the new backup, only when asked with its passphrase.
+const sheetApi = (f, lang) => ({
+  ...firstRun(f, lang && { language: lang }),
+  "POST /drives/passphrase-sheet": (body) =>
+    JSON.stringify(body) === JSON.stringify({ drive_id: "b1", passphrase: SUGGESTED[0] })
+      ? { html: `<!doctype html><html><body><h1>Aegis</h1><b>Passphrase</b><div class="pass">${SUGGESTED[0]}</div></body></html>` }
+      : undefined,
+});
 // Not now on the drive-found screen, then Add backup on that drive, to step 3; fails unless it
 // asks for the backup's passphrase in one field, with no suggestion and none of the aids for
 // making up a new one (confirm field, meter, hint).
@@ -349,6 +379,11 @@ function opensNoBackup() {
 }
 async function disabled(ui, sel) {
   if (!(await ui.page.$eval(sel, (el) => el.disabled))) throw new Error(`${sel} is not disabled`);
+}
+// Fails if `sel` is on screen.
+async function notShown(ui, sel) {
+  const node = await ui.page.$(sel);
+  if (node && (await node.isVisible())) throw new Error(`${sel} is showing`);
 }
 // Waits until `sel` shows exactly `text`.
 async function textIs(ui, sel, text) {
@@ -1339,17 +1374,13 @@ const states = [
   {
     // Print opens the sheet with the passphrase on it.
     name: "setup-4-print",
-    api: (f) => ({
-      ...firstRun(f),
-      "POST /drives/passphrase-sheet": (body) =>
-        JSON.stringify(body) === JSON.stringify({ drive_id: "b1", passphrase: SUGGESTED[0] })
-          ? { html: `<!doctype html><html><body><h1>Aegis</h1><b>Passphrase</b><div class="pass">${SUGGESTED[0]}</div></body></html>` }
-          : undefined,
-    }),
+    api: (f) => sheetApi(f),
     go: async (ui) => {
       await setupSaveStep(ui);
       await ui.click("#sheet-preview-print");
       await ui.see("#sheet-overlay:not(.hidden)");
+      await ui.see("#sheet-print:not(.hidden)");
+      await notShown(ui, "#sheet-pdf");
     },
   },
   {
@@ -1452,22 +1483,12 @@ const states = [
     api: (f) => firstRun(f, { language: "sr" }),
     go: async (ui) => {
       await setupSaveStep(ui);
-      const { box, footer, scrolled } = await ui.page.evaluate(() => {
-        const label = document.querySelector("#passphrase-saved").closest("label").getBoundingClientRect();
-        const card = document.querySelector("#passphrase-saved").closest(".setup-card").getBoundingClientRect();
-        const scroller = [...document.querySelectorAll("*")].find((n) => n.scrollTop > 0);
-        return {
-          box: { top: label.top, bottom: Math.max(label.bottom, card.bottom) },
-          footer: document.querySelector(".setup-footer").getBoundingClientRect().top,
-          scrolled: !!scroller || window.scrollY > 0,
-        };
-      });
-      if (scrolled) throw new Error("the page scrolled");
-      if (box.top < 0 || box.bottom > footer) throw new Error(`the saved box spans ${box.top}-${box.bottom}, the footer starts at ${footer}`);
+      await savedBoxFits(ui);
     },
   },
   { name: "setup-3-suggested-dark", dark: true, api: firstRun, go: setupPassphrase },
   { name: "setup-4-dark", dark: true, api: firstRun, go: setupSaveStep },
+  ...require("./states-app")({ reachSaveStep, savedBoxFits, sheetApi, textIs, i18n }),
 ];
 
 module.exports = { NOW, states, fixtures, baseApi };

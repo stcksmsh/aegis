@@ -147,9 +147,13 @@
                     <span class="pass-words" id="sheet-preview-pass"></span>
                     <span class="sheet-preview-meta" id="sheet-preview-meta"></span>
                   </div>
-                  <p class="muted" data-i18n="keep_it_somewhere_safe"></p>
+                  <p class="muted" id="sheet-preview-hint" data-i18n="keep_it_somewhere_safe"></p>
+                  <p class="muted pdf-status hidden" id="sheet-preview-pdf-status" role="status"></p>
                   <div class="done-actions">
-                    <button class="btn primary" id="sheet-preview-print" type="button" data-i18n="print"></button>
+                    <span class="done-buttons">
+                      <button class="btn primary" id="sheet-preview-print" type="button" data-i18n="print"></button>
+                      <button class="btn secondary hidden" id="sheet-preview-pdf" type="button" data-i18n="save_as_pdf"></button>
+                    </span>
                     <label class="checkbox saved-check">
                       <input id="passphrase-saved" type="checkbox" /> <span data-i18n="i_have_saved_my_passphrase"></span>
                     </label>
@@ -400,7 +404,9 @@
       <div class="modal-card sheet-card" role="dialog" aria-modal="true" data-i18n-aria="passphrase_sheet">
         <iframe id="sheet-frame" data-i18n-title="passphrase_sheet"></iframe>
         <div class="actions" style="margin-top: 16px;">
+          <span class="muted pdf-status hidden" id="sheet-pdf-status" role="status"></span>
           <button type="button" class="btn secondary" id="sheet-close" data-i18n="close"></button>
+          <button type="button" class="btn secondary hidden" id="sheet-pdf" data-i18n="save_as_pdf"></button>
           <button type="button" class="btn primary" id="sheet-print" data-i18n="print"></button>
         </div>
       </div>
@@ -452,6 +458,7 @@
     <button class="devtools-toggle hidden" id="devtools-toggle" type="button" data-i18n="devtools"></button>
     <script src="setup-sizes.js"></script>
     <script src="setup-passphrase.js"></script>
+    <script src="passphrase-sheet.js"></script>
     <script src="app.js"></script>
     <script src="extras.js"></script>
   </body>

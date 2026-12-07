@@ -43,6 +43,11 @@ version = "1.0.1"
 dependencies = [
  "aegis-agent",
  "anyhow",
+ "gtk",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-foundation",
+ "objc2-web-kit",
  "reqwest",
  "semver",
  "serde",
@@ -55,6 +60,9 @@ dependencies = [
  "tauri-plugin-updater",
  "tokio",
  "tracing",
+ "webkit2gtk",
+ "webview2-com",
+ "windows 0.61.3",
  "zbus 5.19.0",
 ]
 

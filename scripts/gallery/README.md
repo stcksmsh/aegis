@@ -90,7 +90,9 @@ the state has no fixture for, or the "Can't connect to Aegis" banner is showing.
 | `setup-3-continuing.png` | Add backup on a drive with another computer's backup (after "Not now"): step 3 asks for that backup's passphrase in one field: no suggestion, confirm field or meter |
 | `setup-3-continuing-done.png` | That passphrase opens the backup: "What happens next", no save step |
 | `setup-3-continuing-separate.png` | The passphrase opens none of the backups and "Create separate backup" is chosen: nothing is sent yet, step 3 starts over with a suggestion, and Continue makes the new backup with it |
-| `setup-4-print.png` | Step 4, Print: the sheet with the passphrase on it; fails unless the request carries it |
+| `setup-4-print.png` | Step 4, Print: the sheet with the passphrase on it; fails unless the request carries it. Outside the desktop app there is no Save as PDF (the other step 4 states fail if it shows) |
+| `setup-4-app.png` | Step 4 in the desktop app: Print and Save as PDF, which was clicked and says where it saved |
+| `sheet-app.png` | The sheet dialog in the desktop app: Print and Save as PDF, clicked |
 | `restore-tree.png` | Restore, backups listed, Documents opened, one file checked |
 | `settings.png` | Settings |
 | `home-sr.png` | Home (up to date) in Serbian |
@@ -107,6 +109,8 @@ the state has no fixture for, or the "Can't connect to Aegis" banner is showing.
 | `setup-4-sr-800x600.png` | Setup step 4 in Serbian in an 800×600 window: the saved box shows whole above the footer |
 | `setup-3-suggested-dark.png` | Setup step 3, system in dark mode |
 | `setup-4-dark.png` | Setup step 4, system in dark mode |
+| `setup-4-app-dark.png` | `setup-4-app`, system in dark mode |
+| `setup-4-app-sr-800x600.png` | `setup-4-app` in Serbian in an 800×600 window |
 
 Pictures are the whole page, except the 800×600 ones, which show only the window.
 
@@ -131,7 +135,8 @@ Add one entry to the `states` list in `states.js`:
 - Each request the page sends with POST is printed under the state's line (passphrases as `***`).
 - `go` gets `ui.see(sel)`, `ui.click(sel)`, `ui.type(sel, text)` and `ui.page` (Puppeteer).
   End it by waiting for something only that state shows.
-- Optional: `lang: "sr"`, `dark: true`, `size: [800, 600]`.
+- Optional: `lang: "sr"`, `dark: true`, `size: [800, 600]`, and `inApp: { savedPdf: "name.pdf" }`
+  for the page as the desktop app shows it (its commands succeed; Save as PDF answers that name).
 - Add the file to the table above.
 
 ## Added by later slices

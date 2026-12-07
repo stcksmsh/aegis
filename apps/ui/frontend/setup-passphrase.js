@@ -123,8 +123,14 @@ function leavePassphraseSteps() {
   suggestionRequest++; // a suggestion still on its way is dropped
   suggestedPassphrase = savePassphrase = saveStep = null;
   for (const id of ["pass-words", "sheet-preview-pass"]) document.getElementById(id).textContent = "";
+  document.getElementById("sheet-preview-pdf-status").classList.add("hidden");
   document.getElementById("sheet-frame").srcdoc = "";
   clearPassphraseFields("passphrase", "passphrase-confirm");
+}
+
+// The new backup's name ("" before it has one), as the sheet shows it.
+function saveStepName(status) {
+  return (status?.trusted_drives || []).find((d) => d.drive_id === pickedInstanceId)?.label || saveStep?.label || "";
 }
 
 function renderSaveStep(status) {
@@ -132,7 +138,7 @@ function renderSaveStep(status) {
   document.getElementById("setup-save").classList.toggle("hidden", !saving);
   document.getElementById("setup-next-steps").classList.toggle("hidden", saving);
   if (!saving) return;
-  const name = (status?.trusted_drives || []).find((d) => d.drive_id === pickedInstanceId)?.label || saveStep.label || t("your_backup");
+  const name = saveStepName(status) || t("your_backup");
   document.getElementById("sheet-preview-title").textContent = `${t("sheet_title")} · ${name}`;
   document.getElementById("sheet-preview-pass").textContent = savePassphrase;
   document.getElementById("sheet-preview-meta").textContent = t("sheet_preview_meta", {
@@ -202,5 +208,8 @@ document.getElementById("pass-use-suggested").addEventListener("click", () => {
 });
 document.getElementById("passphrase-saved").addEventListener("change", () => renderSetup());
 document.getElementById("sheet-preview-print").addEventListener("click", () =>
-  openPassphraseSheet(pickedInstanceId, { passphrase: savePassphrase, print: true })
+  openPassphraseSheet(pickedInstanceId, { passphrase: savePassphrase, print: true, name: saveStepName(currentStatus) })
+);
+document.getElementById("sheet-preview-pdf").addEventListener("click", () =>
+  saveSheetPdf(() => fetchPassphraseSheet(pickedInstanceId, savePassphrase), saveStepName(currentStatus), "sheet-preview-pdf-status")
 );

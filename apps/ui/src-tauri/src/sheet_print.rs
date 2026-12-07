@@ -1,0 +1,403 @@
+//! The passphrase sheet saved as a PDF (and printed on macOS) through the system's own web view.
+//! The sheet is loaded into a hidden window of its own, so only the sheet is exported, never the
+//! app around it. The passphrase in it stays in memory: it is never logged and never written
+//! anywhere but the PDF the user chose.
+
+use aegis_agent::i18n::{t, tr};
+use std::path::PathBuf;
+use std::sync::Mutex;
+use tauri::http::{header::CONTENT_TYPE, Request, Response};
+use tauri::webview::{PageLoadEvent, PlatformWebview};
+use tauri::{
+    AppHandle, Manager, UriSchemeContext, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
+};
+use tauri_plugin_dialog::DialogExt;
+use tokio::sync::oneshot;
+
+const LABEL: &str = "passphrase-sheet";
+pub const SCHEME: &str = "aegis-sheet";
+
+/// The sheet waiting for the hidden window to load it, handed over once.
+#[derive(Default)]
+pub struct PendingSheet(Mutex<Option<String>>);
+
+/// What to do with the sheet once it is loaded.
+enum Job {
+    Pdf(PathBuf),
+    #[cfg(target_os = "macos")]
+    Print,
+}
+
+/// Called once with the outcome, on the main thread.
+type Done = Box<dyn FnOnce(Result<(), String>) + Send>;
+
+/// "<backup name> passphrase.pdf" with what file names can't hold replaced, so the same default
+/// works on every computer; a localized "Backup passphrase.pdf" when no name is left.
+fn default_file_name(backup: &str) -> String {
+    let name: String = backup
+        .chars()
+        .map(|c| match c {
+            '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|' => '-',
+            c if c.is_control() => '-',
+            c => c,
+        })
+        .collect();
+    // Windows drops trailing dots and spaces; a leading dot hides the file elsewhere.
+    let name = name.trim_matches(|c: char| c == '.' || c.is_whitespace());
+    let stem = if name.chars().all(|c| c == '-') {
+        t("passphrase_pdf_fallback")
+    } else {
+        tr("passphrase_pdf_name", &[("name", name)])
+    };
+    format!("{stem}.pdf")
+}
+
+/// Serves the pending sheet to the hidden window, once: nothing can read it afterwards.
+pub fn serve(
+    ctx: UriSchemeContext<'_, tauri::Wry>,
+    _request: Request<Vec<u8>>,
+) -> Response<Vec<u8>> {
+    let html = (ctx.webview_label() == LABEL)
+        .then(|| {
+            let state = ctx.app_handle().state::<PendingSheet>();
+            let mut pending = state.0.lock().unwrap_or_else(|e| e.into_inner());
+            pending.take()
+        })
+        .flatten();
+    match html {
+        Some(html) => Response::builder()
+            .header(CONTENT_TYPE, "text/html; charset=utf-8")
+            .body(html.into_bytes()),
+        None => Response::builder().status(404).body(Vec::new()),
+    }
+    .unwrap_or_default()
+}
+
+/// Asks where to save the sheet, then writes it there as a PDF. Returns the file name saved, or
+/// None when the user cancelled; an error carries the file name for the message.
+#[tauri::command]
+pub async fn save_sheet_pdf(
+    app: AppHandle,
+    html: String,
+    name: String,
+) -> Result<Option<String>, String> {
+    let (tx, rx) = oneshot::channel();
+    let mut dialog = app
+        .dialog()
+        .file()
+        .set_file_name(default_file_name(&name))
+        .add_filter("PDF", &["pdf"]);
+    if let Ok(dir) = app.path().document_dir() {
+        dialog = dialog.set_directory(dir);
+    }
+    dialog.save_file(move |path| {
+        // Fails only when the command was dropped, and then nobody waits for the answer.
+        let _ = tx.send(path.and_then(|p| p.into_path().ok()));
+    });
+    let Some(path) = rx.await.ok().flatten() else {
+        return Ok(None);
+    };
+    let file = path.file_name().map_or_else(
+        || path.display().to_string(),
+        |f| f.to_string_lossy().into_owned(),
+    );
+    match render(&app, html, Job::Pdf(path)).await {
+        Ok(()) => Ok(Some(file)),
+        Err(err) => {
+            tracing::warn!("Saving the passphrase sheet as a PDF failed: {err}");
+            Err(file)
+        }
+    }
+}
+
+/// Prints the sheet through the system's print panel where the page can't print itself (macOS:
+/// its web view ignores window.print()). False: print the page in the app as usual.
+#[tauri::command]
+pub async fn print_sheet(app: AppHandle, html: String) -> Result<bool, String> {
+    #[cfg(target_os = "macos")]
+    {
+        render(&app, html, Job::Print).await?;
+        Ok(true)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        drop((app, html));
+        Ok(false)
+    }
+}
+
+/// Loads the sheet into a hidden window, runs `job` on it and closes the window again.
+async fn render(app: &AppHandle, html: String, job: Job) -> Result<(), String> {
+    if app.get_webview_window(LABEL).is_some() {
+        return Err("another sheet is being exported".into());
+    }
+    *app.state::<PendingSheet>()
+        .0
+        .lock()
+        .unwrap_or_else(|e| e.into_inner()) = Some(html);
+    // Custom schemes are served under http://<scheme>.localhost on Windows.
+    #[cfg(windows)]
+    let url = format!("http://{SCHEME}.localhost/");
+    #[cfg(not(windows))]
+    let url = format!("{SCHEME}://localhost/");
+    let url = url.parse().map_err(|e| format!("{e}"))?;
+    let (tx, rx) = oneshot::channel();
+    let start = Mutex::new(Some((job, tx)));
+    let built = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::CustomProtocol(url))
+        .visible(false)
+        .on_page_load(move |window, payload| {
+            if payload.event() != PageLoadEvent::Finished {
+                return;
+            }
+            let Some((job, tx)) = start.lock().unwrap_or_else(|e| e.into_inner()).take() else {
+                return;
+            };
+            let done: Done = Box::new(move |result| {
+                // Fails only when render() stopped waiting, and then nobody needs the outcome.
+                let _ = tx.send(result);
+            });
+            let target = window.clone();
+            if let Err(err) = window.with_webview(move |webview| run(&target, webview, job, done)) {
+                tracing::warn!("Couldn't reach the sheet's web view: {err}");
+            }
+        })
+        .build();
+    let result = match built {
+        Ok(_) => rx
+            .await
+            .unwrap_or_else(|_| Err("the sheet's window closed early".into())),
+        Err(err) => Err(err.to_string()),
+    };
+    app.state::<PendingSheet>()
+        .0
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .take();
+    if let Some(window) = app.get_webview_window(LABEL) {
+        // destroy, not close: closing a window only hides it while the tray icon is there. If
+        // it fails the window is already going away, and the next export finds it gone.
+        let _ = window.destroy();
+    }
+    result
+}
+
+#[cfg(target_os = "linux")]
+fn run(_window: &WebviewWindow, webview: PlatformWebview, job: Job, done: Done) {
+    use gtk::glib;
+    use std::cell::Cell;
+    use std::rc::Rc;
+    use webkit2gtk::{PrintOperation, PrintOperationExt};
+
+    let Job::Pdf(path) = job;
+    let uri = match glib::filename_to_uri(&path, None) {
+        Ok(uri) => uri,
+        Err(err) => return done(Err(err.to_string())),
+    };
+    let settings = gtk::PrintSettings::new();
+    settings.set_printer("Print to File");
+    settings.set(gtk::PRINT_SETTINGS_OUTPUT_FILE_FORMAT, Some("pdf"));
+    settings.set(gtk::PRINT_SETTINGS_OUTPUT_URI, Some(&uri));
+    let op = PrintOperation::new(&webview.inner());
+    op.set_print_settings(&settings);
+    // The paper size the computer's region uses (A4 or Letter).
+    op.set_page_setup(&gtk::PageSetup::new());
+    let done = Rc::new(Cell::new(Some(done)));
+    let failed = done.clone();
+    op.connect_failed(move |_, err| {
+        if let Some(done) = failed.take() {
+            done(Err(err.to_string()));
+        }
+    });
+    op.connect_finished(move |_| {
+        if let Some(done) = done.take() {
+            done(Ok(()));
+        }
+    });
+    op.print();
+}
+
+#[cfg(windows)]
+fn run(_window: &WebviewWindow, webview: PlatformWebview, job: Job, done: Done) {
+    use std::cell::Cell;
+    use std::rc::Rc;
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        ICoreWebView2Environment6, ICoreWebView2_7,
+    };
+    use webview2_com::PrintToPdfCompletedHandler;
+    use windows::core::{Interface, HSTRING, PCWSTR};
+    use windows::Win32::Globalization::{GetLocaleInfoEx, LOCALE_IPAPERSIZE};
+
+    let Job::Pdf(path) = job;
+    let done = Rc::new(Cell::new(Some(done)));
+    let finished = done.clone();
+    let started = unsafe {
+        (|| -> windows::core::Result<()> {
+            let core = webview.controller().CoreWebView2()?;
+            let settings = webview
+                .environment()
+                .cast::<ICoreWebView2Environment6>()?
+                .CreatePrintSettings()?;
+            // The paper size the computer's region uses: "1" is Letter, A4 otherwise.
+            let mut paper = [0u16; 4];
+            let letter = GetLocaleInfoEx(PCWSTR::null(), LOCALE_IPAPERSIZE, Some(&mut paper)) > 0
+                && paper[..2] == [u16::from(b'1'), 0];
+            let (width, height) = if letter { (8.5, 11.0) } else { (8.27, 11.69) };
+            settings.SetPageWidth(width)?;
+            settings.SetPageHeight(height)?;
+            settings.SetShouldPrintBackgrounds(true)?;
+            core.cast::<ICoreWebView2_7>()?.PrintToPdf(
+                &HSTRING::from(path.as_os_str()),
+                &settings,
+                &PrintToPdfCompletedHandler::create(Box::new(move |result, saved| {
+                    if let Some(done) = finished.take() {
+                        done(match result {
+                            Ok(()) if saved => Ok(()),
+                            Ok(()) => Err("the PDF was not written".into()),
+                            Err(err) => Err(err.to_string()),
+                        });
+                    }
+                    Ok(())
+                })),
+            )
+        })()
+    };
+    if let Err(err) = started {
+        if let Some(done) = done.take() {
+            done(Err(err.to_string()));
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+mod macos {
+    use super::Done;
+    use objc2::rc::Retained;
+    use objc2::runtime::NSObject;
+    use objc2::{define_class, msg_send, sel, AllocAnyThread, DefinedClass};
+    use objc2_app_kit::NSPrintOperation;
+    use std::cell::{Cell, RefCell};
+    use std::ffi::c_void;
+
+    pub struct Ivars {
+        done: Cell<Option<Done>>,
+        print: bool,
+    }
+
+    define_class!(
+        // Told by AppKit when the print operation is over.
+        #[unsafe(super(NSObject))]
+        #[name = "AegisSheetPrintDone"]
+        #[ivars = Ivars]
+        pub struct PrintDone;
+
+        impl PrintDone {
+            #[unsafe(method(printOperationDidRun:success:contextInfo:))]
+            fn did_run(&self, _op: &NSPrintOperation, success: bool, _context: *mut c_void) {
+                if let Some(done) = self.ivars().done.take() {
+                    // A cancelled print panel is not an error.
+                    done(if success || self.ivars().print {
+                        Ok(())
+                    } else {
+                        Err("the PDF was not written".into())
+                    });
+                }
+            }
+        }
+    );
+
+    thread_local! {
+        // AppKit doesn't keep the delegate alive while the operation runs.
+        static RUNNING: RefCell<Option<Retained<PrintDone>>> = const { RefCell::new(None) };
+    }
+
+    pub fn delegate(done: Done, print: bool) -> (Retained<PrintDone>, objc2::runtime::Sel) {
+        let this = PrintDone::alloc().set_ivars(Ivars {
+            done: Cell::new(Some(done)),
+            print,
+        });
+        let this: Retained<PrintDone> = unsafe { msg_send![super(this), init] };
+        RUNNING.with(|r| *r.borrow_mut() = Some(this.clone()));
+        (this, sel!(printOperationDidRun:success:contextInfo:))
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn run(window: &WebviewWindow, webview: PlatformWebview, job: Job, done: Done) {
+    use objc2_app_kit::{
+        NSPrintInfo, NSPrintJobSavingURL, NSPrintSaveJob, NSPrintingPaginationMode, NSWindow,
+    };
+    use objc2_foundation::{NSRect, NSString, NSURL};
+    use objc2_web_kit::WKWebView;
+
+    // The print panel is shown on the app's window; the sheet's own window stays hidden.
+    let Some(main) = window
+        .app_handle()
+        .get_webview_window("main")
+        .and_then(|w| w.ns_window().ok())
+    else {
+        return done(Err("the app's window is not available".into()));
+    };
+    let print = matches!(job, Job::Print);
+    unsafe {
+        let wk: &WKWebView = &*webview.inner().cast();
+        let main: &NSWindow = &*main.cast();
+        // Paper size and margins from the system's defaults (A4 or Letter by region).
+        let info = NSPrintInfo::new();
+        info.setHorizontalPagination(NSPrintingPaginationMode::Fit);
+        info.setVerticalPagination(NSPrintingPaginationMode::Automatic);
+        if let Job::Pdf(path) = &job {
+            let url = NSURL::fileURLWithPath(&NSString::from_str(&path.to_string_lossy()));
+            info.setJobDisposition(NSPrintSaveJob);
+            info.dictionary().insert(NSPrintJobSavingURL, &url);
+        }
+        let op = wk.printOperationWithPrintInfo(&info);
+        op.setShowsPrintPanel(print);
+        op.setShowsProgressPanel(print);
+        // Without a frame the web view prints blank pages.
+        if let Some(view) = op.view() {
+            let paper = info.paperSize();
+            view.setFrame(NSRect::new(Default::default(), paper));
+        }
+        let (delegate, selector) = macos::delegate(done, print);
+        op.runOperationModalForWindow_delegate_didRunSelector_contextInfo(
+            main,
+            Some(&delegate),
+            Some(selector),
+            std::ptr::null_mut(),
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_file_name_is_safe_everywhere() {
+        assert_eq!(
+            default_file_name("Ana's laptop: 2/3 <work>?"),
+            format!(
+                "{}.pdf",
+                tr(
+                    "passphrase_pdf_name",
+                    &[("name", "Ana's laptop- 2-3 -work--")]
+                )
+            )
+        );
+        assert_eq!(
+            default_file_name(r#" a\b*c"d|e. "#),
+            format!(
+                "{}.pdf",
+                tr("passphrase_pdf_name", &[("name", "a-b-c-d-e")])
+            )
+        );
+        let fallback = format!("{}.pdf", t("passphrase_pdf_fallback"));
+        assert_eq!(default_file_name(""), fallback);
+        assert_eq!(default_file_name(" ... "), fallback);
+        assert_eq!(default_file_name("///"), fallback);
+        assert!(
+            !fallback.starts_with("passphrase_pdf"),
+            "fallback is translated text"
+        );
+    }
+}

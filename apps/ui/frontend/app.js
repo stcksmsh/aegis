@@ -1840,50 +1840,6 @@ function showHandoverInfo(data) {
   );
 }
 
-// The sheet with the passphrase on it (`passphrase`, right after setup) or a line to write it
-// on; `print` opens the print dialog as soon as it is shown.
-async function openPassphraseSheet(driveId, { passphrase = null, print = false } = {}) {
-  try {
-    const res = await fetch(`${API}/drives/passphrase-sheet`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(passphrase ? { drive_id: driveId, passphrase } : { drive_id: driveId }),
-    });
-    if (!res.ok) throw new Error(`passphrase sheet: ${res.status}`);
-    const { html } = await res.json();
-    // Shown and printed inside Aegis: opening an .html file depends on whatever app the
-    // desktop has picked for it.
-    const frame = document.getElementById("sheet-frame");
-    frame.onload = print
-      ? () => {
-          frame.onload = null;
-          frame.contentWindow?.print();
-        }
-      : null;
-    frame.srcdoc = html;
-    document.getElementById("sheet-overlay").classList.remove("hidden");
-    setBackgroundInert(true);
-    document.getElementById("sheet-print").focus();
-  } catch (err) {
-    console.error(err);
-    uiAlert(t("couldn_t_open_the_passphrase_s"));
-  }
-}
-
-function closePassphraseSheet() {
-  document.getElementById("sheet-overlay").classList.add("hidden");
-  document.getElementById("sheet-frame").srcdoc = "";
-  setBackgroundInert(false);
-}
-
-document.getElementById("sheet-close").addEventListener("click", closePassphraseSheet);
-document.getElementById("sheet-print").addEventListener("click", () =>
-  document.getElementById("sheet-frame").contentWindow?.print()
-);
-document.getElementById("sheet-overlay").addEventListener("keydown", (e) => {
-  if (e.key === "Escape") closePassphraseSheet();
-});
-
 // POST /drives/setup. If the drive already has backups that this passphrase doesn't open,
 // ask before creating a separate one, so a typo never silently starts a new backup.
 // Returns null if the user declined.

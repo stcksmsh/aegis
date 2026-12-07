@@ -112,10 +112,11 @@
   font-weight: 600;
 }
 
-/* Step 4 of a new backup: save the passphrase (left) while the first backup runs (right). */
+/* Step 4 of a new backup: save the passphrase (left) while the first backup runs (right). The
+   left one is wider: with Save as PDF its buttons take a row of their own. */
 .done-panels {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  grid-template-columns: minmax(300px, 5fr) minmax(300px, 4fr);
   gap: 20px;
   margin-top: 18px;
 }
@@ -166,6 +167,32 @@
   min-height: 44px;
   padding: 0 22px;
   font-size: 15px;
+}
+
+.done-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.done-buttons .btn.secondary {
+  padding: 0 18px;
+  font-size: 14px;
+}
+
+/* "Saved to …" after Save as PDF, or why it couldn't be saved. On step 4 it takes the hint's
+   place, so the saved box still fits small windows. */
+#sheet-preview-hint:has(+ .pdf-status:not(.hidden)) {
+  display: none;
+}
+
+.pdf-status.failed {
+  color: var(--danger);
+}
+
+#sheet-pdf-status {
+  align-self: center;
+  margin-right: auto;
 }
 
 .saved-check {

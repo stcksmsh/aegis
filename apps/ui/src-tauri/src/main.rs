@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod sheet_print;
 mod updater;
 
 use aegis_agent::i18n::{t, tr};
@@ -336,8 +337,12 @@ fn main() {
             set_autostart,
             open_logs,
             set_tray_status,
+            sheet_print::save_sheet_pdf,
+            sheet_print::print_sheet,
             updater::install_update
         ])
+        .manage(sheet_print::PendingSheet::default())
+        .register_uri_scheme_protocol(sheet_print::SCHEME, sheet_print::serve)
         .setup(|app| {
             // Embedded agent: if the port is taken, a standalone agent service is already running; use it.
             let kit_dir = app

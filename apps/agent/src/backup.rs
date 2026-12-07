@@ -757,7 +757,7 @@ mod tests {
             std::os::unix::fs::symlink(outside.join("big"), root.join("out-file")).unwrap();
             std::fs::create_dir(root.join("locked")).unwrap();
             std::fs::write(root.join("locked/secret"), [0; 7]).unwrap();
-            std::fs::set_permissions(root.join("locked"), std::fs::Permissions::from_mode(0))
+            std::fs::set_permissions(root.join("locked"), std::fs::Permissions::from_mode(0o000))
                 .unwrap();
         }
         let size = measure_folder(&root, None);

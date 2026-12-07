@@ -82,6 +82,14 @@ function renderPassphraseStep(sel) {
   document.getElementById("pass-unavailable").classList.toggle("hidden", !suggestionFailed);
 }
 
+// The passphrase typed to continue a backup opened none and the user wants a separate one: it
+// needs a passphrase by the new-backup rules, so step 3 starts over as for "Start a new backup".
+function askNewPassphrase(mountPath) {
+  newBackupMount = mountPath;
+  clearPassphraseFields("passphrase", "passphrase-confirm");
+  if (!suggestedPassphrase) suggestPassphrase();
+}
+
 // The passphrase Continue sets the drive up with, or an error message.
 function chosenPassphrase(sel) {
   if (!typingOwnPassphrase(sel)) return suggestedPassphrase ? { passphrase: suggestedPassphrase } : { error: t("couldn_t_suggest_a_passphrase") };

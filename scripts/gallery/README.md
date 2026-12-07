@@ -89,6 +89,7 @@ the state has no fixture for, or the "Can't connect to Aegis" banner is showing.
 | `setup-4-finished.png` | After Finish: home, and no passphrase left on the page |
 | `setup-3-continuing.png` | Add backup on a drive with another computer's backup (after "Not now"): step 3 asks for that backup's passphrase in one field: no suggestion, confirm field or meter |
 | `setup-3-continuing-done.png` | That passphrase opens the backup: "What happens next", no save step |
+| `setup-3-continuing-separate.png` | The passphrase opens none of the backups and "Create separate backup" is chosen: nothing is sent yet, step 3 starts over with a suggestion, and Continue makes the new backup with it |
 | `setup-4-print.png` | Step 4, Print: the sheet with the passphrase on it; fails unless the request carries it |
 | `restore-tree.png` | Restore, backups listed, Documents opened, one file checked |
 | `settings.png` | Settings |

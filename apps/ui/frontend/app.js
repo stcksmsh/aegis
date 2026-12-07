@@ -1416,6 +1416,7 @@ async function addSetupFolder() {
 async function finishSetup(sel) {
   const { passphrase, error } = chosenPassphrase(sel);
   if (error) return uiAlert(error);
+  const continuing = continuingOnDrive(sel);
   const erase = eraseOption.checked;
   if (
     erase &&
@@ -1458,8 +1459,9 @@ async function finishSetup(sel) {
       remember_passphrase,
       paranoid_mode,
       ...(newBackupMount && mountPath === newBackupMount ? { new_instance: true } : {}),
-    });
+    }, !continuing);
     if (!res) return;
+    if (res.separate) return askNewPassphrase(mountPath);
     if (!res.ok) return uiAlert(formatErrorMessage(await res.text(), false), t("setup_failed"));
     const data = await res.json();
     clearPassphraseFields("passphrase", "passphrase-confirm");
@@ -1885,7 +1887,9 @@ document.getElementById("sheet-overlay").addEventListener("keydown", (e) => {
 // POST /drives/setup. If the drive already has backups that this passphrase doesn't open,
 // ask before creating a separate one, so a typo never silently starts a new backup.
 // Returns null if the user declined.
-async function postDriveSetup(payload) {
+// `resend` false: a yes to "separate backup?" returns { separate: true } without sending, so
+// the caller can ask for a new passphrase first.
+async function postDriveSetup(payload, resend = true) {
   const send = (p) =>
     fetch(`${API}/drives/setup`, {
       method: "POST",
@@ -1901,6 +1905,7 @@ async function postDriveSetup(payload) {
     { confirmText: t("create_separate_backup"), focusCancel: true }
   );
   if (!ok) return null;
+  if (!resend) return { separate: true };
   showLoadingOverlay(t("setting_up_drive"));
   return send({ ...payload, new_instance: true });
 }

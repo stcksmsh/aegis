@@ -1291,6 +1291,39 @@ const states = [
     },
   },
   {
+    // The passphrase opens none of the backups and the user wants a separate one: nothing is set
+    // up yet, step 3 starts over with a suggestion, and Continue from there makes the new backup.
+    name: "setup-3-continuing-separate",
+    api: (f) => ({
+      ...foundDrive(f, 3),
+      "POST /drives/setup": (body, api) => {
+        if (!body.new_instance || body.passphrase !== SUGGESTED[0]) return undefined;
+        api["GET /status"] = f.status({ backups: [f.backup("b1", "Family laptop", { last: NOW - 2 * DAY }), f.backup("b5", "Travel backup", { connected: true })] });
+        return { drive_id: "b5", repository_id: "r5", existing: false, previous_computers: [], joined: false, added_folders: [] };
+      },
+      "POST /backup/run": (body) => (body.drive_id === "b5" && body.passphrase === SUGGESTED[0] ? {} : undefined),
+    }),
+    go: async (ui) => {
+      await continuingStep3(ui);
+      // The agent's answer to a passphrase that opens none of the drive's backups.
+      await ui.page.evaluate(() => {
+        const real = window.fetch;
+        window.fetch = (url, opts) =>
+          String(url).endsWith("/drives/setup") && !JSON.parse(opts.body).new_instance
+            ? Promise.resolve(new Response("opens none", { status: 409 }))
+            : real(url, opts);
+      });
+      await ui.type("#passphrase", "abc");
+      await ui.click("#setup-next");
+      await ui.click("#modal-overlay:not(.hidden) #modal-confirm");
+      await textIs(ui, "#pass-words", SUGGESTED[0]);
+      await textIs(ui, "#pass-title", i18n("en").strings.lock_it_with_a_passphrase);
+      if (await ui.page.$eval("#passphrase", (el) => el.value)) throw new Error("the typed passphrase is still there");
+      await ui.click("#setup-next");
+      await textIs(ui, "#setup-save:not(.hidden) #sheet-preview-pass", SUGGESTED[0]);
+    },
+  },
+  {
     // Print opens the sheet with the passphrase on it.
     name: "setup-4-print",
     api: (f) => ({

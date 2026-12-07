@@ -963,6 +963,32 @@ const states = [
     },
   },
   {
+    // The drive is unplugged during the wait and plugged back in: Continue works again.
+    name: "setup-2-counting-unplugged",
+    api: firstRun,
+    go: async (ui) => {
+      await setupDrives(ui);
+      await slowCounting(ui);
+      await ui.click("#setup-next");
+      await ui.click("#setup-next");
+      await textIs(ui, "#setup-next", "Counting…");
+      await ui.page.evaluate(() => {
+        const real = window.fetch;
+        window.unplugged = true;
+        window.fetch = (url, opts) =>
+          window.unplugged && String(url).endsWith("/devices") ? Promise.resolve(new Response('{"devices":[]}')) : real(url, opts);
+      });
+      await ui.see('.setup-step[data-step="0"]:not(.hidden) .setup-hint');
+      await ui.page.evaluate(() => (window.unplugged = false));
+      await setupDrives(ui);
+      await textIs(ui, "#setup-next", "Continue");
+      await ui.click("#setup-next");
+      await ui.see('.setup-step[data-step="1"]:not(.hidden) #src-docs:checked');
+      await ui.click("#setup-next");
+      await ui.see('.setup-step[data-step="2"]:not(.hidden) #passphrase');
+    },
+  },
+  {
     // Back during the wait, then Continue again: the old wait doesn't move on to step 3.
     name: "setup-2-counting-back",
     api: firstRun,

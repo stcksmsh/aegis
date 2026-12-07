@@ -1246,6 +1246,7 @@ function renderDevices() {
   // The drive was unplugged on a later step: back to step 1; the folder choices stay.
   if (lost && currentView === "setup" && (setupStep === 1 || setupStep === 2) && loadingOverlay.classList.contains("hidden")) {
     setupStep = 0;
+    cancelSizeWait();
   }
   document.querySelectorAll('input[name="setup-drive"]').forEach((i) => (i.checked = i.value === selectedPartitionPath));
   renderSetup();

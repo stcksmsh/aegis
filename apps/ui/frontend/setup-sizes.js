@@ -7,7 +7,7 @@ let folderSizes = new Map();
 let measuring = new Map();
 // Continue was clicked while folders were still being measured.
 let waitingForSizes = false;
-// Bumped by Back and a new setup, so a wait that ends after them doesn't move a step.
+// Bumped by Back, an unplugged drive and a new setup, so a wait that ends after them doesn't move a step.
 let sizeWait = 0;
 
 function cancelSizeWait() {
@@ -24,10 +24,11 @@ async function sizesLetContinue() {
   waitingForSizes = true;
   renderSetup();
   await Promise.race([Promise.all(measuring.values()), new Promise((done) => setTimeout(done, 3000))]);
-  if (wait !== sizeWait || setupStep !== 1 || currentView !== "setup") return false;
+  // A cancelled wait was already reset; any other ends the wait, whatever step it is now.
+  if (wait !== sizeWait) return false;
   waitingForSizes = false;
   renderSetup();
-  return setupSpace(getSelectedPartition()).fits;
+  return setupStep === 1 && currentView === "setup" && setupSpace(getSelectedPartition()).fits;
 }
 
 // "28.7G", as the drive list gives sizes, in bytes.

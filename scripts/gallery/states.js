@@ -315,6 +315,14 @@ const stillCounting = (ui) =>
     const real = window.fetch;
     window.fetch = (url, opts) => (String(url).endsWith("/folders/size") ? new Promise(() => {}) : real(url, opts));
   });
+// Folder sizes arrive SLOW_COUNT ms late.
+const SLOW_COUNT = 1500;
+const slowCounting = (ui) =>
+  ui.page.evaluate((ms) => {
+    const real = window.fetch;
+    window.fetch = (url, opts) =>
+      String(url).endsWith("/folders/size") ? new Promise((done) => setTimeout(done, ms)).then(() => real(url, opts)) : real(url, opts);
+  }, SLOW_COUNT);
 const meta = (id) => `.folder-card:has(#${id}) .folder-card-meta`;
 
 // A stick with `n` backups made on another computer; this computer has one backup elsewhere.
@@ -924,16 +932,51 @@ const states = [
     },
   },
   {
-    // Nothing known yet doesn't stop Continue: it goes on at once.
+    // Continue while still counting waits for the sizes; they fit, so it goes on.
     name: "setup-2-counting-continue",
     api: firstRun,
     go: async (ui) => {
       await setupDrives(ui);
-      await stillCounting(ui);
+      await slowCounting(ui);
       await ui.click("#setup-next");
       await textIs(ui, meta("src-pics"), "Counting…");
       await ui.click("#setup-next");
+      await textIs(ui, "#setup-next", "Counting…");
+      await disabled(ui, "#setup-next");
       await ui.see('.setup-step[data-step="2"]:not(.hidden) #passphrase');
+    },
+  },
+  {
+    // Continue while still counting, and the sizes that arrive don't fit: stays on step 2 and says so.
+    name: "setup-2-counting-does-not-fit",
+    api: (f) => ({ ...firstRun(f), "POST /folders/size": bigPictures }),
+    go: async (ui) => {
+      await setupDrives(ui);
+      await slowCounting(ui);
+      await ui.click("#setup-next");
+      await ui.click("#setup-next");
+      await textIs(ui, "#setup-next", "Counting…");
+      await textIs(ui, "#setup-fit", "That won't fit on this drive. Untick Pictures (22.4 GB) or choose a bigger drive.");
+      await textIs(ui, "#setup-next", "Continue");
+      await disabled(ui, "#setup-next");
+      await ui.see('.setup-step[data-step="1"]:not(.hidden)');
+    },
+  },
+  {
+    // Back during the wait, then Continue again: the old wait doesn't move on to step 3.
+    name: "setup-2-counting-back",
+    api: firstRun,
+    go: async (ui) => {
+      await setupDrives(ui);
+      await slowCounting(ui);
+      await ui.click("#setup-next");
+      await ui.click("#setup-next");
+      await textIs(ui, "#setup-next", "Counting…");
+      await ui.click("#setup-back");
+      await ui.click("#setup-next");
+      await new Promise((done) => setTimeout(done, SLOW_COUNT + 1000));
+      await ui.see('.setup-step[data-step="1"]:not(.hidden) #src-docs');
+      await textIs(ui, "#setup-next", "Continue");
     },
   },
   {

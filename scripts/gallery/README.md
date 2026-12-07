@@ -69,7 +69,9 @@ the state has no fixture for, or the "Can't connect to Aegis" banner is showing.
 | `setup-1-drive-unplugged.png` | The drive is unplugged on step 2: back to step 1, folder choices kept |
 | `setup-2-folders.png` | Step 2: the three usual folders with their sizes and file counts, and the free-space bar |
 | `setup-2-counting.png` | Step 2 while the folders are still being counted |
-| `setup-2-counting-continue.png` | Continue clicked while counting: goes on at once |
+| `setup-2-counting-continue.png` | Continue clicked while counting: waits for the sizes, they fit, it goes on |
+| `setup-2-counting-does-not-fit.png` | Continue clicked while counting, the sizes don't fit: stays on step 2 with the message |
+| `setup-2-counting-back.png` | Back during that wait, then Continue: the old wait doesn't skip ahead |
 | `setup-2-folder-deleted.png` | The too-big folder was deleted meanwhile: back in the window, it counts as empty and Continue is on |
 | `setup-2-does-not-fit.png` | The ticked folders don't fit: the message names Pictures; Continue disabled |
 | `setup-2-does-not-fit-unticked.png` | Pictures unticked: it fits again and Continue is back on |

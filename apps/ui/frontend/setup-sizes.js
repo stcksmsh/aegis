@@ -5,6 +5,30 @@
 let folderSizes = new Map();
 // Folder path -> its request still on the way.
 let measuring = new Map();
+// Continue was clicked while folders were still being measured.
+let waitingForSizes = false;
+// Bumped by Back and a new setup, so a wait that ends after them doesn't move a step.
+let sizeWait = 0;
+
+function cancelSizeWait() {
+  sizeWait += 1;
+  waitingForSizes = false;
+}
+
+// Continue on step 2: at once when every ticked folder is measured; while some are still
+// counting, wait up to 3 seconds for them, then go on unless what is known doesn't fit.
+async function sizesLetContinue() {
+  if (waitingForSizes) return false;
+  if (!setupSpace(getSelectedPartition()).counting) return true;
+  const wait = ++sizeWait;
+  waitingForSizes = true;
+  renderSetup();
+  await Promise.race([Promise.all(measuring.values()), new Promise((done) => setTimeout(done, 3000))]);
+  if (wait !== sizeWait || setupStep !== 1 || currentView !== "setup") return false;
+  waitingForSizes = false;
+  renderSetup();
+  return setupSpace(getSelectedPartition()).fits;
+}
 
 // "28.7G", as the drive list gives sizes, in bytes.
 function sizeBytes(size) {

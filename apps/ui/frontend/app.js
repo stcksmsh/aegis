@@ -1279,6 +1279,7 @@ function openSetup() {
   setupFolders = [];
   folderSizes = new Map();
   measuring = new Map();
+  cancelSizeWait();
   document.querySelectorAll("#setup-folders .folder-card.custom").forEach((card) => card.remove());
   document.querySelectorAll("#setup-folders input").forEach((box) => (box.checked = true));
   document.getElementById("setup-name").value = "";
@@ -1313,10 +1314,10 @@ function renderSetup() {
   document.getElementById("setup-erase-link").classList.toggle("hidden", setupStep !== 0);
   const next = document.getElementById("setup-next");
   if (setupStep === 1) renderFolderSizes(sel);
-  next.textContent = t(["continue", "continue", "set_up_this_drive", "run_first_backup_now"][setupStep]);
+  next.textContent = waitingForSizes ? t("counting") : t(["continue", "continue", "set_up_this_drive", "run_first_backup_now"][setupStep]);
   next.disabled =
     setupStep === 0 ? !sel || !!problem
-    : setupStep === 1 ? !setupSources().length || !setupSpace(sel).fits
+    : setupStep === 1 ? !setupSources().length || !setupSpace(sel).fits || waitingForSizes
     : setupStep === 3 ? (currentStatus?.running_drive_ids || []).includes(pickedInstanceId)
     : false;
   if (setupStep === 3) updateSetupSummary(currentStatus);
@@ -1331,6 +1332,7 @@ async function setupNext() {
     }
     if (eraseOption.checked && !isEraseWord(erasePhrase.value)) return uiAlert(t("type_erase_in_the_box_to_confi"));
   }
+  if (setupStep === 1 && !(await sizesLetContinue())) return;
   if (setupStep === 2) return finishSetup(sel);
   if (setupStep === 3) {
     showView("dashboard");
@@ -1342,6 +1344,7 @@ async function setupNext() {
 }
 
 function setupBack() {
+  cancelSizeWait();
   if (setupStep === 0 || setupStep === 3) return showView("dashboard");
   setupStep -= 1;
   if (setupStep === 1) measureFolders(true);

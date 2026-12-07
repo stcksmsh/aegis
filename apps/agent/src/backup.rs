@@ -473,7 +473,7 @@ async fn count_source_files(sources: Vec<BackupSource>) -> anyhow::Result<HashMa
 }
 
 fn count_files(root: &Path) -> std::io::Result<u64> {
-    measure_folder(root, None).map(|m| m.files)
+    walk_folder(root, None, false).map(|m| m.files)
 }
 
 /// Size of a folder's files, as `POST /v1/folders/size` reports it.
@@ -491,6 +491,16 @@ pub(crate) fn measure_folder(
     root: &Path,
     deadline: Option<std::time::Instant>,
 ) -> std::io::Result<FolderSize> {
+    walk_folder(root, deadline, true)
+}
+
+/// Counts files without reading each file's size unless `bytes` is set: the count before
+/// every backup only needs the number.
+fn walk_folder(
+    root: &Path,
+    deadline: Option<std::time::Instant>,
+    bytes: bool,
+) -> std::io::Result<FolderSize> {
     let mut size = FolderSize {
         bytes: 0,
         files: 0,
@@ -498,11 +508,9 @@ pub(crate) fn measure_folder(
     };
     let mut dirs = vec![root.to_path_buf()];
     let mut first = true;
-    while let Some(dir) = dirs.pop() {
-        if deadline.is_some_and(|d| std::time::Instant::now() >= d) {
-            size.complete = false;
-            break;
-        }
+    // Checked per entry too: one folder can hold millions of files.
+    let past_deadline = || deadline.is_some_and(|d| std::time::Instant::now() >= d);
+    'walk: while let Some(dir) = dirs.pop() {
         let entries = match std::fs::read_dir(&dir) {
             Ok(e) => e,
             Err(err) if first => return Err(err),
@@ -510,11 +518,17 @@ pub(crate) fn measure_folder(
         };
         first = false;
         for entry in entries.flatten() {
+            if past_deadline() {
+                size.complete = false;
+                break 'walk;
+            }
             match entry.file_type() {
                 Ok(ft) if ft.is_dir() => dirs.push(entry.path()),
                 Ok(ft) if ft.is_file() => {
                     size.files += 1;
-                    size.bytes += entry.metadata().map_or(0, |m| m.len());
+                    if bytes {
+                        size.bytes += entry.metadata().map_or(0, |m| m.len());
+                    }
                 }
                 _ => {}
             }
@@ -762,6 +776,7 @@ mod tests {
         }
         let size = measure_folder(&root, None);
         let past = measure_folder(&root, Some(std::time::Instant::now()));
+        let count = count_files(&root);
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -779,6 +794,7 @@ mod tests {
             }
         );
         assert!(!past.unwrap().complete);
+        assert_eq!(count.unwrap(), 3);
         assert!(missing.is_err());
     }
 

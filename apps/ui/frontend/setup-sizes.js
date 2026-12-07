@@ -1,10 +1,10 @@
 // Setup step 2: folder sizes from the agent and whether the ticked folders fit on the drive.
 // Loaded before app.js, whose functions these use when called.
 
-// Folder path -> {bytes, files, complete} from the agent, or its pending request.
+// Folder path -> {bytes, files, complete} from the agent's last answer.
 let folderSizes = new Map();
-// Continue was clicked while folders were still being measured.
-let waitingForSizes = false;
+// Folder path -> its request still on the way.
+let measuring = new Map();
 
 // "28.7G", as the drive list gives sizes, in bytes.
 function sizeBytes(size) {
@@ -12,10 +12,10 @@ function sizeBytes(size) {
   return m ? parseFloat(m[1].replace(",", ".")) * 1024 ** "BKMGTP".indexOf((m[2] || "B").toUpperCase()) : null;
 }
 
-// Measures a folder once per setup and shows the answer when it comes. A folder that can't
-// be measured (gone, renamed) counts as empty.
-function measureFolder(path) {
-  if (folderSizes.has(path)) return;
+// Measures a folder (again if `again`) and shows the answer when it comes; the last answer
+// stays on screen meanwhile. A folder that can't be measured (gone, renamed) counts as empty.
+function measureFolder(path, again) {
+  if (measuring.has(path) || (folderSizes.has(path) && !again)) return;
   const request = fetch(`${API}/folders/size`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -24,17 +24,28 @@ function measureFolder(path) {
     .then((res) => (res.ok ? res.json() : null))
     .catch(() => null)
     .then((size) => {
-      if (folderSizes.get(path) === request) folderSizes.set(path, size || { bytes: 0, files: 0, complete: true, missing: true });
+      if (measuring.get(path) !== request) return;
+      measuring.delete(path);
+      folderSizes.set(path, size || { bytes: 0, files: 0, complete: true, missing: true });
       renderSetup();
     });
-  folderSizes.set(path, request);
+  measuring.set(path, request);
 }
+
+// Every folder on step 2 again: on arriving there and when the user comes back to the window,
+// since folders may have been deleted, renamed or filled meanwhile.
+function measureFolders(again) {
+  [...DEFAULT_SOURCES, ...setupFolders].forEach((src) => measureFolder(src.path, again));
+}
+window.addEventListener("focus", () => {
+  if (currentView === "setup" && setupStep === 1) measureFolders(true);
+});
 
 // What the ticked folders need against the free space on the chosen drive (null: not known,
 // the drive isn't opened). A drive setup will erase has all its space free.
 function setupSpace(sel) {
   const sizes = setupSources().map((src) => [src, folderSizes.get(src.path)]);
-  const known = sizes.filter(([, size]) => size && !(size instanceof Promise));
+  const known = sizes.filter(([, size]) => size);
   const used = known.reduce((n, [, size]) => n + size.bytes, 0);
   const erase = eraseOption.checked || !sel?.partition.fstype;
   const free = !sel ? null : erase ? sel.partition.total_bytes ?? sizeBytes(sel.partition.size || sel.device.size) : sel.partition.free_bytes ?? null;
@@ -45,11 +56,11 @@ function setupSpace(sel) {
 // Step 2: each folder's size and file count, and whether the ticked ones fit on the drive.
 function renderFolderSizes(sel) {
   const metas = document.querySelectorAll("#setup-folders .folder-card-meta");
+  measureFolders(false);
   [...DEFAULT_SOURCES, ...setupFolders].forEach((src, i) => {
-    measureFolder(src.path);
     const size = folderSizes.get(src.path);
     metas[i].textContent =
-      size instanceof Promise ? t("counting")
+      !size ? t("counting")
       : size.missing ? ""
       : size.complete ? t("folder_size_files", { count: size.files, files: size.files.toLocaleString(LANG), size: formatBytes(size.bytes) })
       : t("more_than_size", { size: formatBytes(size.bytes) });

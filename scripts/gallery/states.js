@@ -924,17 +924,37 @@ const states = [
     },
   },
   {
-    // Continue while still counting waits a few seconds, then goes on.
+    // Nothing known yet doesn't stop Continue: it goes on at once.
     name: "setup-2-counting-continue",
     api: firstRun,
     go: async (ui) => {
       await setupDrives(ui);
       await stillCounting(ui);
       await ui.click("#setup-next");
+      await textIs(ui, meta("src-pics"), "Counting…");
       await ui.click("#setup-next");
-      await textIs(ui, "#setup-next", "Counting…");
-      await disabled(ui, "#setup-next");
       await ui.see('.setup-step[data-step="2"]:not(.hidden) #passphrase');
+    },
+  },
+  {
+    // Pictures was too big, then deleted while Aegis was in the background: coming back to the
+    // window measures again, it counts as empty and Continue is back on.
+    name: "setup-2-folder-deleted",
+    api: (f) => ({ ...firstRun(f), "POST /folders/size": bigPictures }),
+    go: async (ui) => {
+      await setupFolders(ui);
+      await ui.see("#setup-fit:not(.hidden)");
+      await ui.page.evaluate(() => {
+        const real = window.fetch;
+        window.fetch = (url, opts) =>
+          String(url).endsWith("/folders/size") && JSON.parse(opts.body).path === "~/Pictures"
+            ? Promise.resolve(new Response("not a folder", { status: 400 }))
+            : real(url, opts);
+        window.dispatchEvent(new Event("focus"));
+      });
+      await ui.page.waitForSelector("#setup-fit.hidden", { timeout: 5000 });
+      if (await ui.page.$eval(meta("src-pics"), (el) => el.textContent)) throw new Error("Pictures still shows a size");
+      await ui.see("#setup-next:not([disabled])");
     },
   },
   {

@@ -1298,8 +1298,9 @@ const states = [
       await continuingStep3(ui);
       await ui.type("#passphrase", PASS);
       await ui.click("#setup-next");
+      // An existing backup: "What happens next", and the save step stays hidden.
       await ui.see("#setup-next-steps:not(.hidden) #setup-summary li");
-      if (await ui.page.$("#setup-save:not(.hidden)")) throw new Error("the save step showed for an existing backup");
+      await ui.page.waitForSelector("#setup-save.hidden", { timeout: 1000 });
     },
   },
   {

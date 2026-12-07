@@ -180,19 +180,30 @@
   font-size: 14px;
 }
 
-/* "Saved to …" after Save as PDF, or why it couldn't be saved. On step 4 it takes the hint's
-   place, so the saved box still fits small windows. */
-#sheet-preview-hint:has(+ .pdf-status:not(.hidden)) {
-  display: none;
-}
-
+/* "Saved to …" after Save as PDF, or why it couldn't be saved. */
 .pdf-status.failed {
   color: var(--danger);
 }
 
+/* In the sheet dialog it fills the space after the buttons, which stay where they are. */
 #sheet-pdf-status {
+  flex: 1 1 auto;
+  min-width: 0;
   align-self: center;
-  margin-right: auto;
+}
+
+/* Short windows: step 4 packs a little tighter, so the saved box still fits with "Saved to …"
+   and the hint to keep the passphrase safe both showing. */
+@media (max-height: 640px) {
+  .done-panels .setup-card {
+    gap: 10px;
+    padding: 16px 20px;
+  }
+
+  .done-panels .sheet-preview {
+    gap: 6px;
+    padding: 12px 16px;
+  }
 }
 
 .saved-check {

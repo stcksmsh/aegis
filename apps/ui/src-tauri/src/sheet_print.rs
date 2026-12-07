@@ -5,8 +5,11 @@
 
 use aegis_agent::i18n::{t, tr};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
-use tauri::http::{header::CONTENT_TYPE, Request, Response};
+use std::time::Duration;
+use tauri::http::header::{CACHE_CONTROL, CONTENT_TYPE};
+use tauri::http::{Request, Response};
 use tauri::webview::{PageLoadEvent, PlatformWebview};
 use tauri::{
     AppHandle, Manager, UriSchemeContext, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
@@ -16,10 +19,65 @@ use tokio::sync::oneshot;
 
 const LABEL: &str = "passphrase-sheet";
 pub const SCHEME: &str = "aegis-sheet";
+/// How long loading the sheet, and then saving it, may take before it counts as failed.
+const LIMIT: Duration = Duration::from_secs(30);
 
-/// The sheet waiting for the hidden window to load it, handed over once.
+/// The sheet waiting for the hidden window to load it, handed over once, and whether an export
+/// is running: one at a time, since there is one hidden window.
 #[derive(Default)]
-pub struct PendingSheet(Mutex<Option<String>>);
+pub struct PendingSheet {
+    html: Mutex<Option<String>>,
+    busy: AtomicBool,
+}
+
+impl PendingSheet {
+    /// The right to run the one export, or None while another one runs.
+    fn claim(&self) -> Option<Claim<'_>> {
+        (!self.busy.swap(true, Ordering::AcqRel)).then_some(Claim(self))
+    }
+
+    fn html(&self) -> std::sync::MutexGuard<'_, Option<String>> {
+        self.html.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+/// Held while an export runs; letting go drops a sheet nobody loaded and frees the next export.
+struct Claim<'a>(&'a PendingSheet);
+
+impl Drop for Claim<'_> {
+    fn drop(&mut self) {
+        self.0.html().take();
+        self.0.busy.store(false, Ordering::Release);
+    }
+}
+
+/// Closes the hidden window when the export that made it ends, however it ends. destroy, not
+/// close: closing a window only hides it while the tray icon is there. If it fails the window
+/// is already going away.
+struct OwnWindow<'a>(&'a AppHandle);
+
+impl Drop for OwnWindow<'_> {
+    fn drop(&mut self) {
+        if let Some(window) = self.0.get_webview_window(LABEL) {
+            let _ = window.destroy();
+        }
+    }
+}
+
+/// The answer from `rx`, or an error once `limit` has passed without one.
+async fn within<T>(
+    limit: Option<Duration>,
+    rx: oneshot::Receiver<T>,
+    what: &str,
+) -> Result<T, String> {
+    let got = match limit {
+        Some(limit) => tokio::time::timeout(limit, rx)
+            .await
+            .map_err(|_| format!("{what} took too long"))?,
+        None => rx.await,
+    };
+    got.map_err(|_| "the sheet's window closed early".into())
+}
 
 /// What to do with the sheet once it is loaded.
 enum Job {
@@ -59,14 +117,15 @@ pub fn serve(
 ) -> Response<Vec<u8>> {
     let html = (ctx.webview_label() == LABEL)
         .then(|| {
-            let state = ctx.app_handle().state::<PendingSheet>();
-            let mut pending = state.0.lock().unwrap_or_else(|e| e.into_inner());
-            pending.take()
+            let html = ctx.app_handle().state::<PendingSheet>().html().take();
+            html
         })
         .flatten();
     match html {
         Some(html) => Response::builder()
             .header(CONTENT_TYPE, "text/html; charset=utf-8")
+            // The passphrase is in it: no web view keeps a copy.
+            .header(CACHE_CONTROL, "no-store")
             .body(html.into_bytes()),
         None => Response::builder().status(404).body(Vec::new()),
     }
@@ -128,32 +187,40 @@ pub async fn print_sheet(app: AppHandle, html: String) -> Result<bool, String> {
 
 /// Loads the sheet into a hidden window, runs `job` on it and closes the window again.
 async fn render(app: &AppHandle, html: String, job: Job) -> Result<(), String> {
-    if app.get_webview_window(LABEL).is_some() {
+    let state = app.state::<PendingSheet>();
+    let Some(_claim) = state.claim() else {
         return Err("another sheet is being exported".into());
-    }
-    *app.state::<PendingSheet>()
-        .0
-        .lock()
-        .unwrap_or_else(|e| e.into_inner()) = Some(html);
+    };
+    *state.html() = Some(html);
     // Custom schemes are served under http://<scheme>.localhost on Windows.
     #[cfg(windows)]
     let url = format!("http://{SCHEME}.localhost/");
     #[cfg(not(windows))]
     let url = format!("{SCHEME}://localhost/");
     let url = url.parse().map_err(|e| format!("{e}"))?;
+    // Saving has a time limit; a print panel waits for the user as long as it takes.
+    let limit = match &job {
+        Job::Pdf(_) => Some(LIMIT),
+        #[cfg(target_os = "macos")]
+        Job::Print => None,
+    };
+    let (loaded_tx, loaded_rx) = oneshot::channel();
     let (tx, rx) = oneshot::channel();
-    let start = Mutex::new(Some((job, tx)));
-    let built = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::CustomProtocol(url))
+    let start = Mutex::new(Some((job, loaded_tx, tx)));
+    let _window = OwnWindow(app);
+    WebviewWindowBuilder::new(app, LABEL, WebviewUrl::CustomProtocol(url))
         .visible(false)
         .on_page_load(move |window, payload| {
             if payload.event() != PageLoadEvent::Finished {
                 return;
             }
-            let Some((job, tx)) = start.lock().unwrap_or_else(|e| e.into_inner()).take() else {
+            let Some((job, loaded, tx)) = start.lock().unwrap_or_else(|e| e.into_inner()).take()
+            else {
                 return;
             };
+            // Fails only when render() stopped waiting, and then nobody needs the answer.
+            let _ = loaded.send(());
             let done: Done = Box::new(move |result| {
-                // Fails only when render() stopped waiting, and then nobody needs the outcome.
                 let _ = tx.send(result);
             });
             let target = window.clone();
@@ -161,24 +228,10 @@ async fn render(app: &AppHandle, html: String, job: Job) -> Result<(), String> {
                 tracing::warn!("Couldn't reach the sheet's web view: {err}");
             }
         })
-        .build();
-    let result = match built {
-        Ok(_) => rx
-            .await
-            .unwrap_or_else(|_| Err("the sheet's window closed early".into())),
-        Err(err) => Err(err.to_string()),
-    };
-    app.state::<PendingSheet>()
-        .0
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .take();
-    if let Some(window) = app.get_webview_window(LABEL) {
-        // destroy, not close: closing a window only hides it while the tray icon is there. If
-        // it fails the window is already going away, and the next export finds it gone.
-        let _ = window.destroy();
-    }
-    result
+        .build()
+        .map_err(|e| e.to_string())?;
+    within(Some(LIMIT), loaded_rx, "loading the sheet").await?;
+    within(limit, rx, "exporting the sheet").await?
 }
 
 #[cfg(target_os = "linux")]
@@ -193,8 +246,16 @@ fn run(_window: &WebviewWindow, webview: PlatformWebview, job: Job, done: Done) 
         Ok(uri) => uri,
         Err(err) => return done(Err(err.to_string())),
     };
+    // GTK names its file printer in the user's language, and the web view finds the printer by
+    // that name: ask GTK's own translations (domain "gtk30") for it.
+    let printer = unsafe {
+        std::ffi::CStr::from_ptr(glib::ffi::g_dgettext(
+            c"gtk30".as_ptr(),
+            c"Print to File".as_ptr(),
+        ))
+    };
     let settings = gtk::PrintSettings::new();
-    settings.set_printer("Print to File");
+    settings.set_printer(&printer.to_string_lossy());
     settings.set(gtk::PRINT_SETTINGS_OUTPUT_FILE_FORMAT, Some("pdf"));
     settings.set(gtk::PRINT_SETTINGS_OUTPUT_URI, Some(&uri));
     let op = PrintOperation::new(&webview.inner());
@@ -371,6 +432,32 @@ fn run(window: &WebviewWindow, webview: PlatformWebview, job: Job, done: Done) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn one_export_at_a_time() {
+        let sheet = PendingSheet::default();
+        let first = sheet.claim().expect("nothing runs yet");
+        *sheet.html() = Some("sheet".into());
+        assert!(sheet.claim().is_none(), "a second export waits its turn");
+        drop(first);
+        assert!(
+            sheet.html().is_none(),
+            "an unloaded sheet doesn't stay behind"
+        );
+        assert!(sheet.claim().is_some(), "the next export may run");
+    }
+
+    #[test]
+    fn waiting_gives_up_after_the_limit() {
+        tauri::async_runtime::block_on(async {
+            let (_tx, rx) = oneshot::channel::<()>();
+            let waited = within(Some(Duration::from_millis(10)), rx, "loading the sheet").await;
+            assert_eq!(waited, Err("loading the sheet took too long".into()));
+            let (tx, rx) = oneshot::channel();
+            tx.send(7).unwrap();
+            assert_eq!(within(Some(LIMIT), rx, "x").await, Ok(7));
+        });
+    }
 
     #[test]
     fn default_file_name_is_safe_everywhere() {

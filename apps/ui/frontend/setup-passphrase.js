@@ -195,9 +195,14 @@ function renderFirstBackup(status) {
   } else if (result?.ok) {
     rows.push(row("ok", t("test_restore"), el("span", "muted", t("your_backup_works_body"))), row("ok", t("your_backup_works")));
   } else if (result) {
-    const again = button("btn secondary", t("try_again"), () => {
+    // Off while its request runs; on again once it settles, even if the row isn't rebuilt.
+    const again = button("btn secondary", t("try_again"), async () => {
       again.disabled = true;
-      checkRestore(id, { passphrase: savePassphrase, say: false });
+      try {
+        await checkRestore(id, { passphrase: savePassphrase, say: false });
+      } finally {
+        again.disabled = false;
+      }
     });
     rows.push(row("failed", t("restore_test_failed"), el("span", "muted", t("restore_test_failed_body")), again));
   } else if (!run && !saveStep.startError) {

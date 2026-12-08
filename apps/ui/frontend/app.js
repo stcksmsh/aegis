@@ -983,7 +983,7 @@ function cardMenu(d) {
       action();
     }, (needsDrive && !d.is_connected) || busy);
     b.setAttribute("role", "menuitem");
-    if (b.disabled) b.title = t("plug_in_the_drive_with_this_ba");
+    if (b.disabled) b.title = busy ? t("wait_until_this_backup_s_backu") : t("plug_in_the_drive_with_this_ba");
     return b;
   };
   const typed = (mode, title, body) => () => openModal({ title, body, mode, drive_id: d.drive_id, drive_label: name });
@@ -1963,9 +1963,11 @@ async function checkRestore(driveId, { passphrase = null, say = true } = {}) {
       uiAlert(out.detail || t("could_not_read_backups_from_th"), title);
       return;
     }
-    const { result } = await out.res.json();
+    const { result, skipped } = await out.res.json();
     if (!say) return;
-    if (!result) uiAlert(t("restore_check_nothing"), title);
+    if (skipped === "changed") uiAlert(t("restore_check_changed"), title);
+    else if (skipped === "stopped") uiAlert(t("restore_check_stopped"), title);
+    else if (!result) uiAlert(t("restore_check_nothing"), title);
     else if (result.ok) uiAlert(t("your_backup_works_body"), t("your_backup_works"));
     else uiAlert(t("restore_test_failed_body"), t("restore_test_failed"));
   } catch (_) {

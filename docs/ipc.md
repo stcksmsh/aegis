@@ -282,17 +282,20 @@ Response:
 Restores up to 3 files of the backup's newest snapshot from this computer (small ones from
 different folders, chosen at random) into a new folder under the system temp dir, compares them
 with the originals by SHA-256, deletes the folder and stores the result as
-`trusted_drives[].restore_test` (replacing the previous one). Files changed since the backup
-are skipped. A backup made on another computer has no originals here: its files are compared by
-size, and restic checks their contents while restoring. The agent runs the same check by itself
-after a backup's first backup.
+`trusted_drives[].restore_test` (replacing the previous one). Files changed since the backup,
+or while the check runs, are skipped. A backup made on another computer has no originals here:
+its files are compared by size, and restic checks their contents while restoring. The agent runs
+the same check by itself after a backup's first backup, and at startup removes check folders
+(`aegis-restore-test-*` directly under the temp dir) left by a check it didn't finish.
 
 Request: `{"drive_id": "...", "passphrase": "..."}` (`passphrase` optional, as for backups).
-Response, when the check is done: `{"result": {"epoch": 1796720400, "ok": true}}`; `result` is
-`null` when there was no unchanged file to check (nothing is stored then). `409` while a backup
-or check of this backup runs; a wrong or missing passphrase fails as for `/backup/run`.
-Unplugging the drive stops the check: the request fails with `400` "Plug in the drive…" and
-nothing is stored. A backup opened with Get files back gets its result in the response only.
+Response, when the check is done: `{"result": {"epoch": 1796720400, "ok": true}}`. When nothing
+was compared, `result` is `null`, nothing is stored, and `skipped` says why: `"no_files"` (the
+backup holds none), `"changed"` (every original changed since the backup) or `"stopped"` (the
+drive was unplugged or the check stopped). `409` while a backup, restore or check of this backup
+runs; a wrong or missing passphrase fails as for `/backup/run`. `500` "This computer has no
+room…" when the temp dir can't hold the files (nothing is stored: not a drive problem). A backup
+opened with Get files back gets its result in the response only.
 
 ## Recovery Kit
 `POST /v1/recovery-kit`

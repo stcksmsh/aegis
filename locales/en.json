@@ -442,5 +442,8 @@
   "check_restore_works": "Check that restore works",
   "checking_restore": "Checking…",
   "restore_works_checked": "Restore works · checked {{when}}",
-  "restore_check_nothing": "There are no files in this backup to check yet."
+  "restore_check_nothing": "There are no files in this backup to check yet.",
+  "restore_check_changed": "Your files changed since the last backup, so there was nothing to compare. Back up, then check again.",
+  "restore_check_stopped": "The check stopped before it finished, for example because the drive was unplugged. Plug it in and try again.",
+  "restore_check_local": "This computer has no room to get the files back for the check. Free up some space on this computer, then try again."
 }

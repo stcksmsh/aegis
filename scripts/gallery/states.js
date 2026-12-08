@@ -891,7 +891,7 @@ const states = [
       await ui.page.evaluate(() => {
         window.__TAURI__ = { core: { invoke: async () => "/home/user/Desktop" } };
       });
-      await mouseMenuItem(ui, 3);
+      await mouseMenuItem(ui, 4);
       await ui.see("#toast:not(.hidden)");
     },
   },
@@ -903,7 +903,7 @@ const states = [
       "POST /drives/discontinue": (body, api) => (body.drive_id === "b2" ? withoutB2(f, api) : undefined),
     }),
     go: async (ui) => {
-      await mouseMenuItem(ui, 4);
+      await mouseMenuItem(ui, 5);
       await ui.type("#modal-discontinue-input", "Work documents");
       await ui.click("#modal-confirm");
       await b2Gone(ui);
@@ -917,7 +917,7 @@ const states = [
       "POST /drives/delete-backup": (body, api) => (body.drive_id === "b2" ? withoutB2(f, api) : undefined),
     }),
     go: async (ui) => {
-      await mouseMenuItem(ui, 5);
+      await mouseMenuItem(ui, 6);
       await ui.type("#modal-discontinue-input", "Work documents");
       await ui.click("#modal-confirm");
       await b2Gone(ui);

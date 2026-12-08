@@ -10,6 +10,7 @@ use crate::keychain;
 use crate::logging::Redact;
 use crate::recovery::export_recovery_kit;
 use crate::restic::Restic;
+use crate::restore_test::{Checked, LocalProblem};
 use crate::state::{BackupProgress, DriveStatus, RunResult, SharedState};
 use crate::usb::resolve_device_for_mount;
 use anyhow::Context;
@@ -1434,8 +1435,12 @@ async fn start_backup(
 
 #[derive(Debug, Serialize)]
 struct RestoreTestResponse {
-    /// None: there was no unchanged file to compare.
+    /// None: nothing was compared; `skipped` says why.
     result: Option<RestoreTest>,
+    /// "no_files" (the backup holds none), "changed" (every original changed since the
+    /// backup) or "stopped" (unplugged or stopped).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    skipped: Option<&'static str>,
 }
 
 /// "Check that restore works" (restore_test.rs); answers when the check is done.
@@ -1444,14 +1449,13 @@ async fn test_restore(
     Json(req): Json<BackupRequest>,
 ) -> Result<Json<RestoreTestResponse>, (StatusCode, String)> {
     let config = { state.read().await.config.clone() };
-    let Some(drive) = config.restorable(&req.drive_id) else {
+    if config.restorable(&req.drive_id).is_none() {
         return Err((
             StatusCode::BAD_REQUEST,
             crate::i18n::t("this_drive_isn_t_set_up_in_aeg"),
         ));
-    };
+    }
     let mount = PathBuf::from(ensure_mounted_drive(&state, &req.drive_id).await?);
-    let repo_config = mount.join(&drive.repository_path).join("config");
     let passphrase = resolve_passphrase(&config, &req.drive_id, req.passphrase)?;
     {
         let mut guard = state.write().await;
@@ -1460,10 +1464,11 @@ async fn test_restore(
         }
         if guard.running_drive_ids.contains(&req.drive_id)
             || guard.restore_tests.contains_key(&req.drive_id)
+            || guard.restore_drive_id.as_deref() == Some(req.drive_id.as_str())
         {
             return Err((
                 StatusCode::CONFLICT,
-                crate::i18n::t("a_backup_to_this_drive_is_alre"),
+                crate::i18n::t("wait_until_this_backup_s_backu"),
             ));
         }
         guard
@@ -1478,8 +1483,15 @@ async fn test_restore(
         passphrase,
         None,
     ));
-    let result = match check.await {
-        Ok(Ok(result)) => result,
+    let checked = match check.await {
+        Ok(Ok(checked)) => checked,
+        Ok(Err(err)) if err.downcast_ref::<LocalProblem>().is_some() => {
+            error!("restore check: {}", Redact::new(err));
+            return Err((
+                StatusCode::INTERNAL_SERVER_ERROR,
+                crate::i18n::t("restore_check_local"),
+            ));
+        }
         Ok(Err(err)) => {
             return Err(restic_err(
                 err,
@@ -1493,14 +1505,13 @@ async fn test_restore(
             ))
         }
     };
-    // Nothing compared because the drive went away: say so, not "nothing to check".
-    if result.is_none() && !repo_config.exists() {
-        return Err((
-            StatusCode::BAD_REQUEST,
-            crate::i18n::t("plug_in_the_drive_with_this_ba"),
-        ));
-    }
-    Ok(Json(RestoreTestResponse { result }))
+    let (result, skipped) = match checked {
+        Checked::Done(result) => (Some(result), None),
+        Checked::NoFiles => (None, Some("no_files")),
+        Checked::Changed => (None, Some("changed")),
+        Checked::Stopped => (None, Some("stopped")),
+    };
+    Ok(Json(RestoreTestResponse { result, skipped }))
 }
 
 async fn list_snapshots(

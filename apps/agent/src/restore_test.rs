@@ -11,6 +11,7 @@ use rand::rngs::OsRng;
 use rand::seq::SliceRandom;
 use rand::Rng;
 use sha2::{Digest, Sha256};
+use std::collections::HashMap;
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -32,42 +33,71 @@ struct Picked {
     original: Option<PathBuf>,
 }
 
+/// What a check came to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Checked {
+    /// Files were compared; the result is recorded on the backup.
+    Done(RestoreTest),
+    /// The backup holds no files.
+    NoFiles,
+    /// Every original changed since the backup (or can't be read): nothing to compare.
+    Changed,
+    /// The drive was unplugged or the check was stopped.
+    Stopped,
+}
+
+/// A check that failed because of this computer (no room in its temp folder), not the drive.
+#[derive(Debug)]
+pub struct LocalProblem;
+
+impl std::fmt::Display for LocalProblem {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("the restore check could not write to this computer's temp folder")
+    }
+}
+
+/// What the files in a backup came to.
+#[derive(Debug, PartialEq, Eq)]
+enum Found {
+    Compared(bool),
+    NoFiles,
+    Changed,
+}
+
 /// Runs the check on backup `drive_id`, whose entry in `restore_tests` the caller added; records
 /// the result on the backup and removes the entry. `snapshot`: the version to check (None: the
-/// newest one of this computer, else the newest). Ok(None): nothing was compared (no files, all
-/// changed since, or the drive was unplugged or the check stopped).
+/// newest one of this computer, else the newest). Err with LocalProblem: nothing recorded.
 pub async fn run(
     state: SharedState,
     drive_id: String,
     mount: PathBuf,
     passphrase: String,
     snapshot: Option<String>,
-) -> anyhow::Result<Option<RestoreTest>> {
-    let cancel = state
-        .read()
-        .await
-        .restore_tests
-        .get(&drive_id)
-        .cloned()
-        .unwrap_or_default();
+) -> anyhow::Result<Checked> {
+    let Some(cancel) = state.read().await.restore_tests.get(&drive_id).cloned() else {
+        return Ok(Checked::Stopped);
+    };
     let outcome = check_backup(&state, &drive_id, &mount, &passphrase, snapshot, &cancel).await;
     let mut guard = state.write().await;
-    guard.restore_tests.remove(&drive_id);
+    release(&mut guard.restore_tests, &drive_id, &cancel);
     let ok = match outcome {
-        Ok(Some(Ok(ok))) => Some(ok),
+        Ok(Some(Ok(Found::Compared(ok)))) => ok,
+        Ok(Some(Ok(Found::NoFiles))) => return Ok(Checked::NoFiles),
+        Ok(Some(Ok(Found::Changed))) => {
+            info!("restore check: every original changed since the backup");
+            return Ok(Checked::Changed);
+        }
         Ok(Some(Err(err))) => {
-            if err.to_string() == crate::restic::WRONG_PASSPHRASE {
+            if err.to_string() == crate::restic::WRONG_PASSPHRASE
+                || err.downcast_ref::<LocalProblem>().is_some()
+            {
                 return Err(err);
             }
             warn!("restore check failed: {}", Redact::new(err));
-            Some(false)
+            false
         }
-        Ok(None) => None,
+        Ok(None) => return Ok(Checked::Stopped),
         Err(err) => return Err(err),
-    };
-    let Some(ok) = ok else {
-        info!("restore check: nothing compared");
-        return Ok(None);
     };
     info!("restore check: ok={ok}");
     let result = RestoreTest {
@@ -88,11 +118,48 @@ pub async fn run(
     } else if let Some(drive) = guard.config.restore_drives.get_mut(&drive_id) {
         drive.restore_test = Some(result);
     }
-    Ok(Some(result))
+    Ok(Checked::Done(result))
 }
 
-/// Err: the check couldn't start. Ok(None): nothing to report. Ok(Some(Err)): reading the backup
-/// failed while the drive stayed plugged in.
+/// Removes the check's mark on `drive_id` unless it is no longer its own: whoever stops a check
+/// (unplug, forget) cancels its token and removes the mark, and a newer check may have set one
+/// since.
+fn release(
+    tests: &mut HashMap<String, CancellationToken>,
+    drive_id: &str,
+    mine: &CancellationToken,
+) {
+    if !mine.is_cancelled() {
+        tests.remove(drive_id);
+    }
+}
+
+/// Removes check folders an agent left behind when it stopped mid-check: only folders directly
+/// under `dir` whose name starts with DIR_PREFIX.
+pub fn sweep_leftovers(dir: &Path) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let ours = entry
+            .file_name()
+            .to_str()
+            .is_some_and(|n| n.starts_with(DIR_PREFIX));
+        // file_type doesn't follow links: a link named like ours is left alone.
+        if ours && entry.file_type().is_ok_and(|t| t.is_dir()) {
+            if let Err(err) = std::fs::remove_dir_all(entry.path()) {
+                warn!(
+                    "could not remove restore check folder {}: {err}",
+                    entry.path().display()
+                );
+            }
+        }
+    }
+}
+
+/// Err: the check couldn't start. Ok(None): the drive was unplugged or the check stopped.
+/// Ok(Some(Err)): reading the backup failed while the drive stayed plugged in, or this computer
+/// had no room (LocalProblem).
 async fn check_backup(
     state: &SharedState,
     drive_id: &str,
@@ -100,7 +167,7 @@ async fn check_backup(
     passphrase: &str,
     snapshot: Option<String>,
     cancel: &CancellationToken,
-) -> anyhow::Result<Option<anyhow::Result<bool>>> {
+) -> anyhow::Result<Option<anyhow::Result<Found>>> {
     // Never next to a backup on the same drive.
     let _turn = crate::backup::drive_turn(mount).lock_owned().await;
     let config = state.read().await.config.clone();
@@ -119,10 +186,8 @@ async fn check_backup(
     .await;
     let unplugged = cancel.is_cancelled() || !repo.join("config").exists();
     Ok(match outcome {
-        Ok(None) => None,
-        Err(_) if unplugged => None,
-        Ok(Some(ok)) => Some(Ok(ok)),
-        Err(err) => Some(Err(err)),
+        _ if unplugged => None,
+        found => Some(found),
     })
 }
 
@@ -133,7 +198,7 @@ async fn check(
     snapshot: Option<&str>,
     made_here: bool,
     cancel: &CancellationToken,
-) -> anyhow::Result<Option<bool>> {
+) -> anyhow::Result<Found> {
     let snapshots = restic.snapshots(repo, passphrase).await?;
     let found = match snapshot {
         Some(id) => snapshots.iter().find(|s| s.id.starts_with(id)),
@@ -144,23 +209,27 @@ async fn check(
             .or(snapshots.last()),
     };
     let Some(snap) = found else {
-        return Ok(None);
+        return Ok(Found::NoFiles);
     };
     let files = restic.ls_files(repo, passphrase, &snap.id).await?;
+    if files.is_empty() {
+        return Ok(Found::NoFiles);
+    }
     let picked = tokio::task::spawn_blocking(move || pick(files, made_here))
         .await
         .context("pick files")?;
     if picked.is_empty() {
-        return Ok(None);
+        return Ok(Found::Changed);
     }
     let subfolder = restore_subfolder(&snap.paths);
     let includes: Vec<String> = picked.iter().map(|p| p.entry.path.clone()).collect();
-    restore_and_compare(picked, subfolder, |dir| async move {
+    let compared = restore_and_compare(picked, subfolder, |dir| async move {
         restic
             .restore_cancellable(repo, passphrase, &snap.id, &dir, &includes, cancel.clone())
             .await
     })
-    .await
+    .await?;
+    Ok(compared.map_or(Found::Changed, Found::Compared))
 }
 
 /// Up to PICK files, chosen at random with the OS's randomness: small ones first, from
@@ -215,7 +284,8 @@ fn unchanged(path: &Path, file: &BrowseEntry) -> bool {
 }
 
 /// Restores into a new folder under the temp folder (via `restore`), compares, and removes the
-/// folder whatever happened. Ok(None): no file could be compared.
+/// folder whatever happened. Ok(None): no file could be compared. A folder that can't be made, or
+/// a restore that ran out of room on this computer, is a LocalProblem.
 async fn restore_and_compare<F, Fut>(
     picked: Vec<Picked>,
     subfolder: Option<String>,
@@ -226,7 +296,9 @@ where
     Fut: Future<Output = anyhow::Result<()>>,
 {
     let dir = std::env::temp_dir().join(format!("{DIR_PREFIX}{:016x}", OsRng.gen::<u64>()));
-    std::fs::create_dir(&dir).context("create restore check folder")?;
+    std::fs::create_dir(&dir)
+        .context("create restore check folder")
+        .context(LocalProblem)?;
     let outcome = match restore(dir.clone()).await {
         Ok(()) => {
             let at = dir.clone();
@@ -234,6 +306,7 @@ where
                 .await
                 .context("compare files")
         }
+        Err(err) if out_of_room(&err) => Err(err.context(LocalProblem)),
         Err(err) => Err(err),
     };
     if let Err(err) = std::fs::remove_dir_all(&dir) {
@@ -245,8 +318,16 @@ where
     outcome
 }
 
+/// Restic's (Go's) words for a full disk on Linux, macOS and Windows. Only the temp folder is
+/// written during a check, so a full disk is this computer's.
+fn out_of_room(err: &anyhow::Error) -> bool {
+    let text = format!("{err:#}").to_lowercase();
+    text.contains("no space left on device") || text.contains("not enough space on the disk")
+}
+
 /// Compares each restored file with its original (or, without one, its recorded size). An
-/// original that can't be read is left out. None: nothing was compared.
+/// original that can't be read, or that changed while the check ran, is left out. None: nothing
+/// was compared.
 fn compare(dir: &Path, picked: &[Picked], subfolder: Option<&str>) -> Option<bool> {
     let mut compared = false;
     for p in picked {
@@ -259,6 +340,10 @@ fn compare(dir: &Path, picked: &[Picked], subfolder: Option<&str>) -> Option<boo
                 let Ok(want) = sha256(original) else {
                     continue;
                 };
+                // Changed since it was picked: its hash says nothing about the drive.
+                if !unchanged(original, &p.entry) {
+                    continue;
+                }
                 sha256(&restored).is_ok_and(|got| got == want)
             }
             None => std::fs::metadata(&restored).is_ok_and(|m| Some(m.len()) == p.entry.size),
@@ -346,24 +431,47 @@ mod tests {
         }
     }
 
-    /// Restores `content` as the copy of an original holding "hello"; returns the outcome and
-    /// whether the check's folder is still there afterwards.
-    async fn check_with(content: Option<&'static [u8]>) -> (anyhow::Result<Option<bool>>, bool) {
-        let work = std::env::temp_dir().join(format!("aegis-rt-unit-{}", OsRng.gen::<u64>()));
+    /// The time the originals in these tests were backed up with.
+    const BACKED_UP: &str = "2026-12-08T10:00:00+01:00";
+
+    fn set_mtime(path: &Path, epoch: u64) {
+        let file = std::fs::File::options().write(true).open(path).unwrap();
+        file.set_modified(UNIX_EPOCH + std::time::Duration::from_secs(epoch))
+            .unwrap();
+    }
+
+    fn scratch() -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("aegis-rt-unit-{}", OsRng.gen::<u64>()));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// Restores `content` as the copy of an original holding "hello" (Err: the restore fails
+    /// with that message); `edit`: the original changes while the check runs. Returns the
+    /// outcome and whether the check's folder is still there afterwards.
+    async fn check_with(
+        content: Result<&'static [u8], &'static str>,
+        edit: bool,
+    ) -> (anyhow::Result<Option<bool>>, bool) {
+        let work = scratch();
         std::fs::create_dir_all(work.join("Docs")).unwrap();
         let original = work.join("Docs").join("a.txt");
         std::fs::write(&original, b"hello").unwrap();
+        set_mtime(&original, 1_796_720_400);
+        let mut entry = file("/home/u/Docs/a.txt", 5);
+        entry.mtime = Some(BACKED_UP.to_string());
         let picked = vec![Picked {
-            entry: file("/home/u/Docs/a.txt", 5),
-            original: Some(original),
+            entry,
+            original: Some(original.clone()),
         }];
         let used = Arc::new(Mutex::new(None));
         let seen = used.clone();
         let outcome = restore_and_compare(picked, Some("/home/u".into()), |dir| async move {
             *seen.lock().unwrap() = Some(dir.clone());
-            let Some(content) = content else {
-                anyhow::bail!("the drive could not be read");
-            };
+            if edit {
+                std::fs::write(&original, b"hellO").unwrap();
+            }
+            let content = content.map_err(|e| anyhow::anyhow!("restic failed: {e}"))?;
             std::fs::create_dir_all(dir.join("Docs"))?;
             std::fs::write(dir.join("Docs").join("a.txt"), content)?;
             Ok(())
@@ -377,15 +485,64 @@ mod tests {
 
     #[tokio::test]
     async fn mismatch_is_a_problem_and_the_folder_is_always_removed() {
-        let (outcome, left) = check_with(Some(b"hellO")).await;
+        let (outcome, left) = check_with(Ok(b"hellO"), false).await;
         assert_eq!(outcome.unwrap(), Some(false));
         assert!(!left);
-        let (outcome, left) = check_with(Some(b"hello")).await;
+        let (outcome, left) = check_with(Ok(b"hello"), false).await;
         assert_eq!(outcome.unwrap(), Some(true));
         assert!(!left);
-        let (outcome, left) = check_with(None).await;
-        assert!(outcome.is_err());
+        let (outcome, left) = check_with(Err("the drive could not be read"), false).await;
+        let err = outcome.unwrap_err();
+        assert!(err.downcast_ref::<LocalProblem>().is_none());
         assert!(!left);
+    }
+
+    #[tokio::test]
+    async fn an_original_changed_during_the_check_is_skipped_not_failed() {
+        let (outcome, left) = check_with(Ok(b"hello"), true).await;
+        assert_eq!(outcome.unwrap(), None);
+        assert!(!left);
+    }
+
+    #[tokio::test]
+    async fn a_full_disk_here_is_this_computers_problem() {
+        let (outcome, left) = check_with(Err("write a.txt: no space left on device"), false).await;
+        assert!(outcome
+            .unwrap_err()
+            .downcast_ref::<LocalProblem>()
+            .is_some());
+        assert!(!left);
+    }
+
+    #[test]
+    fn a_stopped_check_leaves_a_newer_checks_mark() {
+        let mut tests = HashMap::new();
+        let old = CancellationToken::new();
+        tests.insert("b1".to_string(), old.clone());
+        // Unplugged: the mark is removed and its check told to stop; then a new check starts.
+        tests.remove("b1").unwrap().cancel();
+        let new = CancellationToken::new();
+        tests.insert("b1".to_string(), new.clone());
+        release(&mut tests, "b1", &old);
+        assert!(tests.contains_key("b1"));
+        release(&mut tests, "b1", &new);
+        assert!(!tests.contains_key("b1"));
+    }
+
+    #[test]
+    fn sweep_removes_only_check_folders() {
+        let dir = scratch();
+        let ours = dir.join(format!("{DIR_PREFIX}0123"));
+        std::fs::create_dir_all(ours.join("Docs")).unwrap();
+        std::fs::write(ours.join("Docs").join("a.txt"), b"x").unwrap();
+        let file_like_ours = dir.join(format!("{DIR_PREFIX}file"));
+        std::fs::write(&file_like_ours, b"x").unwrap();
+        let other = dir.join("aegis-other");
+        std::fs::create_dir(&other).unwrap();
+        sweep_leftovers(&dir);
+        let left = (ours.exists(), file_like_ours.exists(), other.exists());
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(left, (false, true, true));
     }
 
     #[test]

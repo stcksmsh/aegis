@@ -46,6 +46,7 @@ pub async fn run(kit_dir: Option<std::path::PathBuf>) -> anyhow::Result<()> {
     info!("Aegis agent starting");
     let config = AgentConfig::load().context("load config")?;
     i18n::set_language(config.language.as_deref());
+    restore_test::sweep_leftovers(&std::env::temp_dir());
     if Restic::resolve(config.restic_path.as_deref()).is_err() {
         warn!("Restic not available; backups will fail until restic is installed or bundled.");
     }

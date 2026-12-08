@@ -46,7 +46,6 @@ pub async fn run(kit_dir: Option<std::path::PathBuf>) -> anyhow::Result<()> {
     info!("Aegis agent starting");
     let config = AgentConfig::load().context("load config")?;
     i18n::set_language(config.language.as_deref());
-    restore_test::sweep_leftovers(&std::env::temp_dir());
     if Restic::resolve(config.restic_path.as_deref()).is_err() {
         warn!("Restic not available; backups will fail until restic is installed or bundled.");
     }
@@ -54,6 +53,8 @@ pub async fn run(kit_dir: Option<std::path::PathBuf>) -> anyhow::Result<()> {
     let listener = tokio::net::TcpListener::bind(API_ADDR)
         .await
         .with_context(|| format!("bind {}", API_ADDR))?;
+    // Only the agent owning the port may sweep: another one (the service) may be mid-check.
+    restore_test::sweep_leftovers(&std::env::temp_dir());
     let watcher = usb::build_watcher().context("init usb watcher")?;
     let usb_state = state.clone();
     tokio::spawn(async move {

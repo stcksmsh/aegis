@@ -283,6 +283,15 @@ fn unchanged(path: &Path, file: &BrowseEntry) -> bool {
     meta.is_file() && Some(meta.len()) == file.size && recorded.is_some() && recorded == modified
 }
 
+/// Makes `dir` readable by this user only where the temp folder is shared (Linux `/tmp`), so
+/// others can't list the restored file names.
+fn private_dir(dir: &Path) -> std::io::Result<()> {
+    let mut builder = std::fs::DirBuilder::new();
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    builder.create(dir)
+}
+
 /// Restores into a new folder under the temp folder (via `restore`), compares, and removes the
 /// folder whatever happened. Ok(None): no file could be compared. A folder that can't be made, or
 /// a restore that ran out of room on this computer, is a LocalProblem.
@@ -296,7 +305,7 @@ where
     Fut: Future<Output = anyhow::Result<()>>,
 {
     let dir = std::env::temp_dir().join(format!("{DIR_PREFIX}{:016x}", OsRng.gen::<u64>()));
-    std::fs::create_dir(&dir)
+    private_dir(&dir)
         .context("create restore check folder")
         .context(LocalProblem)?;
     let outcome = match restore(dir.clone()).await {
@@ -527,6 +536,18 @@ mod tests {
         assert!(tests.contains_key("b1"));
         release(&mut tests, "b1", &new);
         assert!(!tests.contains_key("b1"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn check_folder_is_owner_only() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = scratch();
+        let check = dir.join("check");
+        private_dir(&check).unwrap();
+        let mode = std::fs::metadata(&check).unwrap().permissions().mode() & 0o777;
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(mode, 0o700);
     }
 
     #[test]

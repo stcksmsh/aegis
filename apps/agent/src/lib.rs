@@ -15,6 +15,7 @@ mod passphrase;
 mod recovery;
 mod restic;
 mod restore_only;
+mod restore_test;
 mod retention;
 mod sheet;
 mod state;

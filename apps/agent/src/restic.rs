@@ -503,6 +503,45 @@ impl Restic {
         Ok(entries)
     }
 
+    /// Every regular file in a snapshot, at any depth, with the size and modification time
+    /// it was backed up with.
+    pub async fn ls_files(
+        &self,
+        repo: &Path,
+        passphrase: &str,
+        snapshot_id: &str,
+    ) -> anyhow::Result<Vec<BrowseEntry>> {
+        check_snapshot_id(snapshot_id)?;
+        let output = self
+            .run_capture(
+                repo,
+                passphrase,
+                &[
+                    "ls".to_string(),
+                    "--json".to_string(),
+                    snapshot_id.to_string(),
+                ],
+            )
+            .await?;
+        Ok(String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .filter_map(|line| serde_json::from_str::<ResticLsNode>(line.trim()).ok())
+            .filter(|node| {
+                node.struct_type.as_deref() == Some("node")
+                    && node.node_type.as_deref() == Some("file")
+            })
+            .filter_map(|node| {
+                Some(BrowseEntry {
+                    name: node.name?,
+                    path: node.path?,
+                    entry_type: "file".to_string(),
+                    size: node.size,
+                    mtime: node.mtime,
+                })
+            })
+            .collect())
+    }
+
     /// Starting point for browsing a snapshot: the backed-up folders' common parent
     /// (so the root shows "Documents", "Pictures", ...), or the snapshot root if there's none.
     pub fn browse_root(paths: &[String]) -> String {
@@ -599,7 +638,7 @@ impl Restic {
 
 /// Common parent of snapshot `paths`, in restic's tree form (`C:\\x` → `/C/x`).
 /// None if it would be the root (nothing to strip).
-fn restore_subfolder(paths: &[String]) -> Option<String> {
+pub(crate) fn restore_subfolder(paths: &[String]) -> Option<String> {
     let mut common: Option<Vec<String>> = None;
     for path in paths {
         let tree = to_tree_path(path);

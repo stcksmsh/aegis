@@ -42,6 +42,7 @@ pub(crate) async fn open(
         last_backup_snapshot_id: None,
         backup_sources: None,
         file_counts: Default::default(),
+        restore_test: None,
         extra: Default::default(),
     };
     guard.config.restore_drives.insert(id.clone(), entry);
@@ -59,6 +60,11 @@ pub(crate) fn forget(state: &mut AgentRuntimeState) {
     if restoring {
         state.restore_drive_id = None;
         if let Some(cancel) = state.restore_cancel_token.take() {
+            cancel.cancel();
+        }
+    }
+    for id in state.config.restore_drives.keys() {
+        if let Some(cancel) = state.restore_tests.remove(id) {
             cancel.cancel();
         }
     }

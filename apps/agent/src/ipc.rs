@@ -1,6 +1,6 @@
 use crate::backup::run_backup;
 use crate::config::sanitize_label;
-use crate::config::{AgentConfig, BackupSource, TrustedDrive};
+use crate::config::{AgentConfig, BackupSource, RestoreTest, TrustedDrive};
 use crate::devices;
 use crate::drive::{
     create_instance, ensure_writable_format, read_instance, read_marker, register_instance,
@@ -52,6 +52,9 @@ struct TrustedDriveSummary {
     backup_source_labels: Vec<String>,
     /// Full sources (label + path) for UI display and open-folder.
     backup_sources: Vec<BackupSource>,
+    /// Result of its last restore check; None if never checked.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    restore_test: Option<RestoreTest>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -73,6 +76,8 @@ struct StatusResponse {
     running: bool,
     /// Drive IDs with a backup in progress (enables UI to show per-drive state).
     running_drive_ids: Vec<String>,
+    /// Backups whose restore check is running.
+    restore_test_drive_ids: Vec<String>,
     restic_available: bool,
     config: ConfigSummary,
     trusted_drives: Vec<TrustedDriveSummary>,
@@ -520,6 +525,7 @@ pub async fn serve(listener: tokio::net::TcpListener, state: SharedState) -> any
         .route("/v1/snapshots/browse", post(browse_snapshot))
         .route("/v1/restore", post(restore_snapshot))
         .route("/v1/restore/cancel", post(cancel_restore))
+        .route("/v1/restore/test", post(test_restore))
         .route("/v1/recovery-kit", post(export_recovery))
         .route("/v1/drives/eject", post(eject_drive))
         .route("/v1/drives/discontinue", post(discontinue_drive))
@@ -688,6 +694,7 @@ async fn get_status(State(state): State<SharedState>) -> Json<StatusResponse> {
                 last_backup_epoch: d.last_backup_epoch,
                 backup_source_labels,
                 backup_sources,
+                restore_test: d.restore_test,
             }
         })
         .collect();
@@ -706,6 +713,7 @@ async fn get_status(State(state): State<SharedState>) -> Json<StatusResponse> {
         last_run: guard.last_run.clone(),
         running: !guard.running_drive_ids.is_empty(),
         running_drive_ids: guard.running_drive_ids.iter().cloned().collect(),
+        restore_test_drive_ids: guard.restore_tests.keys().cloned().collect(),
         restic_available,
         config: summary,
         trusted_drives,
@@ -1015,6 +1023,7 @@ async fn setup_drive(
             .as_ref()
             .map(|k| k.file_counts.clone())
             .unwrap_or_default(),
+        restore_test: known.as_ref().and_then(|k| k.restore_test),
         extra: known.map(|k| k.extra).unwrap_or_default(),
     };
     guard
@@ -1421,6 +1430,77 @@ async fn start_backup(
     Ok(Json(BackupStartResponse {
         status: "started".to_string(),
     }))
+}
+
+#[derive(Debug, Serialize)]
+struct RestoreTestResponse {
+    /// None: there was no unchanged file to compare.
+    result: Option<RestoreTest>,
+}
+
+/// "Check that restore works" (restore_test.rs); answers when the check is done.
+async fn test_restore(
+    State(state): State<SharedState>,
+    Json(req): Json<BackupRequest>,
+) -> Result<Json<RestoreTestResponse>, (StatusCode, String)> {
+    let config = { state.read().await.config.clone() };
+    let Some(drive) = config.restorable(&req.drive_id) else {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            crate::i18n::t("this_drive_isn_t_set_up_in_aeg"),
+        ));
+    };
+    let mount = PathBuf::from(ensure_mounted_drive(&state, &req.drive_id).await?);
+    let repo_config = mount.join(&drive.repository_path).join("config");
+    let passphrase = resolve_passphrase(&config, &req.drive_id, req.passphrase)?;
+    {
+        let mut guard = state.write().await;
+        if guard.update_hold {
+            return Err(updating());
+        }
+        if guard.running_drive_ids.contains(&req.drive_id)
+            || guard.restore_tests.contains_key(&req.drive_id)
+        {
+            return Err((
+                StatusCode::CONFLICT,
+                crate::i18n::t("a_backup_to_this_drive_is_alre"),
+            ));
+        }
+        guard
+            .restore_tests
+            .insert(req.drive_id.clone(), CancellationToken::new());
+    }
+    // In its own task, so the check still cleans up if the app stops waiting.
+    let check = tokio::spawn(crate::restore_test::run(
+        state.clone(),
+        req.drive_id.clone(),
+        mount,
+        passphrase,
+        None,
+    ));
+    let result = match check.await {
+        Ok(Ok(result)) => result,
+        Ok(Err(err)) => {
+            return Err(restic_err(
+                err,
+                &crate::i18n::t("could_not_read_backups_from_th"),
+            ))
+        }
+        Err(_) => {
+            return Err((
+                StatusCode::INTERNAL_SERVER_ERROR,
+                crate::i18n::t("could_not_read_backups_from_th"),
+            ))
+        }
+    };
+    // Nothing compared because the drive went away: say so, not "nothing to check".
+    if result.is_none() && !repo_config.exists() {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            crate::i18n::t("plug_in_the_drive_with_this_ba"),
+        ));
+    }
+    Ok(Json(RestoreTestResponse { result }))
 }
 
 async fn list_snapshots(

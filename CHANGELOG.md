@@ -10,6 +10,8 @@
 - Setting up a backup suggests a passphrase of four random words (Suggest another gives new ones; you can still type your own). The last step shows it on the passphrase sheet to print, and Finish waits until you tick that you have saved it. The first backup starts right away, while you save the passphrase.
 - The passphrase sheet can be saved as a PDF file: Save as PDF… next to Print… suggests your Documents folder and a file name, and says where it saved it. On Mac, Print… opens the system print panel.
 
+- After the first backup, Aegis gets a few files back from the drive and compares them with yours, then says **Your backup works** (or that something is wrong). Run the check again anytime from the backup's ⋯ menu: **Check that restore works**.
+
 ## 1.0.1 (2026-12-06)
 
 - Aegis speaks Swedish. More languages appear as soon as volunteers finish translating them.

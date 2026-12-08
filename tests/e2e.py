@@ -103,6 +103,26 @@ def main():
     print("  last_run:", last)
     assert last["status"] == "Success", last
 
+    step("test restore after the first backup")
+    def tested():
+        st = call("GET", "/status")
+        mine = next(d for d in st["trusted_drives"] if d["drive_id"] == drive_id)
+        return not st["restore_test_drive_ids"] and mine.get("restore_test")
+    first = wait_for("test restore", tested, 120)
+    assert first["ok"] is True, first
+    temps = {tempfile.gettempdir()} | {os.environ[v] for v in ("TMP", "TEMP", "TMPDIR") if os.environ.get(v)}
+    left = [n for t in temps if os.path.isdir(t) for n in os.listdir(t) if n.startswith("aegis-restore-test-")]
+    assert not left, left
+
+    step("check that restore works, on demand")
+    time.sleep(1.1)
+    again = call("POST", "/restore/test", {"drive_id": drive_id, "passphrase": PASS})["result"]
+    assert again["ok"] is True and again["epoch"] > first["epoch"], again
+    mine = next(d for d in call("GET", "/status")["trusted_drives"] if d["drive_id"] == drive_id)
+    assert mine["restore_test"] == again, mine
+    left = [n for t in temps if os.path.isdir(t) for n in os.listdir(t) if n.startswith("aegis-restore-test-")]
+    assert not left, left
+
     step("snapshots + stats")
     snaps = call("POST", "/snapshots", {"drive_id": drive_id, "passphrase": PASS})["snapshots"]
     assert len(snaps) == 1, snaps

@@ -54,7 +54,8 @@ function fixtures(lang) {
   const DEFAULT_FOLDERS = ["Documents", "Pictures", "Desktop"];
 
   // One backup as GET /status lists it (TrustedDriveSummary).
-  const backup = (id, label, { connected = false, last = NOW - 2 * DAY, folders = DEFAULT_FOLDERS } = {}) => {
+  // `test`: the result of its last restore check ({ epoch, ok }), if any.
+  const backup = (id, label, { connected = false, last = NOW - 2 * DAY, folders = DEFAULT_FOLDERS, test = null } = {}) => {
     const sources = folders.map((f) =>
       DEFAULT_FOLDERS.includes(f)
         ? { label: t(f.toLowerCase()), path: `~/${f}` }
@@ -67,6 +68,7 @@ function fixtures(lang) {
       last_backup_epoch: last,
       backup_source_labels: sources.map((s) => s.label),
       backup_sources: sources,
+      ...(test ? { restore_test: test } : {}),
     };
   };
 
@@ -98,8 +100,8 @@ function fixtures(lang) {
 
   // GET /status. `newDrive`: a USB drive is plugged in that Aegis hasn't set up. `free`: free
   // bytes on the plugged-in drive (of 30.8 GB). `unknown`: backups on the plugged-in drive made
-  // on another computer.
-  const status = ({ backups = [], firstRun = false, newDrive = false, running = {}, lastRun = null, language = null, free = 18.2e9, unknown = 0 } = {}) => {
+  // on another computer. `checking`: backups whose restore check is running.
+  const status = ({ backups = [], firstRun = false, newDrive = false, running = {}, lastRun = null, language = null, free = 18.2e9, unknown = 0, checking = [] } = {}) => {
     const here = backups.filter((b) => b.is_connected);
     const drive = here.length
       ? {
@@ -132,6 +134,7 @@ function fixtures(lang) {
       last_run: lastRun,
       running: Object.keys(running).length > 0,
       running_drive_ids: Object.keys(running),
+      restore_test_drive_ids: checking,
       restic_available: true,
       config: {
         backup_sources: DEFAULT_FOLDERS.map((f) => t(f.toLowerCase())),
@@ -280,6 +283,28 @@ const firstBackup = (f, passphrase, extra = {}) => (body, api) => {
   });
   return {};
 };
+// First run whose first backup has just finished: its restore check is running (`test` null) or
+// done with `test`. The backup request must carry the suggested passphrase, as in firstBackup.
+const firstRunChecked = (f, test) => ({
+  ...firstRun(f),
+  "POST /backup/run": (body, api) => {
+    if (JSON.stringify(body) !== JSON.stringify({ drive_id: "b1", passphrase: SUGGESTED[0] })) return undefined;
+    api["GET /status"] = f.status({
+      backups: [f.backup("b1", "Family laptop", { connected: true, last: NOW - 60, test })],
+      lastRun: f.run("Success", f.t("everything_saved"), 60),
+      checking: test ? [] : ["b1"],
+    });
+    return {};
+  },
+});
+// Step 4 with the first backup done: Drive prepared, First backup, then the restore check rows.
+async function reachCheckRows(ui) {
+  await setupPassphrase(ui);
+  await ui.click("#setup-next");
+  await textIs(ui, "#setup-save:not(.hidden) #sheet-preview-pass", SUGGESTED[0]);
+  await ui.see("#done-progress .done-row.ok:nth-child(2)");
+}
+
 // One backup already, a new stick plugged in: what Add backup opens on.
 const oneBackup = (f) => ({
   "GET /status": f.status({ backups: [f.backup("b1", "Family laptop", { last: NOW - 2 * DAY })], newDrive: true }),
@@ -513,6 +538,31 @@ const states = [
       }),
     }),
     go: (ui) => ui.see(".backup-card.problem .badge.danger"),
+  },
+  {
+    // Its files didn't come back right in the last restore check: a problem card whose Try
+    // again runs the check again.
+    name: "home-restore-check-failed",
+    api: (f) => ({
+      "GET /status": f.status({
+        backups: [f.backup("b1", "Family laptop", { connected: true, last: NOW - 3600, test: { epoch: NOW - 3000, ok: false } })],
+        lastRun: f.run("Success", f.t("everything_saved"), 3600),
+      }),
+      "GET /devices": f.usb(),
+    }),
+    go: async (ui) => {
+      await ui.see(".backup-card.problem .badge.danger");
+      await ui.see(".backup-card.problem .card-actions .btn.primary:not([disabled])");
+    },
+  },
+  {
+    // The last restore check passed: the card says so, also after a restart.
+    name: "home-restore-works",
+    api: (f) => ({
+      "GET /status": upToDate(f, { backups: [f.backup("b1", "Family laptop", { connected: true, last: NOW - 3600, test: { epoch: NOW - 3000, ok: true } })] }),
+      "GET /devices": f.usb(),
+    }),
+    go: (ui) => ui.see(".backup-card.ready .badge.ok"),
   },
   {
     // Two backups on one drive; the failed run is the second one's. Fails if the cards ignore
@@ -926,6 +976,50 @@ const states = [
       await ui.click('.backup-card[data-drive-id="b2"] .card-actions .btn.secondary');
       await ui.click("#load-snapshots");
       await ui.see(".snapshot-item");
+    },
+  },
+  {
+    // The first backup finished and the restore check runs: Test restore is busy, last.
+    name: "setup-test-restore-running",
+    api: (f) => firstRunChecked(f, null),
+    go: async (ui) => {
+      await reachCheckRows(ui);
+      await ui.see("#done-progress .done-row.busy:nth-child(3):last-child");
+    },
+  },
+  {
+    // The restore check passed: a done Test restore row, then Your backup works.
+    name: "setup-backup-works",
+    api: (f) => firstRunChecked(f, { epoch: NOW, ok: true }),
+    go: async (ui) => {
+      await reachCheckRows(ui);
+      await ui.see("#done-progress .done-row.ok:nth-child(3)");
+      await ui.see("#done-progress .done-row.ok:nth-child(4):last-child");
+    },
+  },
+  {
+    // The restore check failed: a problem row whose Try again runs the check again, with the
+    // passphrase just chosen (any other request fails the state), and the row turns busy.
+    name: "setup-test-restore-problem",
+    api: (f) => ({
+      ...firstRunChecked(f, { epoch: NOW, ok: false }),
+      "POST /restore/test": (body, api) => {
+        if (JSON.stringify(body) !== JSON.stringify({ drive_id: "b1", passphrase: SUGGESTED[0] })) return undefined;
+        api["GET /status"] = f.status({
+          backups: [f.backup("b1", "Family laptop", { connected: true, last: NOW - 60 })],
+          lastRun: f.run("Success", f.t("everything_saved"), 60),
+          checking: ["b1"],
+        });
+        return { result: { epoch: NOW, ok: true } };
+      },
+    }),
+    go: async (ui) => {
+      await reachCheckRows(ui);
+      await ui.see("#done-progress .done-row.failed:nth-child(3) .btn:not([disabled])");
+      const again = ui.page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/restore/test"), { timeout: 5000 });
+      await ui.click("#done-progress .done-row.failed .btn");
+      await again;
+      await ui.see("#done-progress .done-row.busy:nth-child(3)");
     },
   },
   {

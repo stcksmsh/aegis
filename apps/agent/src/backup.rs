@@ -365,6 +365,21 @@ pub async fn run_backup(
             }
             notifications::notify_backup_finished(&drive_label, &result.status, result.interrupted);
             let mut guard = state.write().await;
+            // The first backup of a new backup: check that its files come back.
+            let test_restore = result.status != RunStatus::Failed
+                && !result.interrupted
+                && result.snapshot_id.is_some()
+                && guard
+                    .config
+                    .trusted_drives
+                    .get(&drive_id)
+                    .is_some_and(|d| d.last_backup_epoch.is_none());
+            if test_restore {
+                // Registered with the result, so the app never sees the backup done but no check.
+                guard
+                    .restore_tests
+                    .insert(drive_id.clone(), CancellationToken::new());
+            }
             guard.last_run = Some(result.clone());
             guard.config.update_last_seen(&drive_id);
             let epoch = result.finished_epoch.unwrap_or_else(now_epoch);
@@ -372,6 +387,22 @@ pub async fn run_backup(
                 .config
                 .update_last_backup(&drive_id, epoch, result.snapshot_id.clone());
             let _ = guard.config.save();
+            drop(guard);
+            if test_restore {
+                // Waits for this backup's turn on the drive to end.
+                let check = crate::restore_test::run(
+                    state.clone(),
+                    drive_id.clone(),
+                    mount_path.clone(),
+                    passphrase.clone(),
+                    result.snapshot_id.clone(),
+                );
+                tokio::spawn(async move {
+                    if let Err(err) = check.await {
+                        warn!("restore check failed: {}", Redact::new(err));
+                    }
+                });
+            }
             Ok(result)
         }
         Err(err) => {
@@ -418,8 +449,8 @@ pub async fn run_backup(
 const NO_FOLDERS: &str = "None of the folders to back up were found on this computer. \
      Choose them under Your drives, Edit folders.";
 
-/// One lock per drive (mount path); held for the whole backup.
-fn drive_turn(mount: &Path) -> Arc<tokio::sync::Mutex<()>> {
+/// One lock per drive (mount path); held for the whole backup or restore check.
+pub(crate) fn drive_turn(mount: &Path) -> Arc<tokio::sync::Mutex<()>> {
     type Turns = std::sync::Mutex<HashMap<PathBuf, Arc<tokio::sync::Mutex<()>>>>;
     static TURNS: OnceLock<Turns> = OnceLock::new();
     TURNS

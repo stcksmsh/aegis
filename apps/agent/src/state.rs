@@ -98,6 +98,10 @@ pub struct AgentRuntimeState {
     pub restore_drive_id: Option<String>,
     #[serde(skip)]
     pub restore_cancel_token: Option<CancellationToken>,
+    /// Backups whose restore check (restore_test.rs) is running, with its cancel token (so
+    /// unplugging the drive stops it).
+    #[serde(skip)]
+    pub restore_tests: HashMap<String, CancellationToken>,
     /// Epoch seconds a reminder notification was last sent for a drive (key = drive_id); avoids spamming.
     #[serde(skip)]
     pub reminder_last_sent: HashMap<String, u64>,
@@ -134,6 +138,7 @@ impl AgentRuntimeState {
             running_cancel_tokens: HashMap::new(),
             restore_drive_id: None,
             restore_cancel_token: None,
+            restore_tests: HashMap::new(),
             reminder_last_sent: HashMap::new(),
             kit_dir,
             update_hold: false,
@@ -141,10 +146,11 @@ impl AgentRuntimeState {
         }
     }
 
-    /// A backup, restore or drive setup is running (an update must wait).
+    /// A backup, restore, restore check or drive setup is running (an update must wait).
     pub fn is_busy(&self) -> bool {
         !self.running_drive_ids.is_empty()
             || self.restore_drive_id.is_some()
+            || !self.restore_tests.is_empty()
             || self.drive_setups > 0
     }
 }

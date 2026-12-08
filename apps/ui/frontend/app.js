@@ -204,6 +204,9 @@ function updateActionState(status) {
   setDisabled("load-snapshots", !canOperate || !trusted);
   setDisabled("restore-run", !canOperate || !trusted);
   setDisabled("restore-selected-run", !canOperate || !trusted);
+  // A backup opened with Get files back has no card, so its check is offered here.
+  document.getElementById("restore-check").classList.toggle("hidden", !restoreOnlyId);
+  setDisabled("restore-check", !canOperate || !trusted || checkingRestore(restoreOnlyId, status));
   setDisabled("eject-drive", !agentOnline || !status?.drive?.mount_path);
   setDisabled("export-recovery", !agentOnline || !trusted);
   document.getElementById("restore-hint")?.classList.toggle("hidden", !agentOnline || (driveConnected && trusted));
@@ -800,12 +803,22 @@ function lastRunOf(d, status) {
   return run?.finished_epoch && run.drive_id === d.drive_id ? run : null;
 }
 
-// "running", "problem" (its last run failed after its last good backup), "ready" (drive
-// plugged in) or "away".
-function cardState(d, status) {
-  if ((status.running_drive_ids || []).includes(d.drive_id)) return "running";
+// The agent is checking that files come back from this backup.
+function checkingRestore(id, status) {
+  return (status?.restore_test_drive_ids || []).includes(id);
+}
+
+// Its last run failed after its last good backup.
+function backupFailed(d, status) {
   const run = lastRunOf(d, status);
-  if (run?.status === "Failed" && (d.last_backup_epoch || 0) < run.started_epoch) return "problem";
+  return run?.status === "Failed" && (d.last_backup_epoch || 0) < run.started_epoch;
+}
+
+// "running" (a backup or restore check), "problem" (its last run failed after its last good
+// backup, or its files didn't come back right), "ready" (drive plugged in) or "away".
+function cardState(d, status) {
+  if ((status.running_drive_ids || []).includes(d.drive_id) || checkingRestore(d.drive_id, status)) return "running";
+  if (backupFailed(d, status) || d.restore_test?.ok === false) return "problem";
   return d.is_connected ? "ready" : "away";
 }
 
@@ -831,7 +844,7 @@ function renderHome(status) {
   if (list.querySelector(".card-menu:not(.hidden)")) return;
   const backups = status.trusted_drives || [];
   // Rebuild only when something shown changed, so keyboard focus isn't lost every refresh.
-  const shown = JSON.stringify([backups, running, progress, status.last_run, status.restic_available, status.config?.reminder_days]);
+  const shown = JSON.stringify([backups, running, progress, status.last_run, status.restic_available, status.config?.reminder_days, status.restore_test_drive_ids]);
   if (list.dataset.shown === shown) return;
   list.dataset.shown = shown;
   document.getElementById("home-empty").classList.toggle("hidden", backups.length > 0);
@@ -843,7 +856,7 @@ function renderHome(status) {
 function driveBusy(d, status) {
   const here = status.drive?.instance_ids || [];
   const sameDrive = here.includes(d.drive_id) ? here : [d.drive_id];
-  return (status.running_drive_ids || []).some((id) => sameDrive.includes(id));
+  return [...(status.running_drive_ids || []), ...(status.restore_test_drive_ids || [])].some((id) => sameDrive.includes(id));
 }
 
 function backupCard(d, status) {
@@ -861,7 +874,12 @@ function backupCard(d, status) {
   const actions = el("div", "card-actions");
   let sentence = "";
 
-  if (state === "running") {
+  if (state === "running" && checkingRestore(d.drive_id, status)) {
+    badge.classList.add("accent");
+    badge.textContent = t("checking_restore");
+    card.append(el("div", "card-big", t("test_restore")));
+    sentence = t("testing_restore_body");
+  } else if (state === "running") {
     const prog = status.backup_progress?.[d.drive_id];
     const queued = prog?.message === t("waiting_for_other_backup");
     badge.classList.add("accent");
@@ -882,11 +900,16 @@ function backupCard(d, status) {
       const run = status.last_run?.drive_id === d.drive_id ? status.last_run : null;
       sentence = progressSentence(prog, run);
     }
-  } else if (state === "problem") {
+  } else if (state === "problem" && backupFailed(d, status)) {
     badge.classList.add("danger");
     badge.textContent = t("didn_t_finish");
     sentence = lastRunOf(d, status).message;
     actions.append(button("btn primary", t("try_again"), () => startBackup(d.drive_id), !d.is_connected || !canRun || busy));
+  } else if (state === "problem") {
+    badge.classList.add("danger");
+    badge.textContent = t("restore_check_failed_badge");
+    sentence = t("restore_test_failed_body");
+    actions.append(button("btn primary", t("try_again"), () => checkRestore(d.drive_id), !d.is_connected || !canRun || busy));
   } else if (state === "ready") {
     badge.classList.add(last ? "ok" : "accent");
     badge.textContent = last ? t("up_to_date") : t("connected");
@@ -917,6 +940,10 @@ function backupCard(d, status) {
   }
 
   if (sentence) card.append(el("p", "card-sentence", sentence));
+  if (d.restore_test?.ok && state !== "running") {
+    const when = new Date(d.restore_test.epoch * 1000).toLocaleDateString(LANG, { dateStyle: "long" });
+    card.append(el("p", "card-sentence", t("restore_works_checked", { when })));
+  }
   const labels = Array.isArray(d.backup_source_labels) ? d.backup_source_labels : [];
   if (labels.length) card.append(el("div", "card-folders", labels.join(" · ")));
   if (state !== "running") actions.append(cardMenu(d));
@@ -950,11 +977,11 @@ function cardMenu(d) {
     more.setAttribute("aria-expanded", "false");
     if (focusButton) more.focus();
   };
-  const item = (text, needsDrive, action) => {
+  const item = (text, needsDrive, action, busy = false) => {
     const b = button("card-menu-item", text, () => {
       close(true);
       action();
-    }, needsDrive && !d.is_connected);
+    }, (needsDrive && !d.is_connected) || busy);
     b.setAttribute("role", "menuitem");
     if (b.disabled) b.title = t("plug_in_the_drive_with_this_ba");
     return b;
@@ -963,6 +990,7 @@ function cardMenu(d) {
   menu.append(
     item(t("folders_dots"), true, () => openEditFoldersModal(d)),
     item(t("rename"), true, typed("rename-drive", t("rename"), t("change_the_name_aegis_shows_fo"))),
+    item(t("check_restore_works"), true, () => checkRestore(d.drive_id), currentStatus && driveBusy(d, currentStatus)),
     item(t("save_drive_details"), false, async () => {
       const dir = await pickFolder();
       if (dir) exportRecoveryKit(d.drive_id, dir);
@@ -1912,6 +1940,39 @@ async function startBackup(driveId) {
   }
 }
 
+// "Check that restore works": the agent gets a few files back into a temp folder, compares them
+// with the originals and answers when done; the card and the setup list show the result from the
+// status. `passphrase`: the one setup just chose (else the remembered one, or it is asked for).
+// `say`: also tell the outcome in a message.
+async function checkRestore(driveId, { passphrase = null, say = true } = {}) {
+  const title = t("check_restore_works");
+  let out;
+  try {
+    if (passphrase) {
+      const res = await fetch(`${API}/restore/test`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ drive_id: driveId, passphrase }),
+      });
+      out = { res, detail: res.ok ? "" : (await res.text()).trim() };
+    } else {
+      out = await postWithPassphrase("/restore/test", { drive_id: driveId }, t("enter_your_passphrase"));
+    }
+    if (!out) return;
+    if (!out.res.ok) {
+      uiAlert(out.detail || t("could_not_read_backups_from_th"), title);
+      return;
+    }
+    const { result } = await out.res.json();
+    if (!say) return;
+    if (!result) uiAlert(t("restore_check_nothing"), title);
+    else if (result.ok) uiAlert(t("your_backup_works_body"), t("your_backup_works"));
+    else uiAlert(t("restore_test_failed_body"), t("restore_test_failed"));
+  } catch (_) {
+    uiAlert(t("could_not_read_backups_from_th"), title);
+  }
+}
+
 async function loadSnapshots() {
   if (!currentStatus?.drive?.drive_id) {
     uiAlert(t("connect_your_aegis_drive_to_se"));
@@ -2301,6 +2362,9 @@ function setupListeners() {
 
   document.getElementById("load-snapshots").addEventListener("click", () =>
     withBusy("load-snapshots", t("loading_backups"), loadSnapshots)
+  );
+  document.getElementById("restore-check").addEventListener("click", () =>
+    withBusy("restore-check", t("checking_restore"), () => checkRestore(restoreOnlyId))
   );
   document.getElementById("restore-run").addEventListener("click", restoreSnapshot);
   document.getElementById("restore-selected-run").addEventListener("click", restoreSelected);

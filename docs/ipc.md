@@ -71,6 +71,10 @@ Response fields:
 - `last_run`: last run summary; `drive_id` is the config key of the backup it belongs to (null if unknown or in older saved state); `drive_almost_full` is true if the drive had under 10% free
   space after this run
 - `running`: boolean
+- `restore_test_drive_ids`: backups whose restore check runs right now (see Test Restore)
+- `trusted_drives[].restore_test`: result of that backup's last restore check,
+  `{"epoch": 1796720400, "ok": true}`, or absent if it was never checked. `ok` is false when a
+  file came back different from the original. Saved in the config, so it survives a restart.
 - `restic_available`: boolean
 - `config`: summary flags, including `reminder_days`, `backup_interval_hours`,
   `update_policy` (`"security" | "all" | "off"`) and `language` (`null` = the computer's language)
@@ -272,6 +276,24 @@ Response:
 {"status": "completed"}
 ```
 
+## Test Restore
+`POST /v1/restore/test`
+
+Restores up to 3 files of the backup's newest snapshot from this computer (small ones from
+different folders, chosen at random) into a new folder under the system temp dir, compares them
+with the originals by SHA-256, deletes the folder and stores the result as
+`trusted_drives[].restore_test` (replacing the previous one). Files changed since the backup
+are skipped. A backup made on another computer has no originals here: its files are compared by
+size, and restic checks their contents while restoring. The agent runs the same check by itself
+after a backup's first backup.
+
+Request: `{"drive_id": "...", "passphrase": "..."}` (`passphrase` optional, as for backups).
+Response, when the check is done: `{"result": {"epoch": 1796720400, "ok": true}}`; `result` is
+`null` when there was no unchanged file to check (nothing is stored then). `409` while a backup
+or check of this backup runs; a wrong or missing passphrase fails as for `/backup/run`.
+Unplugging the drive stops the check: the request fails with `400` "Plug in the drive…" and
+nothing is stored. A backup opened with Get files back gets its result in the response only.
+
 ## Recovery Kit
 `POST /v1/recovery-kit`
 
@@ -342,4 +364,4 @@ Stops the running restore, if any. The pending `POST /v1/restore` then fails wit
 `POST /v1/maintenance`
 
 Used by the app before installing an update. `{"hold": true}` fails with `409` while a backup,
-restore or drive setup runs; once held, new ones are refused with `503`. `{"hold": false}` releases it. Response: `204`.
+restore, restore check or drive setup runs; once held, new ones are refused with `503`. `{"hold": false}` releases it. Response: `204`.

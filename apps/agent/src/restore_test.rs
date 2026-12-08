@@ -286,9 +286,9 @@ fn unchanged(path: &Path, file: &BrowseEntry) -> bool {
 /// Makes `dir` readable by this user only where the temp folder is shared (Linux `/tmp`), so
 /// others can't list the restored file names.
 fn private_dir(dir: &Path) -> std::io::Result<()> {
-    let mut builder = std::fs::DirBuilder::new();
+    let builder = &mut std::fs::DirBuilder::new();
     #[cfg(unix)]
-    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    std::os::unix::fs::DirBuilderExt::mode(builder, 0o700);
     builder.create(dir)
 }
 

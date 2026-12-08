@@ -1,27 +1,28 @@
-# State 2026-12-07 (PAUSED by owner; no subagents running)
+# State 2026-12-08 (PARKED by owner after S6; no subagents running)
 
 ## Goal
 Aegis 1.1.0: UI/flow redesign + trust features + bug reporting + Microsoft Store build. Plan: docs/PLAN-1.1.md (slices S1-S15). Mockups (owner-approved): .claude/tmp/mockups/*.dc.html in the main checkout (from aegis-mockups.zip).
 
 ## Done
 - v1.0.0 released (5a0c6c0). v1.0.1 released 2026-12-06 (tag on 0b9b0c0) = plan S0.
-- Plan docs: PR #12 (413bada). S2 tokens-light: PR #13 (9ddfcc6). S1 ui-gallery: PR #14 (fedaac2). internal-disks: PR #15 (bb5a9a4), owner Windows check of `internal` still open. lastrun-id: PR #17 (5eb26a9). S3 home-cards: PR #16 (e3eec5b). demo-home: PR #18 (e52abcd). S4a setup-drive-first: PR #19 (9ad7913). demo-setup: PR #20 (4efa91d). S4b drive-found: PR #21 (213e88c). setup-sizes: PR #22 (3cd78c8). S5a passphrase-step: PR #23 (b7dea2e). Weblate conflict fix: PR #25 (091fb02). S5b save-pdf: PR #24 (087d741).
+- Plan docs: PR #12 (413bada). S2 tokens-light: PR #13 (9ddfcc6). S1 ui-gallery: PR #14 (fedaac2). internal-disks: PR #15 (bb5a9a4), owner Windows check of `internal` still open. lastrun-id: PR #17 (5eb26a9). S3 home-cards: PR #16 (e3eec5b). demo-home: PR #18 (e52abcd). S4a setup-drive-first: PR #19 (9ad7913). demo-setup: PR #20 (4efa91d). S4b drive-found: PR #21 (213e88c). setup-sizes: PR #22 (3cd78c8). S5a passphrase-step: PR #23 (b7dea2e). Weblate conflict fix: PR #25 (091fb02). S5b save-pdf: PR #24 (087d741). Pause state: PR #26 (e367928).
 
 ## In flight
-none
+- S6 test restore: PR #27, claude/slice-test-restore @82118078. Verify ok, review clean, CI all green, has master. Waiting for owner's "merge 27".
 
 ## Next
-1. PAUSED after S5b (owner). On resume: S6 (test restore; fills the step-4 progress list in setup-passphrase.js), S7, S8 (S8 adds the card-menu entry for the blank-line sheet).
+1. PARKED (owner 2026-12-08). On resume: merge #27 if not yet, then S7, S8 (S8 adds the card-menu entry for the blank-line sheet).
 2. Then C, D, E, S15 per plan.
 3. Carried over: minors (kit README languages in kit.rs + i18n.rs; 2-partition Windows stick 2nd letter waits 3 s); owner times plug-in on real Mac/Windows.
 
 ## Waiting on owner
-- Resume development (paused after #24). Then S6.
+- merge #27 (S6). Resume development.
 - Owner to try Save as PDF and Print on a real Mac and Windows machine (only compiled in CI there). Open minor: a save started while the previous hidden window is closing may say "Couldn't save" (sheet_print.rs:210).
 - Owner made GitHub Sponsors 2026-12-07 (S13). Later: S12 support email, S14 Partner Center identity values.
 
 ## Decisions
-- Owner 2026-12-07: pause development after S5b (save-pdf) is merged. No new slices until the owner resumes.
+- Owner 2026-12-08: resume 1.1; don't hog disk/CPU/RAM. Applied: one builder at a time; builders share CARGO_TARGET_DIR=<main>/target, CARGO_BUILD_JOBS=6, nice; no local e2e/cross builds (CI does them); `cargo clean` worktree targets after merge.
+- Coordinator 2026-12-08 (premium rule): S6 result persists per backup in the computer's config (additive optional field), so the card keeps 'Your backup works' after restart.
 - Owner 2026-12-07: S5b = B: "Save as PDF" opens a native save dialog and writes a real PDF via each OS webview's own PDF export (src-tauri, no new crate; same-version direct deps of crates tauri already pulls are ok). Also make Print work on macOS if window.print() is dead in WKWebView.
 - Coordinator 2026-12-07: S5 split: S5a suggested passphrase + save step (sheet now carries the passphrase when given at setup, blank line otherwise), words via Rust OsRng + EFF list; S5b Save as PDF separately.
 - Coordinator 2026-12-07 (premium rule): restore-only opens never keychain the passphrase; entry dropped on unplug/restart; drive-found screen not shown for drives this computer already backs up to; Continue never silently changes an existing backup's folders.
@@ -37,6 +38,8 @@ none
 - Owner 2026-11-21: prune when <10% free, keep 3 newest; shrink threshold >30% and >=50 files, warn only.
 
 ## Hard-won facts
+- S6 open minors: gallery state setup-test-restore-problem captures the busy row after Try again, not the problem row itself; scripts/gallery/README.md lacks the 5 new states (out of scope). One macOS CI test-binary SIGABRT at 9209758c (other run passed, all later runs green): unexplained flake in pre-existing restic/usb_events tests; if it recurs, run CI tests with RUST_BACKTRACE=1.
+- Local restic is 0.16.4: compat_tests::format2_drive_from_1_0_works fails locally (no --overwrite); CI is fine.
 - Coordinator briefs, verify and CI logs live in .claude/tmp/coord/
 - Swedish sits at the 95% offer line after S4a: any new en key needs sv text or Swedish stops being offered. Owed: step-1 heading 'Which drive should hold your backups?' and 'Name this backup' label.
 - POST /drives/setup writes remember/ask into config but does not delete saved passphrases; only POST /config does (ipc.rs ~674, ~915).

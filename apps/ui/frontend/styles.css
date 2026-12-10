@@ -829,11 +829,13 @@ div.checkbox input[type="checkbox"] {
 }
 
 /* Restore: When, What and Where side by side, the button in a bar along the bottom. The screen
-   is exactly the window's height: the columns take what the bar leaves and scroll inside. */
+   is exactly the window's height: the columns take what the bar leaves and scroll inside. In a
+   window too short for that (a banner above), the screen scrolls and the bar stays at the bottom. */
 body[data-view="restore"] #app {
   display: flex;
   flex-direction: column;
   height: 100vh;
+  overflow-y: auto;
   padding-bottom: 0;
 }
 
@@ -873,7 +875,7 @@ body[data-view="restore"] #home-btn {
   grid-template-columns: 240px minmax(0, 1fr) 260px;
   flex: 1;
   gap: 16px;
-  min-height: 0;
+  min-height: 300px;
 }
 
 .restore-col {
@@ -1116,6 +1118,7 @@ body[data-view="restore"] #home-btn {
   body[data-view="restore"] #app {
     height: auto;
     min-height: 100vh;
+    overflow-y: visible;
   }
 
   .restore-columns {

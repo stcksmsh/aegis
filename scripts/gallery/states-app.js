@@ -9,7 +9,7 @@ const inApp = { savedPdf: SAVED_PDF };
 const spots = (ui, sels) =>
   ui.page.evaluate((list) => list.map((s) => JSON.stringify(document.querySelector(s).getBoundingClientRect())), sels);
 
-module.exports = ({ reachSaveStep, savedBoxFits, sheetApi, textIs, i18n }) => {
+module.exports = ({ reachSaveStep, savedBoxFits, sheetApi, textIs, i18n, restoreApi, NOW }) => {
   const saved = (lang) => i18n(lang).strings.saved_to_file.replace("{{file}}", SAVED_PDF);
   // Step 4: Save as PDF next to Print, clicked: it says where it saved, and the hint to keep the
   // passphrase safe stays. `fits` checks the saved box shows whole before and after.
@@ -47,6 +47,33 @@ module.exports = ({ reachSaveStep, savedBoxFits, sheetApi, textIs, i18n }) => {
         await textIs(ui, "#sheet-pdf-status", saved("en"));
         const after = await spots(ui, buttons);
         if (after.join() !== before.join()) throw new Error(`the dialog's buttons moved: ${before} -> ${after}`);
+      },
+    },
+    {
+      // A window too short for the screen (the plug-in hint takes room too): the columns keep their
+      // height, the screen scrolls, and the bar stays flush with the window bottom.
+      name: "restore-short-window",
+      size: [900, 540],
+      inApp,
+      api: (f) =>
+        restoreApi(f, {
+          "POST /snapshots/stats": (body, api) => {
+            api["GET /status"] = f.status({ backups: [f.backup("b1", "Family laptop", { last: NOW - 3600 })] });
+            return { total_size: 2.9e9, total_file_count: 3120 };
+          },
+        }),
+      go: async (ui) => {
+        await ui.click('.backup-card[data-drive-id="b1"] .card-actions .btn.secondary');
+        await ui.see("#restore-hint:not(.hidden)");
+        await ui.page.waitForFunction(
+          () => {
+            const cols = [...document.querySelectorAll(".restore-col")];
+            const bar = document.querySelector(".restore-bar").getBoundingClientRect();
+            const app = document.getElementById("app");
+            return app.scrollHeight > app.clientHeight && cols.length === 3 && cols.every((c) => c.getBoundingClientRect().height >= 299) && Math.round(bar.bottom) === window.innerHeight;
+          },
+          { timeout: 5000 },
+        );
       },
     },
   ];

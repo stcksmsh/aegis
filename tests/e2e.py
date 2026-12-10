@@ -391,6 +391,24 @@ def main():
     call("POST", "/backup/cancel", {"drive_id": other_id}, expect=400)  # nothing left to stop
     shutil.rmtree(big)
 
+    step("report a problem")
+    conf = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "apps", "ui", "src-tauri", "tauri.conf.json")
+    with open(conf, encoding="utf-8") as f:
+        version = json.load(f)["version"]
+    report = call("GET", "/report")
+    assert report.startswith(f"Aegis {version}\n"), report[:200]
+    home = os.path.expanduser("~")
+    assert home not in report and home.replace("\\", "\\\\") not in report, "home folder in the report"
+    saved_dir = tempfile.mkdtemp(prefix="aegis-e2e-report-")
+    saved = os.path.join(saved_dir, "Aegis log.txt")
+    call("POST", "/report/save", {"path": saved}, expect=204)
+    with open(saved, encoding="utf-8") as f:
+        full = f.read()
+    assert full.startswith(f"Aegis {version}\n") and home not in full, full[:200]
+    call("POST", "/report/save", {"path": os.path.join(saved_dir, "log.sh")}, expect=400)
+    assert not os.path.exists(os.path.join(saved_dir, "log.sh"))
+    shutil.rmtree(saved_dir)
+
     if eject:
         step("eject")
         call("POST", "/drives/eject", {"mount_path": mount})

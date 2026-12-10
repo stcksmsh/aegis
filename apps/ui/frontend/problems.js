@@ -38,7 +38,8 @@ function problemButtons(d, code, canRun, busy) {
     case "check_failed":
       return [btn(true, "check_again", () => checkRestore(d.drive_id), off)];
     default:
-      return [again(true)];
+      // A problem Aegis has no fix for: the user can tell us about it (report.js).
+      return [again(true), button("link-btn", t("report_this_problem"), openReport)];
   }
 }
 

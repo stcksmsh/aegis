@@ -89,7 +89,11 @@ gallery job, so these pictures are local only.
 | `problem-folders-not-found.png` | The folders to back up are gone: Choose folders opens Folders… |
 | `problem-engine-missing.png` | Aegis is damaged: Reinstall Aegis opens the download page; fails unless it asks the app to |
 | `problem-check-failed.png` | Check that restore works failed: Check again |
-| `problem-unknown.png` | A problem with no code: plain words and Try again, nothing from the system shown |
+| `problem-unknown.png` | A problem with no code: plain words, Try again and Report this problem, nothing from the system shown |
+| `problem-report.png` | Report this problem on a card opens Report a problem; the link shows only for problems Aegis can't name |
+| `report-dialog.png` | Report a problem from Settings in the app: the report with names taken out, Save full log…, Email instead, Report on GitHub (opens GitHub) |
+| `report-dialog-sr.png` | The same in Serbian after Email instead: says to write to the support address if no email opened |
+| `report-too-long.png` | Report on GitHub with text too long for a link: says to save the full log and attach it |
 | `problem-two-backups-one-failing.png` | 2 backups on one drive: the first failed, the second then backed up fine; the first keeps its problem |
 | `backup-stopped.png` | Stop clicked: fails unless the request names that backup; the card is back as before with "Stopped" |
 | `home-backing-up-stop.png` | A backup running: the quiet Stop button |
@@ -209,4 +213,3 @@ These screens don't exist in the current UI yet; the slice that builds each adds
 
 - First backup with test restore, "Your backup works" — S6
 - Restore redesign (when / what / where) — S7
-- Report a problem — S12

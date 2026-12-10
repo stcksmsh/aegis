@@ -516,5 +516,17 @@
   "tray_backing_up_name_pct": "Backing up {{name}}… {{pct}}%",
   "tray_last_backup_ago": "{{name}}: last backup {{when}}",
   "tray_not_backed_up_yet": "{{name}}: not backed up yet",
-  "about_backups_stay_safe": "Your backups on the drive stay safe if you remove Aegis; any computer with Aegis can restore them."
+  "about_backups_stay_safe": "Your backups on the drive stay safe if you remove Aegis; any computer with Aegis can restore them.",
+  "report_a_problem": "Report a problem",
+  "report_a_problem_dots": "Report a problem…",
+  "report_this_problem": "Report this problem",
+  "report_lead": "This report has your Aegis version, your system and the latest lines of the log file. Names of people, computers, files and drives are taken out. Nothing is sent until you click a button below, and you can change the text first.",
+  "report_write_on_top": "Write what happened at the top:",
+  "report_on_github": "Report on GitHub",
+  "save_full_log_dots": "Save full log…",
+  "email_instead": "Email instead",
+  "report_github_hint": "The report opened in your web browser. Sign in to GitHub there to send it.",
+  "report_email_hint": "If no email opened, write to {{address}} and paste the report.",
+  "report_too_long_for_link": "Your text is too long for a link. Use Save full log… and attach the file instead.",
+  "report_save_txt_only": "Choose a file name that ends in .txt."
 }

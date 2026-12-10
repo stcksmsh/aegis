@@ -58,8 +58,47 @@ module.exports = ({ reachSaveStep, savedBoxFits, sheetApi, textIs, i18n, restore
   };
   const HOLD = '.backup-card[data-drive-id="b1"] .card-hold';
   const DAY = 86400;
-  // A problem card's main button.
+  // A problem card's main button, and its Report this problem link.
   const PROBLEM_FIX = ".backup-card.problem .card-actions .btn.primary";
+  const REPORT_LINK = ".backup-card.problem .card-actions .link-btn";
+  // What GET /v1/report answers (plain text: the gallery's stub only answers JSON, so the
+  // page's fetch answers it itself).
+  const REPORT = [
+    "Aegis 1.1.0",
+    "System: Linux (Ubuntu 24.04)",
+    "Drive: exfat",
+    "Backups: 1",
+    "Last results: 3f9a1c0b: something_new",
+    "",
+    "Log (newest last):",
+    "2026-03-12T14:50:02Z  INFO Backup started for 3f9a1c0b",
+    "2026-03-12T14:50:09Z  WARN can't read \"<home>/Documents/<file>\": permission denied",
+    "2026-03-12T14:51:40Z ERROR Backup failed for 3f9a1c0b: exit status 1",
+    "",
+  ].join("\n");
+  const serveReport = (ui) =>
+    ui.page.evaluate((text) => {
+      const real = window.fetch;
+      window.fetch = (url, opts) => (String(url).endsWith("/report") ? Promise.resolve(new Response(text)) : real(url, opts));
+    }, REPORT);
+  const WROTE = "It stopped after I plugged in my phone.";
+  // Settings > Report a problem…: the report in the text box, the user's words written on top.
+  const openReportFromSettings = async (ui) => {
+    await serveReport(ui);
+    await ui.click("#settings-btn");
+    await ui.click("#report-problem");
+    await reportShown(ui);
+  };
+  const reportShown = async (ui) => {
+    await ui.see("#report-overlay:not(.hidden) #report-text");
+    await ui.page.waitForFunction((want) => document.getElementById("report-text").value === `\n\n${want}`, { timeout: 5000 }, REPORT);
+    await ui.page.evaluate((wrote) => {
+      const box = document.getElementById("report-text");
+      box.value = wrote + box.value;
+    }, WROTE);
+  };
+  // POST /v1/report/open answered only when it carries `to` and the text as edited.
+  const reportOpen = (to) => (body) => (body.to === to && body.text === `${WROTE}\n\n${REPORT}` ? {} : undefined);
   // Throws unless the screen-reader alert (not shown on screen) says `text`.
   const announced = (ui, text) =>
     ui.page
@@ -99,6 +138,9 @@ module.exports = ({ reachSaveStep, savedBoxFits, sheetApi, textIs, i18n, restore
       await textIs(ui, ".backup-card.problem .card-sentence", S[key]);
       await announced(ui, `Family laptop: ${S[key]}`);
       await textIs(ui, PROBLEM_FIX, fix);
+      // Report this problem only where Aegis has no fix of its own.
+      if (code === "something_new") await textIs(ui, REPORT_LINK, S.report_this_problem);
+      else await notThere(ui, REPORT_LINK);
       await go(ui);
     },
   });
@@ -240,6 +282,51 @@ module.exports = ({ reachSaveStep, savedBoxFits, sheetApi, textIs, i18n, restore
     },
     // A code this version doesn't know: Try again.
     problemState("problem-unknown", "something_new", "backup_did_not_finish", S.try_again),
+    // Its Report this problem link opens the report.
+    problemState("problem-report", "something_new", "backup_did_not_finish", S.try_again, async (ui) => {
+      await serveReport(ui);
+      await ui.click(REPORT_LINK);
+      await reportShown(ui);
+      await textIs(ui, "#report-title", S.report_a_problem);
+    }),
+    {
+      // Settings > Report a problem… in the app: Save full log… offered; Report on GitHub sends
+      // the text as edited.
+      name: "report-dialog",
+      inApp,
+      api: (f) => ({ ...homeApi(f), "POST /report/open": reportOpen("github") }),
+      go: async (ui) => {
+        await openReportFromSettings(ui);
+        await textIs(ui, "#report-lead", S.report_lead);
+        await ui.see("#report-save:not(.hidden)");
+        await ui.click("#report-github");
+        await textIs(ui, "#report-status", S.report_github_hint);
+      },
+    },
+    {
+      // The same in Serbian; Email instead says where to write if no email opened.
+      name: "report-dialog-sr",
+      lang: "sr",
+      inApp,
+      api: (f) => ({ ...homeApi(f), "POST /report/open": reportOpen("email") }),
+      go: async (ui) => {
+        await openReportFromSettings(ui);
+        await ui.click("#report-email");
+        await textIs(ui, "#report-status", i18n("sr").strings.report_email_hint.replace("{{address}}", "support.aegis@kostavukicevic.com"));
+      },
+    },
+    {
+      // The user's own text is too long for a link: the hint to save the log and attach it.
+      name: "report-too-long",
+      inApp,
+      api: homeApi,
+      go: async (ui) => {
+        await refuse(ui, "/report/open", 400, S.report_too_long_for_link);
+        await openReportFromSettings(ui);
+        await ui.click("#report-github");
+        await textIs(ui, "#report-status.failed", S.report_too_long_for_link);
+      },
+    },
     {
       // Two backups on one drive: the first one's problem stays on its card while the second
       // one's later backup went fine.

@@ -435,7 +435,7 @@ async fn open_download_page(
     open_page(DOWNLOAD_URL)
 }
 
-fn open_page(url: &str) -> Result<StatusCode, (StatusCode, String)> {
+pub(crate) fn open_page(url: &str) -> Result<StatusCode, (StatusCode, String)> {
     #[cfg(target_os = "linux")]
     let program = "xdg-open";
     #[cfg(target_os = "macos")]
@@ -643,6 +643,9 @@ pub async fn serve(listener: tokio::net::TcpListener, state: SharedState) -> any
         .route("/v1/maintenance", post(maintenance))
         .route("/v1/source-code", post(open_source_code))
         .route("/v1/download-page", post(open_download_page))
+        .route("/v1/report", get(crate::report::get_report))
+        .route("/v1/report/save", post(crate::report::save_report))
+        .route("/v1/report/open", post(crate::report::open_report))
         .with_state(state)
         .layer(cors)
         .layer(axum::middleware::from_fn(check_host));

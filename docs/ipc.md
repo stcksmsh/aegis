@@ -546,6 +546,41 @@ address is fixed. Response: `204`, or `500` if no browser could be started.
 The same for Aegis's download page (https://kostavukicevic.com/aegis/), behind "Reinstall
 Aegis" when its backup program is missing. Request `{}`; response as for Source Code.
 
+## Report
+`GET /v1/report`
+
+Report a problem: a short report as `text/plain`. The app version, the system and its version,
+the plugged-in drive's file system, the number of backups, each backup's last result (its
+problem `code`, `ok` or `not run yet`, under the first 8 characters of its id, no names), then
+`Log (newest last):` and the last 100 lines of today's and yesterday's log (`No log file yet.`
+on a fresh install). Log lines longer than 400 characters are cut.
+
+Every log line is scrubbed first: the home folder becomes `<home>`; anything below a backed-up
+folder or the drive becomes `<file>`; user and computer names become `<user>`, backup and
+folder names `<backup>`, drive names `<drive>`, email addresses `<email>`; ids of 16 or more
+hex characters (drives, backups, versions) keep their first 8. Passphrases are never logged.
+
+## Report: Save Full Log
+`POST /v1/report/save`
+
+Request: `{"path": "/abs/path/Aegis log.txt"}`, a path picked in the app's save dialog (which
+asks before replacing a file). Writes the same report with every scrubbed line of today's and
+yesterday's log. Response: `204`. Errors: `400` (plain sentence) unless the path is absolute,
+ends in `.txt` and its folder exists; `500` if the file couldn't be written.
+
+## Report: Open
+`POST /v1/report/open`
+
+Request: `{"to": "github" | "email", "text": "..."}`, the report as the user left it.
+Opens, in the default browser or mail app, a new issue
+`https://github.com/stcksmsh/aegis/issues/new?template=bug_report.yml&labels=bug&title=…&body=…`
+or `mailto:support.aegis@kostavukicevic.com?subject=…&body=…`. The body is the text and a line
+asking to attach the full log; the address stays under 6000 characters (email: 1800) by
+dropping log lines (after `Log (newest last):`), oldest first, never the user's own text.
+Before opening, the address must start with one of those two prefixes and its query be
+percent-encoded `name=value` pairs. Response: `204`. Errors: `400` (plain sentence) when the
+text is too long for a link even without log lines; `500` if nothing could be opened.
+
 ## Cancel Backup
 `POST /v1/backup/cancel`
 

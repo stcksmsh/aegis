@@ -230,6 +230,28 @@ async fn select_folder(app: AppHandle) -> Option<String> {
     rx.await.unwrap_or(None)
 }
 
+/// Asks where to save the full log for a problem report (the dialog asks before replacing a
+/// file). None: cancelled. The agent writes the file.
+#[tauri::command]
+async fn pick_log_file(app: AppHandle) -> Option<String> {
+    let (tx, rx) = oneshot::channel::<Option<String>>();
+    let mut dialog = app
+        .dialog()
+        .file()
+        .set_file_name("Aegis log.txt")
+        .add_filter("Text", &["txt"]);
+    if let Ok(dir) = app.path().document_dir() {
+        dialog = dialog.set_directory(dir);
+    }
+    dialog.save_file(move |path| {
+        let path = path
+            .and_then(|path| path.into_path().ok())
+            .map(|path| path.to_string_lossy().to_string());
+        let _ = tx.send(path);
+    });
+    rx.await.unwrap_or(None)
+}
+
 /// Whether the desktop prefers a dark theme (None: no preference / unknown). Linux only: there the
 /// web view's prefers-color-scheme and Tauri's theme check both miss many dark themes.
 #[tauri::command]
@@ -395,6 +417,7 @@ fn main() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             select_folder,
+            pick_log_file,
             open_path,
             is_dev_build,
             system_dark,

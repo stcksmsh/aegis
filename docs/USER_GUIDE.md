@@ -173,7 +173,7 @@ The gear at the top right opens **Settings**. It holds only what is the same for
 
 Aegis never installs an update while a backup or restore is running.
 
-At the bottom: the version of Aegis you have, **Having problems? Open log files** (opens the folder with Aegis's logs, to attach when you ask for help), and **Source code**, which opens the page where anyone can read how Aegis works (Aegis is free and open source).
+At the bottom: the version of Aegis you have, **Having problems? Open log files** (opens the folder with Aegis's logs, to attach when you ask for help), **Report a problem…** (see [section 8](#report-a-problem)), and **Source code**, which opens the page where anyone can read how Aegis works (Aegis is free and open source).
 
 **Options of each backup**
 
@@ -192,7 +192,7 @@ When a backup doesn't finish, its card says **Didn't finish**, what went wrong i
 | None of the folders were found | **Choose folders** opens the backup's folders, to pick the ones that moved. |
 | Aegis is missing part of itself | **Reinstall Aegis** opens the download page. Install it again over the old one; your backups and settings stay. |
 | The restore check failed | **Check again** runs the check again. If it keeps failing, try another drive. |
-| Anything else | **Try again**. If it keeps failing, see **Something else** below. |
+| Anything else | **Try again**. If it keeps failing, click **Report this problem** under it (see [Report a problem](#report-a-problem)). |
 
 A backup that runs too long can be stopped with **Stop** on its card. Stopping is not a problem: the card goes back to how it was, with a short **Backup stopped** note, and your earlier backups stay as they were. **Stop** asks the backup to stop; if it is already finishing, it completes normally instead. A backup that is already cleaning up old versions or checking itself can't be stopped: it ends in a few minutes. The card says **Up to date** only while the last backup is recent (younger than your reminder, or a week if reminders are off); after that it says how long ago it was.
 
@@ -204,7 +204,18 @@ A backup that runs too long can be stopped with **Stop** on its card. Stopping i
 | Can't erase drive | Unplug it, plug it back in, and try again. Still failing? Erase it as **exFAT** with Disk Management (Windows) or Disk Utility (Mac), then try again. |
 | "Your backup drive is almost full" | Less than 10% free space is left on the drive (with **When the drive is almost full, delete the oldest backups** on, under **Cleanup of old versions…**, Aegis already deleted what it could). Plug in a bigger drive, free up space on it, or keep fewer old backups (the backup's **⋯** menu → **Cleanup of old versions…**). |
 | "<folder> has far fewer files than at the last backup" | Many files disappeared from that folder since the last backup (more than 30% of them, and at least 50). The backup still ran. If you deleted them on purpose, nothing to do. If not, get them back from an earlier backup: see [section 4](#4-get-files-back). |
-| Something else | Open an [issue](https://github.com/stcksmsh/aegis/issues) and attach the logs: **Settings** → **Open log files** at the bottom. They are in: Windows `%LOCALAPPDATA%\aegis\Aegis\data\logs`, Mac `~/Library/Application Support/com.aegis.Aegis/logs`, Linux `~/.local/share/aegis/logs`. Logs never contain your passphrase. |
+| Something else | Tell us: see [Report a problem](#report-a-problem) below. |
+
+### Report a problem
+
+**Settings** → **Report a problem…** (or **Report this problem** on a backup's card) opens a short report: your Aegis version, your computer's system, the kind of drive, and the latest lines of Aegis's log file. Names of people and computers, file and folder names, drive and backup names, and email addresses are taken out first, and the report never contains your passphrase. Nothing is sent until you click one of the buttons.
+
+1. Write what happened at the top of the text. You can change or delete anything in it.
+2. Click **Report on GitHub**: your web browser opens a new report on Aegis's GitHub page with your text filled in. You need a free GitHub account to send it. If your text is too long for that, Aegis says so: use **Save full log…** and attach the file instead.
+3. No GitHub account? **Email instead** opens your mail app with the report, to **support.aegis@kostavukicevic.com**. If no email opens, write to that address and paste the report.
+4. If you can, click **Save full log…**, save the file, and attach it to your report or email: it has the whole log of today and yesterday, with the same names taken out.
+
+The log files themselves are in: Windows `%LOCALAPPDATA%\aegis\Aegis\data\logs`, Mac `~/Library/Application Support/com.aegis.Aegis/logs`, Linux `~/.local/share/aegis/logs` (**Settings** → **Open log files**). Logs never contain your passphrase.
 
 ## 9. Removing Aegis
 

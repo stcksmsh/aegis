@@ -9,9 +9,14 @@ body:
     id: what
     attributes:
       label: What happened?
-      description: What did you do, what did you expect, what happened instead?
+      description: What did you do, and what went wrong?
     validations:
       required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+      description: What should have happened instead?
   - type: dropdown
     id: os
     attributes:
@@ -29,8 +34,12 @@ body:
     attributes:
       label: Drive type
       options: [USB stick, USB hard drive / SSD, SD card, Other / not sure]
+  # The id is `body` so the app's "Report on GitHub" link fills this field with its report.
   - type: textarea
-    id: logs
+    id: body
     attributes:
-      label: Log file (optional)
-      description: In Aegis go to Advanced → Open log files and attach the newest file. Logs never contain your passphrase.
+      label: Report from Aegis
+      description: >-
+        In Aegis, open Settings → Report a problem… and paste the report here (the app fills it
+        in for you when you click Report on GitHub). It never contains your passphrase. If you
+        can, also attach the full log file (Save full log… in the same window).

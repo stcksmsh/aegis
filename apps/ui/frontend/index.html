@@ -315,6 +315,7 @@
           <footer class="settings-about">
             <span class="muted"><span id="about-version">Aegis</span> · <span data-i18n="free_and_open_source"></span></span>
             <span class="muted hidden" id="open-logs-row"><span data-i18n="having_problems"></span> <button class="link-btn" id="open-logs" type="button" data-i18n="open_log_files"></button></span>
+            <button class="btn ghost" id="report-problem" type="button" data-i18n="report_a_problem_dots"></button>
             <button class="btn ghost" id="source-code" type="button" data-i18n="source_code"></button>
           </footer>
           <p class="muted settings-hint" id="about-stay-safe" data-i18n="about_backups_stay_safe"></p>
@@ -411,6 +412,22 @@
           <button type="button" class="btn secondary hidden" id="sheet-pdf" data-i18n="save_as_pdf"></button>
           <button type="button" class="btn primary" id="sheet-print" data-i18n="print"></button>
           <span class="muted pdf-status hidden" id="sheet-pdf-status" role="status"></span>
+        </div>
+      </div>
+    </div>
+
+    <div id="report-overlay" class="modal hidden">
+      <div class="modal-card report-card" role="dialog" aria-modal="true" aria-labelledby="report-title">
+        <h2 id="report-title" data-i18n="report_a_problem"></h2>
+        <p class="muted" id="report-lead" data-i18n="report_lead"></p>
+        <label class="settings-note" for="report-text" data-i18n="report_write_on_top"></label>
+        <textarea id="report-text" spellcheck="false" aria-describedby="report-lead report-status"></textarea>
+        <p class="muted" id="report-status" role="status"></p>
+        <div class="actions">
+          <button type="button" class="btn secondary" id="report-close" data-i18n="close"></button>
+          <button type="button" class="btn secondary" id="report-save" data-i18n="save_full_log_dots"></button>
+          <button type="button" class="btn secondary" id="report-email" data-i18n="email_instead"></button>
+          <button type="button" class="btn primary" id="report-github" data-i18n="report_on_github"></button>
         </div>
       </div>
     </div>
@@ -554,5 +571,6 @@
     <script src="backup-options.js"></script>
     <script src="passphrase-change.js"></script>
     <script src="extras.js"></script>
+    <script src="report.js"></script>
   </body>
 </html>

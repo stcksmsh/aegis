@@ -584,5 +584,17 @@
     "tray_backing_up_name_pct": "Säkerhetskopierar {{name}}… {{pct}}%",
     "tray_last_backup_ago": "{{name}}: senaste säkerhetskopian {{when}}",
     "tray_not_backed_up_yet": "{{name}}: inte säkerhetskopierad än",
-    "about_backups_stay_safe": "Dina säkerhetskopior på enheten är kvar och säkra om du tar bort Aegis; alla datorer med Aegis kan återställa dem."
+    "about_backups_stay_safe": "Dina säkerhetskopior på enheten är kvar och säkra om du tar bort Aegis; alla datorer med Aegis kan återställa dem.",
+    "report_a_problem": "Rapportera ett problem",
+    "report_a_problem_dots": "Rapportera ett problem…",
+    "report_this_problem": "Rapportera det här problemet",
+    "report_lead": "Rapporten innehåller din version av Aegis, ditt system och de senaste raderna i loggfilen. Namn på personer, datorer, filer och enheter tas bort. Inget skickas förrän du klickar på en knapp nedan, och du kan ändra texten först.",
+    "report_write_on_top": "Skriv högst upp vad som hände:",
+    "report_on_github": "Rapportera på GitHub",
+    "save_full_log_dots": "Spara hela loggen…",
+    "email_instead": "Mejla i stället",
+    "report_github_hint": "Rapporten öppnades i din webbläsare. Logga in på GitHub där för att skicka den.",
+    "report_email_hint": "Om inget mejl öppnades, skriv till {{address}} och klistra in rapporten.",
+    "report_too_long_for_link": "Texten är för lång för en länk. Använd Spara hela loggen… och bifoga filen i stället.",
+    "report_save_txt_only": "Välj ett filnamn som slutar på .txt."
 }

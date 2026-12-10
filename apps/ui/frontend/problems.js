@@ -119,11 +119,67 @@ function setAgeBadge(badge, d, ready) {
   const last = d.last_backup_epoch;
   const reminder = d.options?.reminder_days || 0;
   const age = Date.now() / 1000 - (last || 0);
-  let cls = reminder > 0 && (!last || age >= reminder * 86400) ? "warn" : "muted";
-  let text = last ? new Intl.RelativeTimeFormat(LANG, { numeric: "auto" }).format(-Math.floor(age / 86400), "day") : t("never");
+  let cls = overdue(d) ? "warn" : "muted";
+  let text = last ? relativeDays(last) : t("never");
   if (ready && !last) [cls, text] = ["accent", t("connected")];
   else if (ready && age < (reminder || 7) * 86400) [cls, text] = ["ok", t("up_to_date")];
   badge.classList.add(cls);
   badge.textContent = text;
   return cls === "ok";
+}
+
+// "9 days ago", "yesterday".
+function relativeDays(epoch) {
+  return new Intl.RelativeTimeFormat(LANG, { numeric: "auto" }).format(-Math.floor((Date.now() / 1000 - epoch) / 86400), "day");
+}
+
+// Past its reminder: the card's age badge turns orange and the tray says so.
+function overdue(d) {
+  const reminder = d.options?.reminder_days || 0;
+  return reminder > 0 && (!d.last_backup_epoch || Date.now() / 1000 - d.last_backup_epoch >= reminder * 86400);
+}
+
+// Problems only the user can solve: the window opens for these. Unplugged, stopped or a failed
+// check wait on the card instead.
+const NEEDS_YOU = ["wrong_passphrase", "drive_read_only", "drive_full", "held_drive_full", "folders_not_found"];
+
+// The tray icon and its line, from /v1/status. The worst state wins: "problem" (a backup's last
+// run went wrong, or it keeps old versions until the user checks), then "running", "overdue",
+// "idle". `attention`: "<backup>:<problem>" for each problem that opens the window.
+function trayStatus(status) {
+  const backups = status.trusted_drives || [];
+  const attention = [];
+  const problems = backups.filter((d) => {
+    const state = cardState(d, status);
+    const code = state === "problem" && lastRunOf(d, status)?.code;
+    if (NEEDS_YOU.includes(code)) attention.push(`${d.drive_id}:${code}`);
+    const held = d.options?.cleanup_hold && state !== "running";
+    if (held) attention.push(`${d.drive_id}:cleanup_hold`);
+    return state === "problem" || held;
+  });
+  if (problems.length) {
+    const text = problems.length === 1
+      ? t("tray_needs_you", { name: problems[0].label })
+      : t("tray_backups_need_you", { count: problems.length });
+    return { state: "problem", text, attention };
+  }
+  if (status.running) {
+    const d = backups.find((b) => (status.running_drive_ids || []).includes(b.drive_id));
+    const pct = d && status.backup_progress?.[d.drive_id]?.percent_done;
+    const text = !d
+      ? t("backing_up_dots")
+      : pct != null
+        ? t("tray_backing_up_name_pct", { name: d.label, pct: Math.round(pct * 100) })
+        : t("tray_backing_up_name", { name: d.label });
+    return { state: "running", text, attention };
+  }
+  const [late] = backups.filter(overdue).sort((a, b) => (a.last_backup_epoch || 0) - (b.last_backup_epoch || 0));
+  if (late) {
+    const text = late.last_backup_epoch
+      ? t("tray_last_backup_ago", { name: late.label, when: relativeDays(late.last_backup_epoch) })
+      : t("tray_not_backed_up_yet", { name: late.label });
+    return { state: "overdue", text, attention };
+  }
+  const last = Math.max(0, ...backups.map((d) => d.last_backup_epoch || 0));
+  return { state: "idle", text: t("last_backup_when", { when: last ? formatLastBackup(last) : t("never") }), attention };
 }

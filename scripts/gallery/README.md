@@ -153,7 +153,9 @@ gallery job, so these pictures are local only.
 | `restore-no-drive.png` | Restore with the drive gone: the hint to plug it in, no versions listed, "Restore everything" disabled |
 | `restore-running.png` | Restore everything, running: the wait screen with its message and Stop |
 | `restore-short-window.png` | Restore with the plug-in hint in a 900×540 window, shorter than the screen needs (fails unless the page scrolls): all three columns at least 300 px tall with full rounded borders, the bar flush with the window bottom |
-| `settings.png` | Settings in the desktop app: This computer (language, start at login, look), Updates (fixes only, ticked), the hint about each backup's menu, and the version with Source code |
+| `tray-states.png` | 3 backups: one failed (drive full), one backing up, one past its reminder. Fails unless the tray's state rule gives problem over backing up over past the reminder over idle, with the right line, and names only the problems that open the window (not an unplugged drive) |
+| `settings.png` | Settings in the desktop app: This computer (language, start at login, look), Updates (fixes only, ticked), the hint about each backup's menu, the version with Source code, and that backups on the drive stay safe if Aegis is removed |
+| `settings-sr.png` | `settings` in Serbian: the line about removing Aegis |
 | `home-sr.png` | Home (up to date) in Serbian |
 | `home-sr-800x600.png` | Home (up to date) in Serbian in an 800×600 window |
 | `home-dark.png` | Home (up to date), system in dark mode |

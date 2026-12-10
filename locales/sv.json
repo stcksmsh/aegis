@@ -576,5 +576,13 @@
     "reinstall_aegis": "Installera om Aegis",
     "check_again": "Kontrollera igen",
     "stop": "Stoppa",
-    "backup_stopped": "Säkerhetskopieringen stoppades. Dina tidigare säkerhetskopior finns kvar."
+    "backup_stopped": "Säkerhetskopieringen stoppades. Dina tidigare säkerhetskopior finns kvar.",
+    "tray_needs_you": "{{name}} behöver dig",
+    "tray_backups_need_you_one": "{{count}} säkerhetskopia behöver dig",
+    "tray_backups_need_you_other": "{{count}} säkerhetskopior behöver dig",
+    "tray_backing_up_name": "Säkerhetskopierar {{name}}…",
+    "tray_backing_up_name_pct": "Säkerhetskopierar {{name}}… {{pct}}%",
+    "tray_last_backup_ago": "{{name}}: senaste säkerhetskopian {{when}}",
+    "tray_not_backed_up_yet": "{{name}}: inte säkerhetskopierad än",
+    "about_backups_stay_safe": "Dina säkerhetskopior på enheten är kvar och säkra om du tar bort Aegis; alla datorer med Aegis kan återställa dem."
 }

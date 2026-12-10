@@ -122,6 +122,48 @@ module.exports = ({ reachSaveStep, savedBoxFits, sheetApi, textIs, i18n, restore
     await ui.see('#settings:not(.hidden) input[name="update-policy"][value="security"]:checked');
     await ui.see('input[name="look"][value="system"]:checked');
     await textIs(ui, "#about-version", "Aegis 1.1.0");
+    await textIs(ui, "#about-stay-safe", S.about_backups_stay_safe);
+  };
+  // The tray's state rule: problem, then backing up, then overdue, then idle; and which
+  // problems open the window. Each case is a status and what the tray must make of it; the
+  // picture is home with all three at once.
+  const trayStates = () => {
+    let cases;
+    return {
+      name: "tray-states",
+      inApp,
+      api: (f) => {
+        const full = f.run("Failed", f.t("drive_full"), 600, "Completed", "b1", "drive_full");
+        const backingUp = f.run("Partial", f.progress(42, 1312, 3120).message, null, "BackingUp", "b2");
+        const unplugged = f.run("Failed", f.t("unplugged_during_backup"), 600, "Completed", "b1", "unplugged");
+        const wrong = f.run("Failed", f.t("wrong_passphrase"), 600, "Completed", "b2", "wrong_passphrase");
+        const b1 = f.backup("b1", "Family laptop", { connected: true, last: NOW - 2 * DAY });
+        const b2 = f.backup("b2", "Work documents", { connected: true, last: NOW - DAY });
+        const b3 = f.backup("b3", "Old laptop", { last: NOW - 10 * DAY });
+        const held = { ...b1, options: { ...b1.options, cleanup_hold: true } };
+        const running = { b2: f.progress(42, 1312, 3120) };
+        const all = f.status({ backups: [b1, b2, b3], running, lastRuns: { b1: full, b2: backingUp } });
+        cases = [
+          [all, "problem", "Family laptop needs you", ["b1:drive_full"]],
+          [f.status({ backups: [b1, b2, b3], running, lastRuns: { b2: backingUp } }), "running", "Backing up Work documents… 42%", []],
+          [f.status({ backups: [b1, b2, b3] }), "overdue", "Old laptop: last backup 10 days ago", []],
+          [f.status({ backups: [b1, b2] }), "idle", S.last_backup_when.replace("{{when}}", S.yesterday), []],
+          [f.status({ backups: [b1, b2, b3], lastRuns: { b1: full, b2: wrong } }), "problem", "2 backups need you", ["b1:drive_full", "b2:wrong_passphrase"]],
+          [f.status({ backups: [held, b2] }), "problem", "Family laptop needs you", ["b1:cleanup_hold"]],
+          // Unplugged shows as a problem but doesn't open the window.
+          [f.status({ backups: [b1, b2], lastRuns: { b1: unplugged } }), "problem", "Family laptop needs you", []],
+        ];
+        return { "GET /status": all, "GET /devices": f.usb() };
+      },
+      go: async (ui) => {
+        await ui.see('.backup-card.problem[data-drive-id="b1"]');
+        const got = await ui.page.evaluate((list) => list.map(([status]) => trayStatus(status)), cases);
+        cases.forEach(([, state, text, attention], i) => {
+          const want = JSON.stringify({ state, text, attention });
+          if (JSON.stringify(got[i]) !== want) throw new Error(`tray case ${i}: ${JSON.stringify(got[i])}, not ${want}`);
+        });
+      },
+    };
   };
   return [
     {
@@ -266,7 +308,18 @@ module.exports = ({ reachSaveStep, savedBoxFits, sheetApi, textIs, i18n, restore
         await ui.see('.backup-card.ready[data-drive-id="b1"]');
       },
     },
+    trayStates(),
     { name: "settings", inApp, api: homeApi, go: openSettings },
+    {
+      name: "settings-sr",
+      lang: "sr",
+      inApp,
+      api: homeApi,
+      go: async (ui) => {
+        await ui.click("#settings-btn");
+        await textIs(ui, "#about-stay-safe", i18n("sr").strings.about_backups_stay_safe);
+      },
+    },
     {
       name: "settings-dark",
       dark: true,

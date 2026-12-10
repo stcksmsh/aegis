@@ -508,5 +508,13 @@
   "reinstall_aegis": "Reinstall Aegis",
   "check_again": "Check again",
   "stop": "Stop",
-  "backup_stopped": "Backup stopped. Your earlier backups are still there."
+  "backup_stopped": "Backup stopped. Your earlier backups are still there.",
+  "tray_needs_you": "{{name}} needs you",
+  "tray_backups_need_you_one": "{{count}} backup needs you",
+  "tray_backups_need_you_other": "{{count}} backups need you",
+  "tray_backing_up_name": "Backing up {{name}}…",
+  "tray_backing_up_name_pct": "Backing up {{name}}… {{pct}}%",
+  "tray_last_backup_ago": "{{name}}: last backup {{when}}",
+  "tray_not_backed_up_yet": "{{name}}: not backed up yet",
+  "about_backups_stay_safe": "Your backups on the drive stay safe if you remove Aegis; any computer with Aegis can restore them."
 }

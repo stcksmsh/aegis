@@ -54,6 +54,8 @@ Setting up a backup takes four steps: **Drive**, **Folders**, **Passphrase**, **
 - Each backup has its own card under **Your backups**. The card says how it is doing: **Up to date** with the time of the last backup, **Backing up** with how far along it is and about how long is left, how long ago it was backed up when its drive isn't plugged in (in orange once that is longer than your reminder), or **Didn't finish** with what went wrong and a button that fixes it (see [section 8](#8-when-something-goes-wrong)). A card whose drive is plugged in has **Back up now** and **Restore**.
 - When a drive is plugged in, a strip at the top shows its name, how much space is free (in orange when less than a tenth is left) and **Eject drive**.
 - The tray / menu bar icon shows the plugged-in drive (for example "DataTraveler 3.0 (57.8 GB)") with its backups: **Back up "name"** for each, **Back up all** when there are several, and **Eject** (ejects right away; a notification says when it's safe to unplug). Plus **Open Aegis** and **Quit Aegis**.
+- The icon itself shows how your backups are doing, and pointing at it says it in words: the plain icon when all is well, an arrow while backing up ("Backing up Family photos…"), an orange dot when a backup is past its reminder ("Family photos: last backup 9 days ago"), a red dot when a backup needs you ("Family photos needs you"). On a Mac the dot is filled for "needs you" and hollow for "past its reminder".
+- When Aegis starts by itself at login, or after you close its window, the window stays out of the way until a backup needs you: a wrong passphrase, old versions kept after many files changed, a drive that can't be written to or is full, or folders that can't be found. Then the window opens once for that problem. An unplugged drive or a stopped backup doesn't open it.
 - At the top right: **Add backup**, the ◐ button, which switches the look (match your computer, light, or dark), and the gear, which opens **Settings**.
 - Closing the window keeps Aegis running in the tray / menu bar so it can notice your drive. To stop it fully: tray icon → **Quit Aegis**.
 - Wait until the backup is done, then click **Eject drive** before unplugging.
@@ -203,3 +205,21 @@ A backup that runs too long can be stopped with **Stop** on its card. Stopping i
 | "Your backup drive is almost full" | Less than 10% free space is left on the drive (with **When the drive is almost full, delete the oldest backups** on, under **Cleanup of old versions…**, Aegis already deleted what it could). Plug in a bigger drive, free up space on it, or keep fewer old backups (the backup's **⋯** menu → **Cleanup of old versions…**). |
 | "<folder> has far fewer files than at the last backup" | Many files disappeared from that folder since the last backup (more than 30% of them, and at least 50). The backup still ran. If you deleted them on purpose, nothing to do. If not, get them back from an earlier backup: see [section 4](#4-get-files-back). |
 | Something else | Open an [issue](https://github.com/stcksmsh/aegis/issues) and attach the logs: **Settings** → **Open log files** at the bottom. They are in: Windows `%LOCALAPPDATA%\aegis\Aegis\data\logs`, Mac `~/Library/Application Support/com.aegis.Aegis/logs`, Linux `~/.local/share/aegis/logs`. Logs never contain your passphrase. |
+
+## 9. Removing Aegis
+
+Your backups on the drive stay safe if you remove Aegis; any computer with Aegis can restore them. Removing Aegis never changes the drive. Keep your passphrase: you need it to get files back on any computer.
+
+- **Windows**: Settings → Apps → Installed apps → **Aegis** → **Uninstall**.
+- **Mac**: quit Aegis (menu bar icon → **Quit Aegis**), then drag Aegis from Applications to the Trash.
+- **Linux**: remove Aegis in your software center, or delete the AppImage file if you used that.
+
+Aegis keeps its own settings (your backups, their folders and options) and its logs on this computer. Removing Aegis can leave them behind, so installing it again picks up where you left off. To remove them as well, delete these folders:
+
+| Your computer | Folders |
+|---|---|
+| Windows | `%APPDATA%\aegis`, `%LOCALAPPDATA%\aegis`, `%APPDATA%\io.github.stcksmsh.aegis` and `%LOCALAPPDATA%\io.github.stcksmsh.aegis` |
+| Mac | `~/Library/Application Support/com.aegis.Aegis` and `~/Library/Application Support/io.github.stcksmsh.aegis` |
+| Linux | `~/.config/aegis`, `~/.local/share/aegis`, `~/.config/io.github.stcksmsh.aegis` and `~/.local/share/io.github.stcksmsh.aegis` |
+
+Passphrases Aegis remembers are in your computer's password store, under the name "Aegis": Credential Manager on Windows, Keychain Access on a Mac, Passwords and Keys on Linux. Delete those entries there if you like.

@@ -4,6 +4,7 @@ mod sheet_print;
 mod updater;
 
 use aegis_agent::i18n::{t, tr};
+use std::collections::HashSet;
 use std::path::PathBuf;
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
@@ -60,21 +61,88 @@ struct TrayBackup {
     running: bool,
 }
 
-/// The tray's status line (updated in place) and what the menu was last built from.
-struct TrayState(std::sync::Mutex<(Option<MenuItem<tauri::Wry>>, String)>);
+/// The tray's status line (updated in place), what the menu was last built from, the icon's
+/// state, and the problems the window was already opened for.
+#[derive(Default)]
+struct Tray {
+    status: Option<MenuItem<tauri::Wry>>,
+    menu_key: String,
+    icon: String,
+    seen: HashSet<String>,
+}
+
+struct TrayState(std::sync::Mutex<Tray>);
+
+/// The tray icon for a state from the frontend ("running", "problem", "overdue"; else idle).
+/// macOS gets the black template glyphs: the badge's shape tells the states apart there.
+fn tray_icon(state: &str) -> &'static [u8] {
+    #[cfg(target_os = "macos")]
+    return match state {
+        "running" => include_bytes!("../icons/tray/template-running.png"),
+        "problem" => include_bytes!("../icons/tray/template-problem.png"),
+        "overdue" => include_bytes!("../icons/tray/template-overdue.png"),
+        _ => include_bytes!("../icons/tray/template.png"),
+    };
+    #[cfg(not(target_os = "macos"))]
+    match state {
+        "running" => include_bytes!("../icons/tray/color-running.png"),
+        "problem" => include_bytes!("../icons/tray/color-problem.png"),
+        "overdue" => include_bytes!("../icons/tray/color-overdue.png"),
+        _ => include_bytes!("../icons/tray/color.png"),
+    }
+}
+
+/// Remembers `problems` and says whether any of them is new, so the window opens once per
+/// problem and not on every poll.
+fn first_seen(seen: &mut HashSet<String>, problems: &[String]) -> bool {
+    problems
+        .iter()
+        .fold(false, |new, p| seen.insert(p.clone()) || new)
+}
 
 /// Called by the frontend whenever it polls agent status. `drive`: the plugged-in drive's name.
-/// The menu is rebuilt only when the drive or its backups change, so an open menu isn't closed
-/// by every refresh.
+/// `state` picks the icon; `attention` lists the problems only the user can solve, and a new one
+/// opens the window unless it is already showing. The menu is rebuilt only when the drive or its
+/// backups change, so an open menu isn't closed by every refresh.
 #[tauri::command]
-fn set_tray_status(app: AppHandle, text: String, backups: Vec<TrayBackup>, drive: Option<String>) {
+fn set_tray_status(
+    app: AppHandle,
+    text: String,
+    state: String,
+    attention: Vec<String>,
+    backups: Vec<TrayBackup>,
+    drive: Option<String>,
+) {
     if let Some(tray) = app.tray_by_id("main") {
         let _ = tray.set_tooltip(Some(format!("Aegis — {}", text)));
     }
-    let Some(state) = app.try_state::<TrayState>() else {
+    let Some(tray_state) = app.try_state::<TrayState>() else {
         return;
     };
-    let mut current = state.0.lock().unwrap_or_else(|e| e.into_inner());
+    let mut current = tray_state.0.lock().unwrap_or_else(|e| e.into_inner());
+    if current.icon != state {
+        if let (Some(tray), Ok(icon)) =
+            (app.tray_by_id("main"), Image::from_bytes(tray_icon(&state)))
+        {
+            let swapped = tray.set_icon(Some(icon));
+            #[cfg(target_os = "macos")]
+            let swapped = swapped.and_then(|()| tray.set_icon_as_template(true));
+            // A failed swap is tried again at the next poll.
+            if swapped.is_ok() {
+                current.icon = state;
+            }
+        }
+    }
+    if first_seen(&mut current.seen, &attention) {
+        if let Some(window) = app.get_webview_window("main") {
+            // Already on screen (maybe focused): don't steal focus.
+            let showing =
+                window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(false);
+            if !showing {
+                show_main(&app);
+            }
+        }
+    }
     let key = format!(
         "{:?} {:?}",
         backups
@@ -83,8 +151,8 @@ fn set_tray_status(app: AppHandle, text: String, backups: Vec<TrayBackup>, drive
             .collect::<Vec<_>>(),
         drive
     );
-    if current.1 == key {
-        if let Some(item) = &current.0 {
+    if current.menu_key == key {
+        if let Some(item) = &current.status {
             let _ = item.set_text(&text);
         }
         return;
@@ -94,7 +162,8 @@ fn set_tray_status(app: AppHandle, text: String, backups: Vec<TrayBackup>, drive
         app.tray_by_id("main"),
     ) {
         let _ = tray.set_menu(Some(menu));
-        *current = (Some(status), key);
+        current.status = Some(status);
+        current.menu_key = key;
     }
 }
 
@@ -259,10 +328,11 @@ fn show_main(app: &AppHandle) {
 /// Tray icon keeps Aegis running (and watching for drives) after the window closes.
 fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let (menu, status) = tray_menu(app, &t("tray_running"), &[], None)?;
-    app.manage(TrayState(std::sync::Mutex::new((
-        Some(status),
-        String::new(),
-    ))));
+    app.manage(TrayState(std::sync::Mutex::new(Tray {
+        status: Some(status),
+        icon: "idle".into(),
+        ..Default::default()
+    })));
     let tray = TrayIconBuilder::with_id("main")
         .tooltip("Aegis")
         .menu(&menu)
@@ -299,16 +369,9 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         });
     // macOS menu bar: a black glyph the system recolours for light/dark. Elsewhere the colour
     // mark, which reads on both light and dark panels.
+    let tray = tray.icon(Image::from_bytes(tray_icon("idle"))?);
     #[cfg(target_os = "macos")]
-    let tray = tray
-        .icon(Image::from_bytes(include_bytes!(
-            "../icons/tray/template.png"
-        ))?)
-        .icon_as_template(true);
-    #[cfg(not(target_os = "macos"))]
-    let tray = tray.icon(Image::from_bytes(include_bytes!(
-        "../icons/tray/color.png"
-    ))?);
+    let tray = tray.icon_as_template(true);
     tray.build(app)?;
     Ok(())
 }
@@ -381,4 +444,27 @@ fn main() {
         })
         .run(tauri::generate_context!())
         .expect("error while running Aegis UI");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn window_opens_once_per_problem() {
+        let mut seen = HashSet::new();
+        let full = vec!["b1:drive_full".to_string()];
+        assert!(first_seen(&mut seen, &full));
+        assert!(!first_seen(&mut seen, &full), "same problem again");
+        assert!(!first_seen(&mut seen, &[]), "no problems");
+        let both = vec![
+            "b1:drive_full".to_string(),
+            "b2:wrong_passphrase".to_string(),
+        ];
+        assert!(
+            first_seen(&mut seen, &both),
+            "a new one next to a known one"
+        );
+        assert!(!first_seen(&mut seen, &both));
+    }
 }

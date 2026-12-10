@@ -21,6 +21,9 @@
 - A running backup can be stopped with **Stop** on its card. Stopping isn't a problem: the card goes back to how it was, with a short note. A backup cleaning up old versions finishes first.
 - **Up to date** shows only while the last backup is recent (within the reminder, or a week); after that the card says how long ago.
 - A new look for the passphrase sheet: the passphrase in a framed box in large letters, numbered steps for getting files back, and a QR code to the Aegis help and download page. When Aegis is not in English, the headings, the warning and the steps also have the English text under them, for whoever finds the sheet. It fits on one A4 or Letter page.
+- The tray / menu bar icon shows how your backups are doing: an arrow while backing up, an orange dot when a backup is past its reminder, a red dot when one needs you. Pointing at it says the same in words, with the backup's name.
+- Aegis's window opens by itself only when a backup needs you (wrong passphrase, old versions kept after many changes, a drive that can't be written to or is full, folders not found), once per problem. Started at login, it otherwise stays in the tray.
+- Settings and the user guide say that your backups on the drive stay safe if you remove Aegis, and the guide explains how to remove Aegis and its settings.
 
 ## 1.0.1 (2026-12-06)
 

@@ -517,5 +517,14 @@
     "reinstall_aegis": "Поново инсталирај Aegis",
     "check_again": "Провери поново",
     "stop": "Заустави",
-    "backup_stopped": "Прављење копије је заустављено. Ваше раније копије су и даље ту."
+    "backup_stopped": "Прављење копије је заустављено. Ваше раније копије су и даље ту.",
+    "tray_needs_you": "{{name}} тражи вашу пажњу",
+    "tray_backups_need_you_one": "{{count}} копија тражи вашу пажњу",
+    "tray_backups_need_you_few": "{{count}} копије траже вашу пажњу",
+    "tray_backups_need_you_other": "{{count}} копија тражи вашу пажњу",
+    "tray_backing_up_name": "Прави се копија: {{name}}…",
+    "tray_backing_up_name_pct": "Прави се копија: {{name}}… {{pct}}%",
+    "tray_last_backup_ago": "{{name}}: последња копија {{when}}",
+    "tray_not_backed_up_yet": "{{name}}: још нема копије",
+    "about_backups_stay_safe": "Ваше копије на диску остају безбедне ако уклоните Aegis; сваки рачунар са Aegis-ом може да их врати."
 }

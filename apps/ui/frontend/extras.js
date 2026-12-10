@@ -4,16 +4,6 @@
   const invoke = tauri?.core?.invoke;
   if (!invoke) return;
 
-
-  function trayText(status) {
-    if (status.running) {
-      const p = Object.values(status.backup_progress || {})[0];
-      return p ? t("backing_up_pct", { pct: Math.round(p.percent_done * 100) }) : t("backing_up_dots");
-    }
-    const last = Math.max(0, ...(status.trusted_drives || []).map((d) => d.last_backup_epoch || 0));
-    return t("last_backup_when", { when: last ? formatLastBackup(last) : t("never") });
-  }
-
   // Backups on the plugged-in drive, for the tray's per-backup entries.
   function trayBackups(status) {
     const trusted = status.trusted_drives || [];
@@ -49,8 +39,12 @@
       if (!res.ok) return;
       const status = await res.json();
       const mount = status.drive?.connected ? status.drive?.mount_path : null;
+      const { state, text, attention } = trayStatus(status);
+      // The app opens the window once for each problem in `attention` (see main.rs).
       await invoke("set_tray_status", {
-        text: trayText(status),
+        text,
+        state,
+        attention,
         backups: trayBackups(status),
         drive: await trayDriveName(mount),
       });

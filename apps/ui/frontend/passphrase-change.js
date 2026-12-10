@@ -107,12 +107,15 @@ function renderKeyDialog() {
   for (const id of ["key-go", "key-cancel", "key-another"]) keyField(id).disabled = k.busy;
 }
 
-// Fills the new passphrase with a fresh suggestion; the one shown stays until it arrives.
+// Fills the new passphrase with a fresh suggestion; the one shown stays until it arrives. One
+// arriving after the user typed there, or while the change is being sent, is dropped.
 async function suggestNewPassphrase() {
   const k = keyDialog;
   const request = ++keySuggestionRequest;
+  const before = keyField("key-new").value;
   const words = await fetchSuggestion();
-  if (request !== keySuggestionRequest || keyDialog !== k || k.step !== "form") return;
+  if (request !== keySuggestionRequest || keyDialog !== k || k.step !== "form" || k.busy) return;
+  if (keyField("key-new").value !== before) return;
   if (!words) return showKeyError(t("couldn_t_suggest_a_passphrase"));
   k.suggestion = words;
   keyField("key-new").value = words;

@@ -263,6 +263,32 @@ module.exports = ({ reachSaveStep, savedBoxFits, sheetApi, textIs, i18n, restore
       },
     },
     {
+      // A suggestion arriving after the user typed their own: what they typed stays.
+      name: "change-late-suggestion",
+      api: (f) => keyApi(f, { remember: false }),
+      go: async (ui) => {
+        await ui.page.evaluate(() => {
+          const real = window.fetch;
+          let release;
+          const held = new Promise((r) => (release = r));
+          window.releaseSuggestion = release;
+          window.fetch = (url, opts) => {
+            if (!String(url).endsWith("/passphrase-suggestion")) return real(url, opts);
+            return held.then(() => real(url, opts)).then((res) => {
+              setTimeout(() => (window.suggestionArrived = true), 100);
+              return res;
+            });
+          };
+        });
+        await openKeyItem(ui, 8);
+        await ui.type("#key-new", CURRENT);
+        await ui.page.evaluate(() => window.releaseSuggestion());
+        await ui.page.waitForFunction(() => window.suggestionArrived, { timeout: 5000 });
+        const value = await ui.page.$eval("#key-new", (el) => el.value);
+        if (value !== CURRENT) throw new Error(`the new passphrase field shows "${value}", not what was typed`);
+      },
+    },
+    {
       // A wrong current passphrase: said on that field, the dialog stays.
       name: "change-wrong-passphrase",
       api: (f) => keyApi(f, { remember: false }),

@@ -58,6 +58,7 @@ the state has no fixture for, or the "Can't connect to Aegis" banner is showing.
 | `recovery-words-dark.png` | The same in dark mode, the earlier one kept: the quiet line says it still works |
 | `recovery-sheet.png` | Its sheet: fails unless asked for with the words and `kind: "recovery"` |
 | `change-form.png` | Change passphrase…: current passphrase, the new one filled with a suggestion, the quiet warning |
+| `change-late-suggestion.png` | A suggestion arriving after the user typed their own new passphrase: what they typed stays |
 | `change-wrong-passphrase.png` | A wrong current passphrase: said on that field, the dialog stays |
 | `change-same-passphrase.png` | The new passphrase equals the current one: said in plain words on that field |
 | `change-done-recovery-kept.png` | Changed: the new passphrase, the recovery one still works, other computers ask for the new one |

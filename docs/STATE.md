@@ -1,17 +1,17 @@
-# State 2026-12-10 (resumed; S7 merged; S7b in flight)
+# State 2026-12-10 (S7+S7b merged; S8a in flight)
 
 ## Goal
 Aegis 1.1.0: UI/flow redesign + trust features + bug reporting + Microsoft Store build. Plan: docs/PLAN-1.1.md (slices S1-S15). Mockups (owner-approved): .claude/tmp/mockups/*.dc.html in the main checkout (from aegis-mockups.zip).
 
 ## Done
 - v1.0.0 released (5a0c6c0). v1.0.1 released 2026-12-06 (tag on 0b9b0c0) = plan S0.
-- Plan docs: PR #12 (413bada). S2 tokens-light: PR #13 (9ddfcc6). S1 ui-gallery: PR #14 (fedaac2). internal-disks: PR #15 (bb5a9a4), owner Windows check of `internal` still open. lastrun-id: PR #17 (5eb26a9). S3 home-cards: PR #16 (e3eec5b). demo-home: PR #18 (e52abcd). S4a setup-drive-first: PR #19 (9ad7913). demo-setup: PR #20 (4efa91d). S4b drive-found: PR #21 (213e88c). setup-sizes: PR #22 (3cd78c8). S5a passphrase-step: PR #23 (b7dea2e). Weblate conflict fix: PR #25 (091fb02). S5b save-pdf: PR #24 (087d741). Pause state: PR #26 (e367928). S6 test-restore: PR #27 (bc7cf71). Weblate et: PR #29 (8d6be59). S7 restore redesign: PR #31 (1fceba2).
+- Plan docs: PR #12 (413bada). S2 tokens-light: PR #13 (9ddfcc6). S1 ui-gallery: PR #14 (fedaac2). internal-disks: PR #15 (bb5a9a4), owner Windows check of `internal` still open. lastrun-id: PR #17 (5eb26a9). S3 home-cards: PR #16 (e3eec5b). demo-home: PR #18 (e52abcd). S4a setup-drive-first: PR #19 (9ad7913). demo-setup: PR #20 (4efa91d). S4b drive-found: PR #21 (213e88c). setup-sizes: PR #22 (3cd78c8). S5a passphrase-step: PR #23 (b7dea2e). Weblate conflict fix: PR #25 (091fb02). S5b save-pdf: PR #24 (087d741). Pause state: PR #26 (e367928). S6 test-restore: PR #27 (bc7cf71). Weblate et: PR #29 (8d6be59). S7 restore redesign: PR #31 (1fceba2). Win unzip fix: PR #33. S7b restore polish: PR #32 (8a34c64).
 
 ## In flight
-- S7b restore polish (demo record.js, gallery README, short-window CSS): claude/slice-restore-polish, builder (sonnet), PR #32 verify ok + review clean at d2e8123; waits for #33. unzip fix: claude/slice-fetch-restic-unzip PR #33, verify ok 29cd4e6, in review.
+- S8a per-backup options (agent, config v2 migration) + app-wide Settings page: claude/slice-settings-app-wide, builder (opus). Brief .claude/tmp/coord/brief-s8a.md.
 
 ## Next
-1. S7b (in flight), then S8 (S8 adds the card-menu entry for the blank-line sheet).
+1. S8a (in flight), then S8b: card ⋯ menu screens (Folders… incl. include/skip, Cleanup of old versions…, Check thoroughly, reminders, Save drive details), delete Advanced page; adds card-menu entry for the blank-line sheet.
 2. Then C, D, E, S15 per plan.
 3. Carried over: minors (kit README languages in kit.rs + i18n.rs; 2-partition Windows stick 2nd letter waits 3 s); owner times plug-in on real Mac/Windows.
 
@@ -21,6 +21,7 @@ Aegis 1.1.0: UI/flow redesign + trust features + bug reporting + Microsoft Store
 - Owner made GitHub Sponsors 2026-12-07 (S13). Later: S14 Partner Center identity values.
 
 ## Decisions
+- Owner 2026-12-10: S8 = A: options are per backup (TrustedDrive), config v1->v2 migration copies old global values into each backup. App-wide Settings: language, autostart, look, updates, about. Split S8a (agent + Settings) / S8b (⋯ menu screens).
 - Owner 2026-12-10: approved gate change to scripts/fetch-restic.sh (PR #33): fall back to Windows System32 tar.exe when a runner lacks unzip (Windows E2E failed on PR #32).
 - Owner 2026-12-10: resume 1.1 now (S7 on); email setup later.
 - Owner 2026-12-10: support email for S12 = support.aegis@kostavukicevic.com (shared domain, so aegis-specific). DNS for kostavukicevic.com is on Cloudflare.
@@ -43,9 +44,8 @@ Aegis 1.1.0: UI/flow redesign + trust features + bug reporting + Microsoft Store
 ## Hard-won facts
 - S7 (2026-12-10): POST /v1/restore takes new_folder (agent makes "Restored <date>" on Desktop, (2).. never reuses; empty folder after Ok -> 422 nothing_was_restored); /v1/snapshots/stats takes paths. Restore UI in frontend/restore.js. Other locales lack S7 keys (Weblate). `nonslop slice verify` can leave the main checkout detached: `git switch master` after.
 - S6 open minors: gallery state setup-test-restore-problem captures the busy row after Try again, not the problem row itself; scripts/gallery/README.md lacks the 5 new states (out of scope). One macOS CI test-binary SIGABRT at 9209758c (other run passed, all later runs green): unexplained flake in pre-existing restic/usb_events tests; if it recurs, run CI tests with RUST_BACKTRACE=1.
-- Local restic is 0.16.4: compat_tests::format2_drive_from_1_0_works fails locally (no --overwrite); CI is fine.
 - Coordinator briefs, verify and CI logs live in .claude/tmp/coord/
-- Swedish sits at the 95% offer line after S4a: any new en key needs sv text or Swedish stops being offered. Owed: step-1 heading 'Which drive should hold your backups?' and 'Name this backup' label.
+- Swedish sits at the 95% offer line after S4a: any new en key needs sv text or Swedish stops being offered.
 - POST /drives/setup writes remember/ask into config but does not delete saved passphrases; only POST /config does (ipc.rs ~674, ~915).
 - i18n test serbian_matches_english (apps/agent/src/i18n.rs) needs sr.json keys == en.json keys, and flatten() drops "" values: new en keys need real Serbian text in sr.json (empty fails). Any slice changing en keys must include locales/sr.json in scope.
 - S11 open (agent has one global last_run): 'Up to date' badge has no age limit; a failed run's problem state is lost when another backup runs; 'running too long' banner measures whichever run wrote last.

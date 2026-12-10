@@ -54,7 +54,7 @@ pub(crate) fn resolve_passphrase(
 }
 
 /// A passphrase the user typed that just opened a backup goes into the keychain when that
-/// backup remembers its passphrase and the saved one is missing or different: after a change
+/// backup remembers its passphrase and none is saved: after a change
 /// on another computer the plug-in backup forgot the old one (usb.rs) and needs the new one.
 /// Never the recovery passphrase made on this computer.
 pub(crate) async fn remember_typed(state: &SharedState, drive_id: &str, typed: Option<String>) {
@@ -83,8 +83,9 @@ async fn remember_typed_with(
         return;
     }
     match keychain::get_passphrase(drive_id) {
-        Ok(Some(saved)) if saved == typed => return,
-        Ok(_) => {}
+        // A saved one is never overwritten; one that stopped working was deleted on plug-in.
+        Ok(Some(_)) => return,
+        Ok(None) => {}
         Err(_) => {
             warn!("keychain read failed; typed passphrase not saved drive_id={drive_id}");
             return;
@@ -217,10 +218,18 @@ pub(crate) async fn recovery_passphrase(
                 // exists and that the user has seen or is about to see.
                 |key_id| async move {
                     let mut guard = task_state.write().await;
-                    if let Some(d) = guard.config.trusted_drives.get_mut(&id) {
-                        d.recovery_key_id = Some(key_id);
+                    let Some(d) = guard.config.trusted_drives.get_mut(&id) else {
+                        return Ok(());
+                    };
+                    let before = d.recovery_key_id.replace(key_id);
+                    let saved = guard.config.save();
+                    if saved.is_err() {
+                        // The new key is taken out again: memory keeps naming the earlier one.
+                        if let Some(d) = guard.config.trusted_drives.get_mut(&id) {
+                            d.recovery_key_id = before;
+                        }
                     }
-                    guard.config.save()
+                    saved
                 },
             )
             .await
@@ -456,6 +465,14 @@ mod tests {
         assert_eq!(
             keychain::get_passphrase(id).unwrap().as_deref(),
             Some("new everyday")
+        );
+
+        // A different saved one is never overwritten by a typed one.
+        keychain::store_passphrase(id, "saved elsewhere").unwrap();
+        remember_typed_with(&restic, &config, id, &mount, "new everyday").await;
+        assert_eq!(
+            keychain::get_passphrase(id).unwrap().as_deref(),
+            Some("saved elsewhere")
         );
 
         // A backup set to ask every time keeps nothing.

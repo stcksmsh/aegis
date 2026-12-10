@@ -1607,7 +1607,10 @@ async fn test_restore(
         Checked::Changed => (None, Some("changed")),
         Checked::Stopped => (None, Some("stopped")),
     };
-    remember_typed(&state, &req.drive_id, typed).await;
+    // A stopped check may end before restic opened the backup: the passphrase is unproven.
+    if skipped != Some("stopped") {
+        remember_typed(&state, &req.drive_id, typed).await;
+    }
     Ok(Json(RestoreTestResponse { result, skipped }))
 }
 
@@ -1689,7 +1692,10 @@ async fn check_thoroughly(
             ))
         }
     };
-    remember_typed(&state, &req.drive_id, typed).await;
+    // A stopped check may end before restic opened the backup: the passphrase is unproven.
+    if outcome != "stopped" {
+        remember_typed(&state, &req.drive_id, typed).await;
+    }
     Ok(Json(ThoroughCheckResponse { outcome }))
 }
 

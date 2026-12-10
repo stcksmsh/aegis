@@ -405,7 +405,9 @@ computer stays. Nothing new is written to the drive outside the backup itself. O
 one is added, checked to open the backup and saved as this computer's recovery passphrase, and
 only then the earlier one is removed. If saving fails, the new one is taken out again and the
 earlier one keeps working; if only removing the earlier one fails, the new words are still
-returned with `replaced: false`.
+returned with `replaced: false`: this computer now tracks only the new one. The earlier one still
+opens the backup and is no longer treated as this computer's recovery passphrase: a later
+recovery passphrase replaces the new one, not that one.
 
 Request: `{"drive_id": "...", "passphrase": "..."}` (`passphrase` = the current one; optional
 when it is remembered) → Response: `{"passphrase": "maple orbit tundra violin", "replaced": false}`
@@ -413,11 +415,12 @@ when it is remembered) → Response: `{"passphrase": "maple orbit tundra violin"
 `trusted_drives[].recovery_passphrase` in `GET /v1/status` is true once this computer made one.
 
 **Typed passphrase remembered again:** when a backup set to remember its passphrase has none
-saved (or a different one), a passphrase typed into Start Backup, List Snapshots, Snapshot Stats,
+saved, a passphrase typed into Start Backup, List Snapshots, Snapshot Stats,
 Browse, Restore, Test Restore, Check Thoroughly or Recovery Passphrase is saved to the keychain
-once it opened the backup. This repairs a backup whose passphrase was changed on another
+once it opened the backup (a check stopped by unplugging proves nothing and saves nothing). A
+saved one is never overwritten. This repairs a backup whose passphrase was changed on another
 computer: the plug-in backup then fails with a wrong passphrase, forgets the saved one, and the
-next passphrase the user types is kept. The recovery passphrase made on this computer is never
+next passphrase the user types is kept. The recovery passphrase this computer tracks is never
 saved this way.
 
 ## Change Passphrase

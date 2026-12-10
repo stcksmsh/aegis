@@ -655,7 +655,8 @@ impl Restic {
     /// removes `previous` (this computer's earlier recovery key), if it is still there.
     /// If `after_verify` fails the new key is taken out again: nobody will ever see its words.
     /// If removing `previous` fails, the new key is still returned (it is saved), and
-    /// `previous`, which the user has seen, keeps working. Returns the new key's id and
+    /// `previous`, which the user has seen, keeps working, no longer tracked by the caller
+    /// (which saved the new id). Returns the new key's id and
     /// whether `previous` was removed.
     pub async fn replace_recovery<F, Fut>(
         &self,

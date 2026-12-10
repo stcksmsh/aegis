@@ -546,7 +546,10 @@ async fn start_backup_if_eligible(state: &SharedState, drive_id: &str, mount_pat
             debug!("update installing; skipping automatic backup");
             return;
         }
-        guard.running_drive_ids.insert(drive_id.to_string());
+        // Checked again under the write lock: a passphrase change may have taken it meanwhile.
+        if !guard.running_drive_ids.insert(drive_id.to_string()) {
+            return;
+        }
     }
     let state_clone = state.clone();
     let drive_id = drive_id.to_string();

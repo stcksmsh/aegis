@@ -1,8 +1,9 @@
 //! Recovery passphrase and passphrase change: extra keys of a backup (docs/ipc.md). A new
 //! key is always added and checked before an old one is removed.
 
+use crate::config::AgentConfig;
 use crate::config::TrustedDrive;
-use crate::ipc::{ensure_mounted_drive, in_use, resolve_passphrase, restic_err, updating};
+use crate::ipc::{ensure_mounted_drive, in_use, restic_err, updating};
 use crate::keychain;
 use crate::restic::Restic;
 use crate::state::SharedState;
@@ -10,7 +11,99 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use axum::Json;
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use tracing::{info, warn};
+
+pub(crate) fn resolve_passphrase(
+    config: &crate::config::AgentConfig,
+    drive_id: &str,
+    provided: Option<String>,
+) -> Result<String, (StatusCode, String)> {
+    if let Some(pass) = provided {
+        if pass.trim().is_empty() {
+            return Err((
+                StatusCode::BAD_REQUEST,
+                crate::i18n::t("enter_your_passphrase"),
+            ));
+        }
+        return Ok(pass);
+    }
+    let remember = config
+        .trusted_drives
+        .get(drive_id)
+        .is_some_and(|d| d.options.remember_passphrase);
+    if remember && !config.paranoid_mode {
+        return keychain::get_passphrase(drive_id)
+            .map_err(|_| {
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    crate::i18n::t("couldn_t_read_the_saved_passph"),
+                )
+            })?
+            .ok_or_else(|| {
+                (
+                    StatusCode::BAD_REQUEST,
+                    crate::i18n::t("enter_your_passphrase"),
+                )
+            });
+    }
+    Err((
+        StatusCode::BAD_REQUEST,
+        crate::i18n::t("enter_your_passphrase"),
+    ))
+}
+
+/// A passphrase the user typed that just opened a backup goes into the keychain when that
+/// backup remembers its passphrase and the saved one is missing or different: after a change
+/// on another computer the plug-in backup forgot the old one (usb.rs) and needs the new one.
+/// Never the recovery passphrase made on this computer.
+pub(crate) async fn remember_typed(state: &SharedState, drive_id: &str, typed: Option<String>) {
+    let Some(typed) = typed else { return };
+    let config = { state.read().await.config.clone() };
+    let Ok(mount) = ensure_mounted_drive(state, drive_id).await else {
+        return;
+    };
+    let Ok(restic) = Restic::resolve(config.restic_path.as_deref()) else {
+        return;
+    };
+    remember_typed_with(&restic, &config, drive_id, Path::new(&mount), &typed).await;
+}
+
+async fn remember_typed_with(
+    restic: &Restic,
+    config: &AgentConfig,
+    drive_id: &str,
+    mount: &Path,
+    typed: &str,
+) {
+    let Some(drive) = config.trusted_drives.get(drive_id) else {
+        return;
+    };
+    if !drive.options.remember_passphrase || config.paranoid_mode {
+        return;
+    }
+    match keychain::get_passphrase(drive_id) {
+        Ok(Some(saved)) if saved == typed => return,
+        Ok(_) => {}
+        Err(_) => {
+            warn!("keychain read failed; typed passphrase not saved drive_id={drive_id}");
+            return;
+        }
+    }
+    if let Some(recovery_id) = &drive.recovery_key_id {
+        match restic
+            .keys(&mount.join(&drive.repository_path), typed)
+            .await
+        {
+            Ok((current, _)) if current != *recovery_id => {}
+            _ => return,
+        }
+    }
+    match keychain::store_passphrase(drive_id, typed) {
+        Ok(()) => info!("typed passphrase saved again drive_id={drive_id}"),
+        Err(_) => warn!("keychain store failed drive_id={drive_id}"),
+    }
+}
 
 /// Setup's rule for a passphrase the user picks (the app checks it as they type).
 const MIN_PASSPHRASE_CHARS: usize = 8;
@@ -105,6 +198,7 @@ pub(crate) async fn recovery_passphrase(
     State(state): State<SharedState>,
     Json(req): Json<RecoveryPassphraseRequest>,
 ) -> Result<Json<RecoveryPassphraseResponse>, (StatusCode, String)> {
+    let typed = req.passphrase.clone();
     let (drive, repo, passphrase, restic, held) =
         take_for_key_change(&state, &req.drive_id, req.passphrase, None).await?;
     let recovery = crate::passphrase::suggest();
@@ -113,30 +207,32 @@ pub(crate) async fn recovery_passphrase(
     let task_state = state.clone();
     let id = req.drive_id.clone();
     let made = tokio::spawn(async move {
-        let made = async {
-            let (key_id, replaced) = restic
-                .replace_recovery(
-                    &repo,
-                    &passphrase,
-                    &recovery,
-                    drive.recovery_key_id.as_deref(),
-                )
-                .await?;
-            let mut guard = task_state.write().await;
-            if let Some(d) = guard.config.trusted_drives.get_mut(&id) {
-                d.recovery_key_id = Some(key_id);
-            }
-            guard.config.save()?;
-            anyhow::Ok((recovery, replaced))
-        }
-        .await;
+        let made = restic
+            .replace_recovery(
+                &repo,
+                &passphrase,
+                &recovery,
+                drive.recovery_key_id.as_deref(),
+                // Saved before the earlier key goes, so the config always names a key that
+                // exists and that the user has seen or is about to see.
+                |key_id| async move {
+                    let mut guard = task_state.write().await;
+                    if let Some(d) = guard.config.trusted_drives.get_mut(&id) {
+                        d.recovery_key_id = Some(key_id);
+                    }
+                    guard.config.save()
+                },
+            )
+            .await
+            .map(|(_, replaced)| (recovery, replaced));
         held.release().await;
         made
     })
     .await;
     match made {
         Ok(Ok((passphrase, replaced))) => {
-            tracing::info!("recovery passphrase: made drive_id={}", req.drive_id);
+            info!("recovery passphrase: made drive_id={}", req.drive_id);
+            remember_typed(&state, &req.drive_id, typed).await;
             Ok(Json(RecoveryPassphraseResponse {
                 passphrase,
                 replaced,
@@ -217,7 +313,7 @@ pub(crate) async fn change_passphrase(
     .await;
     match changed {
         Ok(Ok(recovery_kept)) => {
-            tracing::info!("passphrase changed: drive_id={}", req.drive_id);
+            info!("passphrase changed: drive_id={}", req.drive_id);
             Ok(Json(ChangePassphraseResponse { recovery_kept }))
         }
         Ok(Err(err)) => Err(restic_err(
@@ -303,5 +399,75 @@ mod tests {
         state.write().await.update_hold = true;
         assert_eq!(code(change("d1", "new words here").await), updating());
         assert_eq!(code(recovery("d1").await), updating());
+    }
+
+    #[tokio::test]
+    async fn a_typed_passphrase_is_remembered_again_after_a_change_elsewhere() {
+        let Some(restic) = Restic::for_test("laptop") else {
+            eprintln!("skipping: no restic binary (run scripts/fetch-restic.sh)");
+            return;
+        };
+        let mount = std::env::temp_dir().join(format!("aegis-keys-typed-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&mount);
+        let id = "kc-typed";
+        let mut config = AgentConfig::default();
+        let drive: TrustedDrive = serde_json::from_value(serde_json::json!({
+            "drive_id": id, "label": id, "repository_path": "repo",
+            "repository_id": null, "last_seen_epoch": null
+        }))
+        .unwrap();
+        assert!(drive.options.remember_passphrase);
+        config.trusted_drives.insert(id.into(), drive);
+        let repo = mount.join("repo");
+        restic.init_repo(&repo, "old everyday").await.unwrap();
+        keychain::store_passphrase(id, "old everyday").unwrap();
+
+        // Changed on another computer; this computer's plug-in backup then forgets the old
+        // one (usb.rs) and waits for it to be typed.
+        restic
+            .change_passphrase(&repo, "old everyday", "new everyday", None, || Ok(()))
+            .await
+            .unwrap();
+        keychain::delete_passphrase(id).unwrap();
+
+        // Typed, and it opened the backup: saved, so the next plug-in finds it.
+        remember_typed_with(&restic, &config, id, &mount, "new everyday").await;
+        assert_eq!(
+            keychain::get_passphrase(id).unwrap().as_deref(),
+            Some("new everyday")
+        );
+        assert_eq!(
+            resolve_passphrase(&config, id, None).unwrap(),
+            "new everyday"
+        );
+
+        // The recovery passphrase made here is never saved, even when typed.
+        let (recovery_id, _) = restic
+            .replace_recovery(&repo, "new everyday", "recovery words", None, |_| async {
+                Ok(())
+            })
+            .await
+            .unwrap();
+        config.trusted_drives.get_mut(id).unwrap().recovery_key_id = Some(recovery_id);
+        keychain::delete_passphrase(id).unwrap();
+        remember_typed_with(&restic, &config, id, &mount, "recovery words").await;
+        assert_eq!(keychain::get_passphrase(id).unwrap(), None);
+        remember_typed_with(&restic, &config, id, &mount, "new everyday").await;
+        assert_eq!(
+            keychain::get_passphrase(id).unwrap().as_deref(),
+            Some("new everyday")
+        );
+
+        // A backup set to ask every time keeps nothing.
+        keychain::delete_passphrase(id).unwrap();
+        config
+            .trusted_drives
+            .get_mut(id)
+            .unwrap()
+            .options
+            .remember_passphrase = false;
+        remember_typed_with(&restic, &config, id, &mount, "new everyday").await;
+        assert_eq!(keychain::get_passphrase(id).unwrap(), None);
+        let _ = std::fs::remove_dir_all(&mount);
     }
 }

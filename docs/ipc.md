@@ -401,12 +401,24 @@ Adds a second passphrase (four random words, as Passphrase Suggestion) that open
 for the user to write down. The words are in this one response only: the agent keeps no copy,
 never logs them and never saves them to the keychain. Asking again on this computer makes a new
 one and removes the one this computer made before (`replaced: true`); one made on another
-computer stays. Nothing new is written to the drive outside the backup itself.
+computer stays. Nothing new is written to the drive outside the backup itself. Order: the new
+one is added, checked to open the backup and saved as this computer's recovery passphrase, and
+only then the earlier one is removed. If saving fails, the new one is taken out again and the
+earlier one keeps working; if only removing the earlier one fails, the new words are still
+returned with `replaced: false`.
 
 Request: `{"drive_id": "...", "passphrase": "..."}` (`passphrase` = the current one; optional
 when it is remembered) → Response: `{"passphrase": "maple orbit tundra violin", "replaced": false}`
 
 `trusted_drives[].recovery_passphrase` in `GET /v1/status` is true once this computer made one.
+
+**Typed passphrase remembered again:** when a backup set to remember its passphrase has none
+saved (or a different one), a passphrase typed into Start Backup, List Snapshots, Snapshot Stats,
+Browse, Restore, Test Restore, Check Thoroughly or Recovery Passphrase is saved to the keychain
+once it opened the backup. This repairs a backup whose passphrase was changed on another
+computer: the plug-in backup then fails with a wrong passphrase, forgets the saved one, and the
+next passphrase the user types is kept. The recovery passphrase made on this computer is never
+saved this way.
 
 ## Change Passphrase
 `POST /v1/drives/change-passphrase`
@@ -417,6 +429,10 @@ removed. Unplugging or a failure at any step leaves the old or the new one worki
 finishes the job. The new passphrase reaches the backup engine on its standard input, never as a
 command-line argument or a file. A recovery passphrase made on this computer is never removed;
 if it was typed as the current one, `recovery_kept` is true and it keeps working.
+
+A recovery passphrase made on **another** computer can't be told apart from an everyday one: typed
+as the current passphrase, it is removed like any old passphrase (`recovery_kept: false`). The app
+should say so before the change (it opens the backup only until the change finishes).
 
 Request: `{"drive_id": "...", "passphrase": "...", "new_passphrase": "..."}` (`passphrase`
 optional when remembered) → Response: `{"recovery_kept": false}`

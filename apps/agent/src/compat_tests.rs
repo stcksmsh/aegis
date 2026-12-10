@@ -106,7 +106,9 @@ async fn format2_drive_from_1_0_gets_a_recovery_passphrase_and_a_new_one() {
             .repo_path,
     );
     let (recovery_id, _) = restic
-        .replace_recovery(&repo, PASS, "fixture recovery words", None)
+        .replace_recovery(&repo, PASS, "fixture recovery words", None, |_| async {
+            Ok(())
+        })
         .await
         .unwrap();
     restic

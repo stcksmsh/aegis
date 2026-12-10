@@ -3,7 +3,7 @@
 //! the entry lives in memory while the drive stays plugged in, and its passphrase is never
 //! saved (the app keeps it for that backup only).
 
-use crate::config::TrustedDrive;
+use crate::config::{BackupOptions, TrustedDrive};
 use crate::drive::{DriveMarker, InstanceMeta};
 use crate::state::{AgentRuntimeState, SharedState};
 use std::path::Path;
@@ -43,6 +43,12 @@ pub(crate) async fn open(
         backup_sources: None,
         file_counts: Default::default(),
         restore_test: None,
+        // Never backed up to, and its passphrase is never saved.
+        options: BackupOptions {
+            auto_backup_on_insert: false,
+            remember_passphrase: false,
+            ..Default::default()
+        },
         extra: Default::default(),
     };
     guard.config.restore_drives.insert(id.clone(), entry);

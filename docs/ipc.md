@@ -75,9 +75,12 @@ Response fields:
 - `trusted_drives[].restore_test`: result of that backup's last restore check,
   `{"epoch": 1796720400, "ok": true}`, or absent if it was never checked. `ok` is false when a
   file came back different from the original. Saved in the config, so it survives a restart.
+- `trusted_drives[].options`: that backup's own options (see Update Backup), e.g.
+  `{"include_patterns": [], "exclude_patterns": ["node_modules"], "retention": {"enabled": false, "keep_last": 0, "keep_daily": 0, "keep_weekly": 0, "keep_monthly": 0, "keep_yearly": 0, "min_snapshots": 3}, "quick_verify": true, "deep_verify": false, "delete_oldest_when_full": true, "auto_backup_on_insert": true, "remember_passphrase": true, "reminder_days": 7, "backup_interval_hours": 0}`
 - `restic_available`: boolean
-- `config`: summary flags, including `reminder_days`, `backup_interval_hours`,
-  `update_policy` (`"security" | "all" | "off"`) and `language` (`null` = the computer's language)
+- `config`: the app-wide settings: `backup_sources` (folders offered for a new backup),
+  `paranoid_mode`, `update_policy` (`"security" | "all" | "off"`) and `language` (`null` = the
+  computer's language)
 
 Note: every `drive_id` in requests is a backup id ("instance", see COMPATIBILITY.md). For drives
 set up before 1.0 it equals the drive's own id.
@@ -89,29 +92,21 @@ Request:
 ```
 {
   "backup_sources": [{"label": "Documents", "path": "~/Documents"}],
-  "include_patterns": [],
-  "exclude_patterns": [],
-  "retention": {"enabled": false, "keep_last": 0, "keep_daily": 0, "keep_weekly": 0, "keep_monthly": 0, "keep_yearly": 0, "min_snapshots": 3},
-  "quick_verify": true,
-  "deep_verify": false,
-  "delete_oldest_when_full": true,
-  "auto_backup_on_insert": true,
-  "remember_passphrase": false,
   "paranoid_mode": false,
-  "reminder_days": 7,
-  "backup_interval_hours": 0,
+  "update_policy": "security",
   "language": "sr"
 }
 ```
 
-Every field is optional: only the fields sent are changed. The status `config` includes the full
-`retention` policy.
+Every field is optional: only the fields sent are changed. Responds with the status. The options
+of each backup (folders to skip, cleanup, reminders, remembering the passphrase, …) are not here:
+see Update Backup.
 
-`reminder_days` (0 = off): notify once per day if a trusted drive hasn't backed up in this many
-days and isn't connected. `backup_interval_hours` (0 = off): while a trusted drive stays plugged
-in, back it up again automatically once this many hours have passed since its last backup.
-`delete_oldest_when_full` (default true): before each backup, while the drive has under 10% free,
-delete this computer's oldest backups one at a time (never the 3 newest) and notify.
+`paranoid_mode` (never remember any passphrase): while true, every backup's
+`remember_passphrase` is false and turning it on deletes every saved passphrase.
+`update_policy`: `"security"` (default) installs fixes for this version and newer versions marked
+as security fixes, `"all"` every update within the major version, `"off"` none. Read by the app,
+which never installs during a backup or restore.
 `language`: a code from `languages` in `GET /v1/i18n` (`"en"`, `"sr"` (Cyrillic), `"sr-Latn"`,
 `"sv"`, …) or `"system"` (anything else also means the computer's language). Applies right away to notifications, tray, messages and `GET /v1/i18n`.
 
@@ -147,9 +142,13 @@ If the drive has backups but none opens, the response is `409` unless `new_insta
 (then a separate backup is created). If the passphrase opens a backup this computer already
 uses, the two join: it keeps its name and the given folders are added to its own (`joined: true`).
 
+`remember_passphrase` is the new backup's own choice (stored in its `options`); every other option
+starts at its default, or keeps its value when this computer already used the backup.
+`paranoid_mode` sets the app-wide setting (see Update Config).
+
 `restore_only: true` ("Get files back") opens the backup the passphrase opens for restoring only.
-Nothing is written to the drive (no drive marker is created; `409` if none opens) and the global
-`remember_passphrase` / `paranoid_mode` settings are left as they are. The backup is kept in this
+Nothing is written to the drive (no drive marker is created; `409` if none opens) and the
+app-wide `paranoid_mode` setting is left as it is. The backup is kept in this
 computer's memory only, apart from its own backups (never saved; forgotten when the drive is
 unplugged or the agent restarts): `/snapshots`, `/snapshots/stats`,
 `/snapshots/browse` and `/restore` accept its `drive_id` while the drive is plugged in, but it never
@@ -371,6 +370,44 @@ The page is never logged or written anywhere.
 
 Request: `{"drive_id": "...", "passphrase": "..."}` (`passphrase` optional) → Response:
 `{"html": "<!doctype html>…"}`
+
+## Update Backup
+`POST /v1/drives/update`
+
+Changes one backup on this computer; every other backup stays as it is. Only `drive_id` is
+required.
+```
+{
+  "drive_id": "...",
+  "label": "Family laptop",
+  "backup_sources": [{"label": "Documents", "path": "~/Documents"}],
+  "options": {"exclude_patterns": ["*.iso"], "reminder_days": 3}
+}
+```
+`label` renames it (`400` if another backup uses the name), `backup_sources` replaces its folders,
+`options` changes only the options sent (the fields of `trusted_drives[].options`):
+
+- `include_patterns` / `exclude_patterns`: back up only / skip files and folders matching these.
+- `retention`: clean up old backups of this computer (never fewer than `min_snapshots`).
+- `quick_verify`: quick check after each backup; `deep_verify`: also read back all data.
+- `delete_oldest_when_full` (default true): before each backup, while the drive has under 10% free,
+  delete this computer's oldest backups one at a time (never the 3 newest) and notify.
+- `auto_backup_on_insert` (default true): back up when the drive is plugged in (needs the
+  passphrase remembered).
+- `remember_passphrase`: keep the passphrase in the system keychain. Turning it off deletes this
+  backup's saved passphrase only. Always false while `paranoid_mode` is on.
+- `reminder_days` (default 7, 0 = off): notify once per day if this backup hasn't run in this many
+  days and its drive isn't connected.
+- `backup_interval_hours` (default 0 = off): while the drive stays plugged in, back up again once
+  this many hours have passed since the last backup.
+
+`404` for an unknown `drive_id`. Response: the status.
+
+## Source Code
+`POST /v1/source-code`
+
+Opens Aegis's source code page (https://github.com/stcksmsh/aegis) in the default browser; the
+address is fixed. Response: `204`, or `500` if no browser could be started.
 
 ## Cancel Restore
 `POST /v1/restore/cancel`

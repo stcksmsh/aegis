@@ -83,7 +83,7 @@ the state has no fixture for, or the "Can't connect to Aegis" banner is showing.
 | `setup-3-passphrase.png` | Step 3: the suggested passphrase |
 | `setup-3-suggested.png` | Step 3 after "Suggest another": a different suggestion, "Very strong", Remember ticked |
 | `setup-3-own-passphrase.png` | Step 3, "Use my own passphrase instead": both fields typed, the strength meter |
-| `add-backup-ask-every-time.png` | Add backup with "Remember it" unticked while another backup remembers its passphrase; fails unless settings are saved with that choice. Ends on step 4 |
+| `add-backup-ask-every-time.png` | Add backup with "Remember it" unticked while another backup remembers its passphrase; fails unless setup carries that choice for the new backup only and no app-wide setting is saved. Ends on step 4 |
 | `setup-4-finish-disabled.png` | The whole walk-through; fails unless the setup request carries the drive, the ticked folders, the name and the suggestion. Step 4: the passphrase to save, the first backup at 78%, Finish disabled |
 | `setup-4-saved.png` | Step 4 with "I have saved my passphrase" ticked: Finish enabled |
 | `setup-4-finished.png` | After Finish: home, and no passphrase left on the page |
@@ -98,7 +98,7 @@ the state has no fixture for, or the "Can't connect to Aegis" banner is showing.
 | `restore-no-drive.png` | Restore with the drive gone: the hint to plug it in, no versions listed, "Restore everything" disabled |
 | `restore-running.png` | Restore everything, running: the wait screen with its message and Stop |
 | `restore-short-window.png` | Restore with the plug-in hint in a 900×540 window, shorter than the screen needs (fails unless the page scrolls): all three columns at least 300 px tall with full rounded borders, the bar flush with the window bottom |
-| `settings.png` | Settings |
+| `settings.png` | Settings in the desktop app: This computer (language, start at login, look), Updates (fixes only, ticked), the hint about each backup's menu, and the version with Source code |
 | `home-sr.png` | Home (up to date) in Serbian |
 | `home-sr-800x600.png` | Home (up to date) in Serbian in an 800×600 window |
 | `home-dark.png` | Home (up to date), system in dark mode |
@@ -114,6 +114,8 @@ the state has no fixture for, or the "Can't connect to Aegis" banner is showing.
 | `setup-3-suggested-dark.png` | Setup step 3, system in dark mode |
 | `setup-4-dark.png` | Setup step 4, system in dark mode |
 | `setup-4-app-dark.png` | `setup-4-app`, system in dark mode |
+| `settings-dark.png` | `settings`, system in dark mode |
+| `settings-saved.png` | `settings` after picking "Also install new features": "✓ Saved" once the agent took exactly that choice |
 | `setup-4-app-sr-800x600.png` | `setup-4-app` in Serbian in an 800×600 window |
 
 Pictures are the whole page, except the 800×600 ones, which show only the window.

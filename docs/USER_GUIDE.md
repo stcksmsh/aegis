@@ -39,7 +39,7 @@ Setting up a backup takes four steps: **Drive**, **Folders**, **Passphrase**, **
 3. **Passphrase.** Aegis suggests a passphrase of four random words, for example *maple orbit tundra violin*: easy to type, very hard to guess. Click **Suggest another** for different words, or **Use my own passphrase instead** to type one yourself.
    > ⚠️ Without the passphrase, nobody can open your backups — not even you. There is no reset.
 
-   **Remember it on this computer** is ticked: backups then start by themselves when you plug in the drive. Untick it to type the passphrase every time (no automatic backups). You can change this later in **Settings**. Click **Set up this drive**.
+   **Remember it on this computer** is ticked: backups then start by themselves when you plug in the drive. Untick it to type the passphrase every time for this backup (no automatic backups); your other backups keep their own choice. You can change this later in the backup's **⋯** menu. Click **Set up this drive**.
 4. **Done.** Save your passphrase before you finish: click **Print…** to print the passphrase sheet or **Save as PDF…** to keep it as a file, or copy the words into a password manager. Keep it somewhere safe, never with the drive. Then tick **I have saved my passphrase** and click **Finish**. Meanwhile the first backup has already started; you can close the window, it keeps going. The first backup takes longest; later ones only copy what changed. How fast it goes depends mostly on the drive: a cheap USB stick writes about 10 MB per second (roughly 25 minutes for 15 GB), a USB SSD ten times faster.
 
    When the first backup is done, **Test restore** gets a few of your files back from the drive and compares them with the ones on your computer. **Your backup works** means they came back exactly right. If they didn't, Aegis says so and offers **Try again**; if it happens again, use a different drive.
@@ -73,7 +73,7 @@ The bar at the bottom says how many files that is and how big, then click **Rest
 
 Aegis never overwrites files that are already on your computer, even in a folder you chose. Changed your mind? Click **Stop restore**; the files restored so far stay in that folder.
 
-Deleted a file, or removed a folder from Aegis? Older backups still have it, so you can get it back for up to a year. After that, Aegis cleans it off the drive (see **Clean up old backups** in [section 7](#7-settings-explained)).
+Deleted a file, or removed a folder from Aegis? Older backups still have it, so you can get it back for up to a year. After that, Aegis cleans it off the drive (see **Options of each backup** in [section 7](#7-settings-explained)).
 
 ### Getting back just some files
 
@@ -111,7 +111,7 @@ After each backup, Aegis keeps a folder called **AEGIS-RESTORE** on the drive up
 
 Your files go into a new folder on the Desktop called "Aegis restore" followed by the date. Nothing on the computer is overwritten.
 
-**Save drive details** in a card's **⋯** menu (or under **Advanced**) also saves a short note about where your backup is on the drive, to keep with your papers. It contains no passphrase.
+**Save drive details** in a card's **⋯** menu also saves a short note about where your backup is on the drive, to keep with your papers. It contains no passphrase.
 
 Aegis stores backups in the open [restic](https://restic.net) format, so a technical helper can also restore them with your passphrase.
 
@@ -134,32 +134,31 @@ The last step of setting up a new backup shows the passphrase sheet: the backup'
 
 ## 7. Settings explained
 
-The gear at the top right opens **Settings**; **Advanced** opens from the button at the bottom of Settings. Each page has its own Save button and saves only what is on that page.
+The gear at the top right opens **Settings**. It holds only what is the same for the whole computer. Each change is saved as soon as you make it; **✓ Saved** next to the title confirms it.
 
-**Settings**
+**This computer**
 
 | Setting | Meaning |
 |---|---|
 | Language | English, Serbian Cyrillic (Српски), Serbian Latin (Srpski) or Swedish (Svenska). More languages appear as volunteers finish translating them. "Same as this computer" follows your computer's language. Changes right away. Missing your language? Anyone can [help translate Aegis](https://hosted.weblate.org/engage/aegis/) in a web browser. If you picked a language you can't read, it's the first box under **Settings**, labelled "(Language)". |
-| Skip these files or folders | Files to skip, e.g. `*.tmp` or `node_modules`. Aegis already skips temporary files and Windows/Mac system clutter. |
-| Quickly check each backup after it's made | After each backup, quickly checks that it can be read. Recommended. |
-| Delete the oldest backups when the drive is full | On by default. Before each backup, if less than 10% of the drive is free, Aegis deletes this computer's oldest backups one at a time until there is room again. The 3 newest backups are always kept. A message tells you the date of the oldest backup that is left. |
-| Back up automatically when your Aegis drive is plugged in | Automatic backups on plug-in. Needs "Remember my passphrase on this computer". |
-| Start Aegis when I log in | Aegis starts in the tray / menu bar when you log in, so it notices your drive. Needed for automatic backups. Takes effect right away. |
-| Your passphrase: Remember my passphrase on this computer | Keeps the passphrase in your computer's secure storage so backups run without asking. |
-| Your passphrase: Ask for my passphrase every time | Never keeps the passphrase; you type it every time. No automatic backups. |
-| Remind me to back up after this many days | If your drive hasn't been backed up for this many days, Aegis reminds you. 0 = never. |
-| Back up again every this many hours | If you leave the drive plugged in, Aegis backs up again every N hours. 0 = only when plugged in. |
+| Start Aegis when I log in | Aegis starts in the tray / menu bar when you log in, so it notices your drive. Needed for backups that start when you plug in the drive. |
+| Look | Light, Dark, or System (follows your computer). The same as the ◐ button at the top right. |
 
-**Advanced**
+**Updates**
 
 | Setting | Meaning |
 |---|---|
-| Check backups thoroughly | Reads back all backup data after each backup. Much slower; catches failing drives. |
-| Only back up files like these | Leave empty to back up everything in your folders. Example: `*.docx, *.pdf`. |
-| Clean up old backups | How many old backups to keep (newest, daily, weekly, monthly, yearly). On from the start: Aegis keeps a backup from each of the last 7 days, 4 weeks and 12 months, plus the 3 newest, and deletes older ones so the drive doesn't fill up. Untick **Automatically delete old backups based on these settings** to keep everything (the drive then fills up over time). |
-| Save drive details | Saves a short note about where your backup is on the drive. No passphrase in it. |
-| Open log files | Opens the folder with Aegis's logs, for when you ask for help. |
+| Fixes install by themselves (recommended) | Aegis installs fixes for the version you have, and newer versions that fix a security problem. |
+| Also install new features | Aegis also installs new versions with new features. |
+| Don't update by itself | Aegis never installs updates by itself. |
+
+Aegis never installs an update while a backup or restore is running.
+
+At the bottom: the version of Aegis you have, and **Source code**, which opens the page where anyone can read how Aegis works (Aegis is free and open source).
+
+**Options of each backup**
+
+What to back up, which files to skip, cleaning up old backups, reminders and whether the passphrase is remembered belong to each backup, so two backups can work differently. They are in that backup's menu: click **⋯** on its card. When you update from an older Aegis, every backup starts with the settings you had.
 
 ## 8. Problems?
 
@@ -170,6 +169,6 @@ The gear at the top right opens **Settings**; **Advanced** opens from the button
 | "Saved, but some files were skipped" | Some files were open or couldn't be read. Everything else was saved. Close other apps and back up again. |
 | "Saved, but these folders weren't found" | A folder Aegis backs up was moved, renamed or deleted. Everything else was saved. Click **⋯** on its card under **Your backups** and choose **Folders…**. |
 | Can't erase drive | Unplug it, plug it back in, and try again. Still failing? Erase it as **exFAT** with Disk Management (Windows) or Disk Utility (Mac), then try again. |
-| "Your backup drive is almost full" | Less than 10% free space is left on the drive (with **Delete the oldest backups when the drive is full** on, Aegis already deleted what it could). Plug in a bigger drive, free up space on it, or keep fewer old backups in **Advanced → Clean up old backups** (make sure **Automatically delete old backups** is ticked). |
+| "Your backup drive is almost full" | Less than 10% free space is left on the drive (with **Delete the oldest backups when the drive is full** on, Aegis already deleted what it could). Plug in a bigger drive, free up space on it, or keep fewer old backups (the backup's **⋯** menu). |
 | "<folder> has far fewer files than at the last backup" | Many files disappeared from that folder since the last backup (more than 30% of them, and at least 50). The backup still ran. If you deleted them on purpose, nothing to do. If not, get them back from an earlier backup: see [section 4](#4-get-files-back). |
-| Something else | Open an [issue](https://github.com/stcksmsh/aegis/issues) and attach the logs: **Advanced → Open log files**. They are in: Windows `%LOCALAPPDATA%\aegis\Aegis\data\logs`, Mac `~/Library/Application Support/com.aegis.Aegis/logs`, Linux `~/.local/share/aegis/logs`. Logs never contain your passphrase. |
+| Something else | Open an [issue](https://github.com/stcksmsh/aegis/issues) and attach the logs. They are in: Windows `%LOCALAPPDATA%\aegis\Aegis\data\logs`, Mac `~/Library/Application Support/com.aegis.Aegis/logs`, Linux `~/.local/share/aegis/logs`. Logs never contain your passphrase. |

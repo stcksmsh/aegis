@@ -21,7 +21,46 @@ module.exports = ({ reachSaveStep, savedBoxFits, sheetApi, textIs, i18n, restore
     await ui.see("#sheet-preview-hint");
     await fits(ui);
   };
+  // Settings, opened from the top bar: the app-wide choices, the saved update choice ticked and
+  // the app's version in the footer.
+  const homeApi = (f) => ({ "GET /status": f.status({ backups: [f.backup("b1", "Family laptop", { last: NOW - 3600 })] }) });
+  const openSettings = async (ui) => {
+    await ui.click("#settings-btn");
+    await ui.see('#settings:not(.hidden) input[name="update-policy"][value="security"]:checked');
+    await ui.see('input[name="look"][value="system"]:checked');
+    await textIs(ui, "#about-version", "Aegis 1.1.0");
+  };
   return [
+    { name: "settings", inApp, api: homeApi, go: openSettings },
+    {
+      name: "settings-dark",
+      dark: true,
+      inApp,
+      api: homeApi,
+      go: async (ui) => {
+        await openSettings(ui);
+        await ui.see('html[data-theme="dark"] #settings');
+      },
+    },
+    {
+      // A new update choice is saved at once: "✓ Saved" shows once the agent took exactly that.
+      name: "settings-saved",
+      inApp,
+      api: (f) => ({
+        ...homeApi(f),
+        "POST /config": (body) => {
+          if (JSON.stringify(body) !== JSON.stringify({ update_policy: "all" })) return undefined;
+          const status = homeApi(f)["GET /status"];
+          return { ...status, config: { ...status.config, update_policy: "all" } };
+        },
+      }),
+      go: async (ui) => {
+        await openSettings(ui);
+        await ui.click('input[name="update-policy"][value="all"]');
+        await textIs(ui, "#settings-saved", i18n("en").strings.settings_saved);
+        await ui.see('input[name="update-policy"][value="all"]:checked');
+      },
+    },
     { name: "setup-4-app", inApp, api: (f) => sheetApi(f), go: saveStep("en") },
     { name: "setup-4-app-dark", dark: true, inApp, api: (f) => sheetApi(f), go: saveStep("en") },
     {

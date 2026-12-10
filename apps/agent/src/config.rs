@@ -57,9 +57,57 @@ pub struct TrustedDrive {
     /// Outcome of the last check that files come back from this backup (restore_test.rs).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub restore_test: Option<RestoreTest>,
+    /// What and how this backup saves (config v2; v1 had one set for the whole computer).
+    #[serde(default)]
+    pub options: BackupOptions,
     /// Fields written by a newer Aegis; kept as-is on save.
     #[serde(flatten)]
     pub extra: Map<String, Value>,
+}
+
+/// Options each backup has for itself.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct BackupOptions {
+    pub include_patterns: Vec<String>,
+    pub exclude_patterns: Vec<String>,
+    pub retention: RetentionPolicy,
+    pub quick_verify: bool,
+    pub deep_verify: bool,
+    /// Before a backup, delete the oldest backups while the drive has under 10% free.
+    pub delete_oldest_when_full: bool,
+    pub auto_backup_on_insert: bool,
+    pub remember_passphrase: bool,
+    /// Remind to back up when this backup hasn't run in this many days. 0 = off.
+    pub reminder_days: u32,
+    /// While the drive stays plugged in, back up again after this many hours. 0 = off.
+    pub backup_interval_hours: u32,
+}
+
+impl Default for BackupOptions {
+    fn default() -> Self {
+        Self {
+            include_patterns: Vec::new(),
+            exclude_patterns: vec![
+                "node_modules".to_string(),
+                ".cache".to_string(),
+                "*.tmp".to_string(),
+                "Thumbs.db".to_string(),
+                ".DS_Store".to_string(),
+                "$RECYCLE.BIN".to_string(),
+                ".Trash*".to_string(),
+                "~$*".to_string(),
+            ],
+            retention: RetentionPolicy::default(),
+            quick_verify: true,
+            deep_verify: false,
+            delete_oldest_when_full: true,
+            auto_backup_on_insert: true,
+            remember_passphrase: true,
+            reminder_days: 7,
+            backup_interval_hours: 0,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -77,27 +125,10 @@ pub struct AgentConfig {
     pub config_version: u32,
     pub trusted_drives: HashMap<String, TrustedDrive>,
     pub backup_sources: Vec<BackupSource>,
-    #[serde(default)]
-    pub include_patterns: Vec<String>,
-    pub exclude_patterns: Vec<String>,
-    pub retention: RetentionPolicy,
-    pub quick_verify: bool,
-    pub deep_verify: bool,
-    /// Before a backup, delete the oldest backups while the drive has under 10% free.
-    #[serde(default = "default_true")]
-    pub delete_oldest_when_full: bool,
-    pub auto_backup_on_insert: bool,
-    pub remember_passphrase: bool,
     pub paranoid_mode: bool,
     /// Optional override for the restic binary path.
     pub restic_path: Option<String>,
-    /// Remind to back up when a trusted drive hasn't been backed up in this many days. 0 = off.
-    #[serde(default = "default_reminder_days")]
-    pub reminder_days: u32,
-    /// While a trusted drive stays plugged in, back up again after this many hours. 0 = off.
-    #[serde(default)]
-    pub backup_interval_hours: u32,
-    /// Which app updates install by themselves (no settings UI yet; edit config.json).
+    /// Which app updates install by themselves (Settings > Updates).
     #[serde(default)]
     pub update_policy: UpdatePolicy,
     /// Language picked in Settings ("en", "sr", "sv", ...); None or not offered = the computer's
@@ -110,6 +141,12 @@ pub struct AgentConfig {
     /// drive is unplugged or the app restarts.
     #[serde(skip)]
     pub restore_drives: HashMap<String, TrustedDrive>,
+    /// v1's computer-wide options, still written at the top level so an older 1.x can start
+    /// after a downgrade (COMPATIBILITY.md). Write-only: set from the v1 values by the migration
+    /// (defaults in a fresh config) and never read or changed afterwards; each backup's
+    /// `options` is what counts.
+    #[serde(flatten)]
+    frozen_v1_options: BackupOptions,
     /// Fields written by a newer Aegis; kept as-is on save.
     #[serde(flatten)]
     pub extra: Map<String, Value>,
@@ -128,18 +165,10 @@ pub enum UpdatePolicy {
 }
 
 /// Newest config schema this build writes.
-pub const CONFIG_VERSION: u32 = 1;
-
-fn default_true() -> bool {
-    true
-}
+pub const CONFIG_VERSION: u32 = 2;
 
 fn config_version_one() -> u32 {
     1
-}
-
-pub(crate) fn default_reminder_days() -> u32 {
-    7
 }
 
 impl Default for AgentConfig {
@@ -161,30 +190,12 @@ impl Default for AgentConfig {
                     path: "~/Desktop".to_string(),
                 },
             ],
-            include_patterns: Vec::new(),
-            exclude_patterns: vec![
-                "node_modules".to_string(),
-                ".cache".to_string(),
-                "*.tmp".to_string(),
-                "Thumbs.db".to_string(),
-                ".DS_Store".to_string(),
-                "$RECYCLE.BIN".to_string(),
-                ".Trash*".to_string(),
-                "~$*".to_string(),
-            ],
-            retention: RetentionPolicy::default(),
-            quick_verify: true,
-            deep_verify: false,
-            delete_oldest_when_full: true,
-            auto_backup_on_insert: true,
-            remember_passphrase: true,
             paranoid_mode: false,
             restic_path: None,
-            reminder_days: default_reminder_days(),
-            backup_interval_hours: 0,
             update_policy: UpdatePolicy::Security,
             language: None,
             restore_drives: HashMap::new(),
+            frozen_v1_options: BackupOptions::default(),
             extra: Map::new(),
         }
     }
@@ -200,6 +211,7 @@ impl AgentConfig {
         }
         let content = fs::read_to_string(&path).context("read config")?;
         let mut config: AgentConfig = serde_json::from_str(&content).context("parse config")?;
+        config.migrate();
         for drive in config.trusted_drives.values_mut() {
             if let Some(l) = &drive.label {
                 drive.label = sanitize_label(l);
@@ -250,9 +262,22 @@ impl AgentConfig {
         }
     }
 
+    /// v1 -> v2: every backup gets its own copy of the computer-wide options, so nothing
+    /// changes for it. The top-level copy stays frozen for older versions.
+    fn migrate(&mut self) {
+        if self.config_version < 2 {
+            for drive in self.trusted_drives.values_mut() {
+                drive.options = self.frozen_v1_options.clone();
+            }
+            self.config_version = CONFIG_VERSION;
+        }
+    }
+
     pub fn enforce_security_invariants(&mut self) {
         if self.paranoid_mode {
-            self.remember_passphrase = false;
+            for drive in self.trusted_drives.values_mut() {
+                drive.options.remember_passphrase = false;
+            }
         }
     }
 
@@ -366,6 +391,111 @@ mod tests {
         assert_eq!(cfg.config_version, 1);
     }
 
+    /// A 1.0/1.1 config: options for the whole computer, none per backup.
+    fn v1_config() -> Value {
+        let drive = |id: &str| {
+            serde_json::json!({
+                "drive_id": id, "label": id, "repository_path": ".aegis/repo",
+                "repository_id": null, "last_seen_epoch": null
+            })
+        };
+        serde_json::json!({
+            "config_version": 1,
+            "trusted_drives": {"d1": drive("d1"), "d2": drive("d2")},
+            "backup_sources": [],
+            "include_patterns": ["*.doc"],
+            "exclude_patterns": ["*.iso"],
+            "retention": {"enabled": true, "keep_last": 1, "keep_daily": 0, "keep_weekly": 0,
+                          "keep_monthly": 0, "keep_yearly": 0, "min_snapshots": 1},
+            "quick_verify": false,
+            "deep_verify": true,
+            "delete_oldest_when_full": false,
+            "auto_backup_on_insert": false,
+            "remember_passphrase": false,
+            "paranoid_mode": false,
+            "restic_path": null,
+            "reminder_days": 3,
+            "backup_interval_hours": 4
+        })
+    }
+
+    fn load_value(v: Value) -> AgentConfig {
+        let mut cfg: AgentConfig = serde_json::from_value(v).unwrap();
+        cfg.migrate();
+        cfg
+    }
+
+    #[test]
+    fn v1_options_move_to_every_backup() {
+        let v1 = v1_config();
+        let cfg = load_value(v1.clone());
+        assert_eq!(cfg.config_version, 2);
+        let want: BackupOptions = serde_json::from_value(v1.clone()).unwrap();
+        assert_ne!(want, BackupOptions::default());
+        assert_eq!(cfg.trusted_drives["d1"].options, want);
+        assert_eq!(cfg.trusted_drives["d2"].options, want);
+
+        // Editing one backup leaves the copy older versions read as it was.
+        let mut cfg = cfg;
+        cfg.trusted_drives
+            .get_mut("d1")
+            .unwrap()
+            .options
+            .exclude_patterns = vec!["x".into()];
+        let out = serde_json::to_value(&cfg).unwrap();
+        for key in [
+            "include_patterns",
+            "exclude_patterns",
+            "retention",
+            "quick_verify",
+            "deep_verify",
+            "delete_oldest_when_full",
+            "auto_backup_on_insert",
+            "remember_passphrase",
+            "reminder_days",
+            "backup_interval_hours",
+        ] {
+            assert_eq!(out[key], v1[key], "{key}");
+        }
+    }
+
+    #[test]
+    fn v2_config_round_trips_and_migrates_once() {
+        let mut cfg = load_value(v1_config());
+        cfg.trusted_drives
+            .get_mut("d2")
+            .unwrap()
+            .options
+            .reminder_days = 30;
+        let saved = serde_json::to_value(&cfg).unwrap();
+        let again = load_value(saved.clone());
+        assert_eq!(serde_json::to_value(&again).unwrap(), saved);
+        assert_eq!(again.trusted_drives["d2"].options.reminder_days, 30);
+        assert_eq!(again.trusted_drives["d1"].options.reminder_days, 3);
+    }
+
+    #[test]
+    fn fresh_v2_config_has_what_v1_requires() {
+        // Top-level fields 1.0/1.1 cannot start without; a downgrade reads them.
+        let v = serde_json::to_value(AgentConfig::default()).unwrap();
+        for key in [
+            "trusted_drives",
+            "backup_sources",
+            "exclude_patterns",
+            "retention",
+            "quick_verify",
+            "deep_verify",
+            "auto_backup_on_insert",
+            "remember_passphrase",
+            "paranoid_mode",
+            "restic_path",
+        ] {
+            assert!(v.get(key).is_some(), "{key}");
+        }
+        let defaults: BackupOptions = serde_json::from_value(v).unwrap();
+        assert_eq!(defaults, BackupOptions::default());
+    }
+
     #[test]
     fn restore_test_result_is_optional_and_round_trips() {
         let mut v = serde_json::to_value(AgentConfig::default()).unwrap();
@@ -411,6 +541,7 @@ mod tests {
                 backup_sources: None,
                 file_counts: HashMap::new(),
                 restore_test: None,
+                options: BackupOptions::default(),
                 extra: Map::new(),
             },
         );

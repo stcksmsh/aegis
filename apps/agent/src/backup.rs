@@ -80,6 +80,7 @@ pub async fn run_backup(
         let repo_path = config
             .repository_path_for(&drive_id, &mount_path)
             .ok_or_else(|| anyhow::anyhow!("unknown drive"))?;
+        let options = config.trusted_drives[&drive_id].options.clone();
         debug!("backup: repo_path={}", repo_path.display());
 
         let mut repo_initialized = repo_path.join("config").exists();
@@ -110,7 +111,7 @@ pub async fn run_backup(
                 .collect::<Vec<_>>()
         );
 
-        if config.delete_oldest_when_full && drive_almost_full(&mount_path) {
+        if options.delete_oldest_when_full && drive_almost_full(&mount_path) {
             set_phase(
                 &state,
                 &drive_id,
@@ -141,8 +142,8 @@ pub async fn run_backup(
         let repo_path_clone = repo_path.clone();
         let passphrase_clone = passphrase.clone();
         let sources_clone = sources.clone();
-        let includes = config.include_patterns.clone();
-        let excludes = config.exclude_patterns.clone();
+        let includes = options.include_patterns.clone();
+        let excludes = options.exclude_patterns.clone();
         let cancel_backup = cancel.clone();
         let backup_handle = tokio::spawn(async move {
             restic_clone
@@ -214,7 +215,7 @@ pub async fn run_backup(
             (RunStatus::Success, t("everything_saved"))
         };
 
-        if config.quick_verify {
+        if options.quick_verify {
             set_phase(
                 &state,
                 &drive_id,
@@ -232,7 +233,7 @@ pub async fn run_backup(
             }
         }
 
-        if config.deep_verify {
+        if options.deep_verify {
             set_phase(
                 &state,
                 &drive_id,
@@ -250,7 +251,7 @@ pub async fn run_backup(
             }
         }
 
-        if status == RunStatus::Success && config.retention.enabled {
+        if status == RunStatus::Success && options.retention.enabled {
             set_phase(
                 &state,
                 &drive_id,
@@ -262,7 +263,7 @@ pub async fn run_backup(
             )
             .await;
             if let Err(err) =
-                apply_retention(&restic, &repo_path, &passphrase, &config.retention).await
+                apply_retention(&restic, &repo_path, &passphrase, &options.retention).await
             {
                 error!("Retention failed: {}", Redact::new(err));
                 status = RunStatus::Partial;

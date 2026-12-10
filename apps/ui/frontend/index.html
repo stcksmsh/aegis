@@ -265,56 +265,60 @@
         </section>
 
         <section id="settings" class="view hidden">
-          <div class="panel">
+          <div class="settings-head">
             <h1 data-i18n="settings"></h1>
-            <div class="field">
-              <label for="language" id="language-label" data-i18n="language"></label>
-              <select id="language">
-                <option value="system" data-i18n="language_system"></option>
-              </select>
-            </div>
-            <div class="field">
-              <label for="exclude-patterns" data-i18n="skip_these_files_or_folders"></label>
-              <input id="exclude-patterns" type="text" aria-describedby="exclude-help" />
-              <p class="muted" id="exclude-help" data-i18n="names_separated_by_commas_e_g"></p>
-            </div>
-            <label class="checkbox">
-              <input id="quick-verify" type="checkbox" checked /> <span data-i18n="quickly_check_each_backup_afte"></span>
-            </label>
-            <label class="checkbox">
-              <input id="delete-oldest-when-full" type="checkbox" checked /> <span data-i18n="delete_the_oldest_backups_when"></span>
-            </label>
-            <label class="checkbox">
-              <input id="auto-backup" type="checkbox" checked /> <span data-i18n="back_up_automatically_when_you"></span>
-            </label>
-            <label class="checkbox">
-              <input id="autostart" type="checkbox" /> <span data-i18n="start_aegis_when_i_log_in_need"></span>
-            </label>
-            <fieldset class="field choice-group">
-              <legend data-i18n="your_passphrase"></legend>
-              <label class="checkbox">
-                <input type="radio" name="passphrase-mode" id="settings-remember" /> <span data-i18n="remember_my_passphrase_on_this"></span>
-              </label>
-              <label class="checkbox">
-                <input type="radio" name="passphrase-mode" id="settings-ask" /> <span data-i18n="ask_for_my_passphrase_every_ti"></span>
-              </label>
-            </fieldset>
-            <div class="field">
-              <label for="reminder-days" data-i18n="remind_me_to_back_up_after_thi"></label>
-              <input id="reminder-days" type="number" min="0" placeholder="7" />
-            </div>
-            <div class="field">
-              <label for="backup-interval-hours" data-i18n="while_the_drive_stays_plugged"></label>
-              <input id="backup-interval-hours" type="number" min="0" placeholder="0" />
-            </div>
-            <div class="save-row">
-              <button class="btn primary" id="save-settings" data-i18n="save_settings"></button>
-              <span class="muted" id="settings-saved" role="status"></span>
-            </div>
-            <button class="btn ghost" id="open-advanced" type="button" data-i18n="advanced"></button>
+            <span class="settings-saved" id="settings-saved" role="status" aria-live="polite"></span>
           </div>
+          <div class="settings-grid">
+            <section aria-labelledby="settings-computer-title">
+              <h2 class="settings-label" id="settings-computer-title" data-i18n="this_computer"></h2>
+              <div class="settings-card">
+                <div class="settings-row">
+                  <label for="language" id="language-label" data-i18n="language"></label>
+                  <select id="language">
+                    <option value="system" data-i18n="language_system"></option>
+                  </select>
+                </div>
+                <div class="settings-row">
+                  <label for="autostart">
+                    <span data-i18n="start_aegis_when_i_log_in"></span>
+                    <span class="settings-note" data-i18n="needed_for_backups_on_plug_in"></span>
+                  </label>
+                  <input id="autostart" class="switch" type="checkbox" role="switch" />
+                </div>
+                <fieldset class="settings-row">
+                  <legend data-i18n="look"></legend>
+                  <div class="segmented">
+                    <label><input type="radio" name="look" value="light" /><span data-i18n="look_light"></span></label>
+                    <label><input type="radio" name="look" value="dark" /><span data-i18n="look_dark"></span></label>
+                    <label><input type="radio" name="look" value="system" /><span data-i18n="look_system"></span></label>
+                  </div>
+                </fieldset>
+              </div>
+            </section>
+            <section aria-labelledby="settings-updates-title">
+              <h2 class="settings-label" id="settings-updates-title" data-i18n="updates"></h2>
+              <fieldset class="settings-card" aria-labelledby="settings-updates-title">
+                <label class="settings-row settings-radio">
+                  <input type="radio" name="update-policy" value="security" /><span data-i18n="updates_security"></span>
+                </label>
+                <label class="settings-row settings-radio">
+                  <input type="radio" name="update-policy" value="all" /><span data-i18n="updates_all"></span>
+                </label>
+                <label class="settings-row settings-radio">
+                  <input type="radio" name="update-policy" value="off" /><span data-i18n="updates_off"></span>
+                </label>
+              </fieldset>
+            </section>
+          </div>
+          <p class="muted settings-hint" data-i18n="settings_per_backup_hint"></p>
+          <footer class="settings-about">
+            <span class="muted"><span id="about-version">Aegis</span> · <span data-i18n="free_and_open_source"></span></span>
+            <button class="btn ghost" id="source-code" type="button" data-i18n="source_code"></button>
+          </footer>
         </section>
 
+        <!-- Not reachable: its options are moving into each backup's ⋯ menu, which already has Save drive details. -->
         <section id="advanced" class="view hidden">
           <div class="panel">
             <h1 data-i18n="advanced"></h1>
@@ -356,10 +360,6 @@
               <label class="checkbox">
                 <input id="retention-enabled" type="checkbox" /> <span data-i18n="automatically_delete_old_backu"></span>
               </label>
-            </div>
-            <div class="save-row">
-              <button class="btn primary" id="save-advanced" data-i18n="save"></button>
-              <span class="muted" id="advanced-saved" role="status"></span>
             </div>
             <div class="field">
               <label for="recovery-destination" data-i18n="save_drive_details_optional"></label>

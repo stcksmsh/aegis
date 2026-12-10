@@ -1,4 +1,4 @@
-// Desktop-shell extras: tray status + "Back up now", version line, open logs.
+// Desktop-shell extras: tray status + "Back up now", version in Settings, open logs.
 (() => {
   const tauri = window.__TAURI__;
   const invoke = tauri?.core?.invoke;
@@ -81,14 +81,10 @@
     }
   });
 
-  // Version line at the bottom of Settings, for bug reports.
+  // Version in the Settings footer, for bug reports.
   tauri.app.getVersion().then((v) => {
-    const panel = document.querySelector("#settings .panel");
-    if (!panel) return;
-    const p = document.createElement("p");
-    p.className = "muted";
-    p.textContent = `Aegis ${v}`;
-    panel.append(p);
+    const about = document.getElementById("about-version");
+    if (about) about.textContent = `Aegis ${v}`;
   }).catch(() => {});
 
   const recovery = document.getElementById("export-recovery")?.closest(".field");

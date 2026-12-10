@@ -72,14 +72,17 @@ def main():
             f.write(data)
 
     step("config")
-    call("POST", "/config", {
-        "backup_sources": [{"label": "Docs", "path": src}],
+    call("POST", "/config", {"backup_sources": [{"label": "Docs", "path": src}], "paranoid_mode": False})
+    # Each backup's own options, set after its setup.
+    options = {
         "include_patterns": [], "exclude_patterns": [],
         "retention": {"enabled": False, "keep_last": 0, "keep_daily": 0, "keep_weekly": 0,
                       "keep_monthly": 0, "keep_yearly": 0, "min_snapshots": 3},
         "quick_verify": True, "deep_verify": False, "auto_backup_on_insert": False,
-        "remember_passphrase": False, "paranoid_mode": False,
-    })
+    }
+
+    def options_of(backup_id):
+        return next(d for d in call("GET", "/status")["trusted_drives"] if d["drive_id"] == backup_id)["options"]
 
     if sys.platform != "linux":
         step("drive listed in Add drive")
@@ -96,6 +99,8 @@ def main():
         "remember_passphrase": False, "paranoid_mode": False,
     })["drive_id"]
     assert os.path.exists(os.path.join(mount, ".aegis", "drive.json"))
+    call("POST", "/drives/update", {"drive_id": drive_id, "options": options})
+    assert not options_of(drive_id)["remember_passphrase"], "setup keeps the backup's own choice"
 
     step("backup")
     call("POST", "/backup/run", {"drive_id": drive_id, "passphrase": PASS})
@@ -248,6 +253,13 @@ def main():
     call("POST", "/drives/setup", other, expect=409)
     other_id = call("POST", "/drives/setup", {**other, "new_instance": True})["drive_id"]
     assert other_id != drive_id
+    call("POST", "/drives/update", {"drive_id": other_id, "options": options})
+
+    step("options of one backup leave the other alone")
+    first_options = options_of(drive_id)
+    call("POST", "/drives/update", {"drive_id": other_id, "options": {"exclude_patterns": ["*.iso"]}})
+    assert options_of(other_id)["exclude_patterns"] == ["*.iso"]
+    assert options_of(drive_id) == first_options
     with open(os.path.join(mount, ".aegis", "drive.json")) as f:
         marker = json.load(f)
     assert marker["drive_format"] == 2 and len(marker["instances"]) == 2, marker

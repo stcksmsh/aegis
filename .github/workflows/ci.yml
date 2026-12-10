@@ -209,3 +209,143 @@ jobs:
           name: ui-gallery
           path: target/gallery
           if-no-files-found: error
+
+  # The Microsoft Store package: build it, install a copy signed with a throwaway certificate,
+  # and check that the app inside works (the agent answers, the bundled restic runs, settings
+  # are read back after a restart). docs/STORE.md lists what this does not cover.
+  msix:
+    name: Store package (windows-latest)
+    runs-on: windows-latest
+    env:
+      PUBLISHER: CN=055D339A-E7FC-4D9E-A433-6DE91082B0F0
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-cargo-msix-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-msix-
+
+      - name: Fetch bundled restic
+        shell: bash
+        run: |
+          bash scripts/fetch-restic.sh x86_64-pc-windows-msvc
+          bash scripts/fetch-restore-kit.sh
+
+      - name: Check the MSIX version rule
+        run: ./scripts/make-msix.ps1 -SelfTest
+
+      - name: Build the Store flavour
+        working-directory: apps/ui
+        run: npx --yes @tauri-apps/cli@2 build --no-bundle --features store
+
+      - name: Make the MSIX
+        run: |
+          Get-ChildItem target/release -File | Select-Object Name, Length
+          ./scripts/make-msix.ps1 target/release "$env:RUNNER_TEMP\Aegis-Backup.msix"
+
+      - name: Sign a test copy and install it
+        run: |
+          $cert = New-SelfSignedCertificate -Type Custom -Subject $env:PUBLISHER -KeyUsage DigitalSignature `
+            -CertStoreLocation Cert:\CurrentUser\My `
+            -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
+          $pass = [guid]::NewGuid().ToString()
+          $pfx = "$env:RUNNER_TEMP\test.pfx"
+          Export-PfxCertificate -Cert $cert -FilePath $pfx -Password (ConvertTo-SecureString $pass -Force -AsPlainText) | Out-Null
+          Export-Certificate -Cert $cert -FilePath "$env:RUNNER_TEMP\test.cer" | Out-Null
+          Import-Certificate -FilePath "$env:RUNNER_TEMP\test.cer" -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
+          $msix = "$env:RUNNER_TEMP\Aegis-Backup-test.msix"
+          Copy-Item "$env:RUNNER_TEMP\Aegis-Backup.msix" $msix
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" |
+            Sort-Object { [version]$_.Directory.Parent.Name } | Select-Object -Last 1
+          & $signtool.FullName sign /fd SHA256 /f $pfx /p $pass $msix
+          if ($LASTEXITCODE -ne 0) { throw "signtool failed" }
+          Add-AppxPackage $msix
+          $pkg = Get-AppxPackage stcksmsh.AegisBackup
+          $pkg | Format-List Name, Publisher, Version, PackageFamilyName, InstallLocation
+          if ($pkg.Publisher -ne $env:PUBLISHER) { throw "Publisher is $($pkg.Publisher)" }
+          "PFN=$($pkg.PackageFamilyName)" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+
+      - name: Start the installed app; the agent answers and finds restic
+        run: |
+          Start-Process "shell:AppsFolder\$env:PFN!App"
+          $status = $null
+          for ($i = 0; $i -lt 60 -and -not $status; $i++) {
+            Start-Sleep 2
+            try { $status = Invoke-RestMethod http://127.0.0.1:7878/v1/status } catch {}
+          }
+          if (-not $status) { throw "The agent in the package did not answer" }
+          $proc = Get-Process Aegis
+          $proc | Format-List Id, Path
+          if ($proc.Path -notlike '*\WindowsApps\*') { throw "Aegis is not running from the package" }
+          $pre = Invoke-RestMethod http://127.0.0.1:7878/v1/preflight
+          $pre | Format-List
+          if (-not $pre.restic) { throw "The agent did not find the bundled restic" }
+
+      - name: Create virtual drive
+        run: |
+          $vhd = "$env:RUNNER_TEMP\drive.vhdx"
+          @"
+          create vdisk file="$vhd" maximum=300 type=expandable
+          attach vdisk
+          create partition primary
+          format fs=exfat quick label=AEGISE2E
+          assign letter=R
+          "@ | Set-Content -Encoding ascii "$env:RUNNER_TEMP\dp.txt"
+          diskpart /s "$env:RUNNER_TEMP\dp.txt"
+
+      # Backs up, browses and restores through the packaged app, so restic runs from inside the
+      # package. Test files go to the runner's temp folder: the usual one is under AppData, which
+      # a package sees redirected.
+      - name: Back up and restore through the packaged app
+        shell: bash
+        run: TMP="$RUNNER_TEMP" TEMP="$RUNNER_TEMP" python tests/e2e.py 'R:\'
+
+      - name: Settings are read back after a restart
+        run: |
+          $before = (Invoke-RestMethod http://127.0.0.1:7878/v1/status).config | ConvertTo-Json -Depth 20
+          Stop-Process -Name Aegis -Force
+          Start-Sleep 3
+          Get-ChildItem "$env:LOCALAPPDATA\Packages\$env:PFN" -Recurse -Filter config.json -ErrorAction SilentlyContinue |
+            Select-Object FullName
+          Start-Process "shell:AppsFolder\$env:PFN!App"
+          $status = $null
+          for ($i = 0; $i -lt 60 -and -not $status; $i++) {
+            Start-Sleep 2
+            try { $status = Invoke-RestMethod http://127.0.0.1:7878/v1/status } catch {}
+          }
+          if (-not $status) { throw "The agent did not answer after a restart" }
+          $after = $status.config | ConvertTo-Json -Depth 20
+          if ($after -ne $before) { throw "Settings changed across a restart:`n$before`n---`n$after" }
+
+      - name: Collect the agent log
+        if: always()
+        run: |
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\msix-logs" | Out-Null
+          Get-ChildItem "$env:LOCALAPPDATA\Packages\$env:PFN", "$env:LOCALAPPDATA\aegis" -Recurse -Directory -Filter logs -ErrorAction SilentlyContinue |
+            ForEach-Object { $_.FullName; Copy-Item "$($_.FullName)\*" "$env:RUNNER_TEMP\msix-logs" }
+
+      - name: Uninstall
+        if: always()
+        run: |
+          Get-Process Aegis -ErrorAction SilentlyContinue | Stop-Process -Force
+          Get-AppxPackage stcksmsh.AegisBackup | Remove-AppxPackage
+          if (Get-AppxPackage stcksmsh.AegisBackup) { throw "Still installed" }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: msix-agent-log
+          path: ${{ runner.temp }}/msix-logs

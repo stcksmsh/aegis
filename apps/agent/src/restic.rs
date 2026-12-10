@@ -257,7 +257,7 @@ impl Restic {
                     let _ = child.kill().await;
                     let _ = child.wait().await;
                     let _ = stderr_handle.await;
-                    return Err(anyhow!("backup cancelled (drive disconnected)"));
+                    return Err(anyhow!(BACKUP_CANCELLED));
                 }
                 result = reader.read_line(&mut line) => {
                     let n = result?;
@@ -886,6 +886,9 @@ fn check_snapshot_id(id: &str) -> anyhow::Result<()> {
 }
 
 pub const WRONG_PASSPHRASE: &str = "Wrong passphrase. Passphrases are case-sensitive.";
+
+/// The backup was cancelled (drive unplugged or stopped by the user) before it finished.
+pub const BACKUP_CANCELLED: &str = "backup cancelled (drive disconnected or stopped)";
 
 /// The drive refuses writes (write-protected, or opened read-only by the computer).
 pub const DRIVE_READ_ONLY: &str = "The drive can't be written to.";

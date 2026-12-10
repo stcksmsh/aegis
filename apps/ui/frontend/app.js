@@ -901,8 +901,8 @@ function backupCard(d, status) {
   }
 
   const said = el("p", "card-sentence", sentence);
-  // A problem is read out when it appears.
-  if (state === "problem") said.setAttribute("role", "status");
+  // A problem is read out once, when it appears.
+  announceProblem(d, name, state === "problem" ? sentence : "");
   if (sentence) card.append(said);
   card.append(...stoppedNote(d, status, state));
   // Many files changed at once: the agent keeps every old version until the user checks.

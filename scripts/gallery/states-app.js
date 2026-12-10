@@ -60,6 +60,13 @@ module.exports = ({ reachSaveStep, savedBoxFits, sheetApi, textIs, i18n, restore
   const DAY = 86400;
   // A problem card's main button.
   const PROBLEM_FIX = ".backup-card.problem .card-actions .btn.primary";
+  // Throws unless the screen-reader alert (not shown on screen) says `text`.
+  const announced = (ui, text) =>
+    ui.page
+      .waitForFunction((want) => document.getElementById("problem-announce")?.textContent === want, { timeout: 5000 }, text)
+      .catch(() => {
+        throw new Error(`the problem wasn't read out as "${text}"`);
+      });
   // Throws if `sel` is on the page.
   const notThere = async (ui, sel) => {
     if (await ui.page.$(sel)) throw new Error(`${sel} is on the page`);
@@ -89,7 +96,8 @@ module.exports = ({ reachSaveStep, savedBoxFits, sheetApi, textIs, i18n, restore
       ...routes,
     }),
     go: async (ui) => {
-      await textIs(ui, '.backup-card.problem .card-sentence[role="status"]', S[key]);
+      await textIs(ui, ".backup-card.problem .card-sentence", S[key]);
+      await announced(ui, `Family laptop: ${S[key]}`);
       await textIs(ui, PROBLEM_FIX, fix);
       await go(ui);
     },
@@ -203,7 +211,8 @@ module.exports = ({ reachSaveStep, savedBoxFits, sheetApi, textIs, i18n, restore
         };
       },
       go: async (ui) => {
-        await textIs(ui, `.backup-card.problem[data-drive-id="b1"] .card-sentence[role="status"]`, S.drive_full);
+        await textIs(ui, `.backup-card.problem[data-drive-id="b1"] .card-sentence`, S.drive_full);
+        await announced(ui, `Family laptop: ${S.drive_full}`);
         await ui.see('.backup-card.ready[data-drive-id="b2"] .badge.ok');
       },
     },

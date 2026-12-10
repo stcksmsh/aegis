@@ -192,7 +192,7 @@ When a backup doesn't finish, its card says **Didn't finish**, what went wrong i
 | The restore check failed | **Check again** runs the check again. If it keeps failing, try another drive. |
 | Anything else | **Try again**. If it keeps failing, see **Something else** below. |
 
-A backup that runs too long can be stopped with **Stop** on its card. Stopping is not a problem: the card goes back to how it was, with a short **Backup stopped** note, and your earlier backups stay as they were. A backup that is already cleaning up old versions or checking itself can't be stopped: it ends in a few minutes. The card says **Up to date** only while the last backup is recent (younger than your reminder, or a week if reminders are off); after that it says how long ago it was.
+A backup that runs too long can be stopped with **Stop** on its card. Stopping is not a problem: the card goes back to how it was, with a short **Backup stopped** note, and your earlier backups stay as they were. **Stop** asks the backup to stop; if it is already finishing, it completes normally instead. A backup that is already cleaning up old versions or checking itself can't be stopped: it ends in a few minutes. The card says **Up to date** only while the last backup is recent (younger than your reminder, or a week if reminders are off); after that it says how long ago it was.
 
 | Problem | Fix |
 |---|---|

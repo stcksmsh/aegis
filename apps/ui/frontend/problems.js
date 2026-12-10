@@ -88,6 +88,15 @@ function stopButton(d, status) {
   }, !agentOnline || finishing);
 }
 
+// Cards are rebuilt on every change, so their own text isn't reliably read out: a problem goes
+// to one alert region that stays on the page, once per problem ("" = this backup has none).
+const announcedProblems = {};
+function announceProblem(d, name, sentence) {
+  if (announcedProblems[d.drive_id] === sentence) return;
+  announcedProblems[d.drive_id] = sentence;
+  if (sentence) document.getElementById("problem-announce").textContent = `${name}: ${sentence}`;
+}
+
 // A stopped backup isn't a problem: the card is as before, with a short note.
 function stoppedNote(d, status, state) {
   const stopped = state !== "running" && (status.stopped_drive_ids || []).includes(d.drive_id);

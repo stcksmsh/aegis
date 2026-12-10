@@ -555,6 +555,8 @@ Stops that backup, running or waiting for its turn on the drive; other backups g
 backup is not a failure: its entry in `last_runs` (and `last_run`, if it was its) goes back to
 the run before, and its id is in `stopped_drive_ids` until it runs again. Nothing on the drive
 changes except unused pieces of the stopped run, which a later cleanup removes. Response: `204`.
+This only asks the backup to stop: if it is already finishing when the request arrives, it
+completes normally and its result (success, or a real problem such as a full drive) shows as usual.
 Errors: `400` if that backup isn't running, `409` while it cleans up old versions or checks the
 backup (cleanup is never stopped halfway; both end soon), `503` while an update installs (see
 Maintenance Hold).

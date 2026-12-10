@@ -198,14 +198,19 @@ pub async fn run_backup(
                     .backup_progress
                     .insert(drive_id_progress.clone(), progress.clone());
                 let id = Some(drive_id_progress.as_str());
+                // Only the running run: a late report must not change a result already shown.
                 if let Some(run) = guard
                     .last_run
                     .as_mut()
-                    .filter(|r| r.drive_id.as_deref() == id)
+                    .filter(|r| r.drive_id.as_deref() == id && r.finished_epoch.is_none())
                 {
                     run.message = progress.message.clone();
                 }
-                if let Some(run) = guard.last_runs.get_mut(&drive_id_progress) {
+                if let Some(run) = guard
+                    .last_runs
+                    .get_mut(&drive_id_progress)
+                    .filter(|r| r.finished_epoch.is_none())
+                {
                     run.message = progress.message;
                 }
             }
@@ -458,7 +463,8 @@ pub async fn run_backup(
             Ok(result)
         }
         Err(err) => {
-            if cancel.is_cancelled() && undo_stopped(&state, &drive_id, previous).await {
+            // Only a run ended by the stop itself; a real problem (drive full, ...) still shows.
+            if stopped_by_cancel(&err) && undo_stopped(&state, &drive_id, previous).await {
                 info!("backup stopped by the user");
                 return Err(err);
             }
@@ -496,6 +502,8 @@ pub async fn run_backup(
                     warn!("saving the last run failed: {}", Redact::new(save));
                 }
             }
+            // A real problem wins over a Stop that came too late to cause it.
+            guard.stopped_backups.remove(&drive_id);
             guard.record_run(result);
             Err(err)
         }
@@ -532,6 +540,12 @@ fn failure(err: &anyhow::Error, interrupted: bool) -> (&'static str, &'static st
     } else {
         (codes::FAILED, "backup_did_not_finish")
     }
+}
+
+/// The run ended because its cancel fired, not because something went wrong.
+fn stopped_by_cancel(err: &anyhow::Error) -> bool {
+    err.chain()
+        .any(|e| e.to_string() == crate::restic::BACKUP_CANCELLED)
 }
 
 /// If the user stopped this backup (POST /v1/backup/cancel), its card goes back to how it was
@@ -1252,6 +1266,17 @@ mod tests {
             guard.last_run.as_ref().unwrap().drive_id.as_deref(),
             Some("b")
         );
+    }
+
+    #[test]
+    fn only_the_cancel_itself_counts_as_stopped() {
+        let err = |s: &str| anyhow::anyhow!(s.to_string());
+        assert!(stopped_by_cancel(&err(crate::restic::BACKUP_CANCELLED)));
+        assert!(stopped_by_cancel(
+            &err(crate::restic::BACKUP_CANCELLED).context("backup")
+        ));
+        assert!(!stopped_by_cancel(&err(crate::restic::DRIVE_FULL)));
+        assert!(!stopped_by_cancel(&err(crate::restic::WRONG_PASSPHRASE)));
     }
 
     #[test]

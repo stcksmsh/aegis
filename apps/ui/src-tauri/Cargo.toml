@@ -3,6 +3,11 @@ name = "aegis-ui"
 version = "1.1.0-beta.1"
 edition = "2021"
 
+[features]
+# Microsoft Store build: the Store updates the app, and start at login uses the package's
+# startup task. See docs/STORE.md.
+store = ["windows/ApplicationModel_Activation"]
+
 [dependencies]
 tauri = { version = "2", features = ["devtools", "tray-icon", "image-png"] }
 aegis-agent = { path = "../../agent" }

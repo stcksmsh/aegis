@@ -1,6 +1,10 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod sheet_print;
+// The Store build: the Store updates Aegis, and start at login is the package's startup task.
+#[cfg(all(feature = "store", windows))]
+mod startup_task;
+#[cfg(not(feature = "store"))]
 mod updater;
 
 use aegis_agent::i18n::{t, tr};
@@ -10,6 +14,7 @@ use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, WindowEvent};
+#[cfg(not(all(feature = "store", windows)))]
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use tauri_plugin_dialog::DialogExt;
 use tokio::sync::oneshot;
@@ -290,6 +295,12 @@ fn is_dev_build() -> bool {
     cfg!(debug_assertions)
 }
 
+/// The Microsoft Store build, which hides the update settings: the Store updates Aegis.
+#[tauri::command]
+fn is_store_build() -> bool {
+    cfg!(feature = "store")
+}
+
 #[tauri::command]
 fn toggle_devtools(app: AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
@@ -306,11 +317,13 @@ struct NoTray;
 /// Passed by the login item so Aegis starts quietly in the tray.
 const MINIMIZED_ARG: &str = "--minimized";
 
+#[cfg(not(all(feature = "store", windows)))]
 #[tauri::command]
 fn get_autostart(app: AppHandle) -> bool {
     app.autolaunch().is_enabled().unwrap_or(false)
 }
 
+#[cfg(not(all(feature = "store", windows)))]
 #[tauri::command]
 fn set_autostart(app: AppHandle, enabled: bool) -> Result<(), String> {
     let launcher = app.autolaunch();
@@ -332,7 +345,11 @@ fn default_autostart_once(app: &AppHandle) {
         return;
     }
     let _ = std::fs::create_dir_all(&dir);
-    if app.autolaunch().enable().is_ok() {
+    #[cfg(not(all(feature = "store", windows)))]
+    let enabled = app.autolaunch().enable().is_ok();
+    #[cfg(all(feature = "store", windows))]
+    let enabled = startup_task::set_autostart(true).is_ok();
+    if enabled {
         let _ = std::fs::write(flag, b"");
     }
 }
@@ -404,30 +421,41 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
 fn main() {
     // Guard must live for the whole process so file logs flush.
     let _log_guard = aegis_agent::init_logging();
-    tauri::Builder::default()
-        // Must be first: a second launch just focuses the running window.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+    // Must be first: a second launch just focuses the running window.
+    let builder =
+        tauri::Builder::default().plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             show_main(app)
-        }))
-        .plugin(tauri_plugin_autostart::init(
-            MacosLauncher::LaunchAgent,
-            Some(vec![MINIMIZED_ARG]),
-        ))
-        .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_updater::Builder::new().build())
+        }));
+    #[cfg(not(all(feature = "store", windows)))]
+    let builder = builder.plugin(tauri_plugin_autostart::init(
+        MacosLauncher::LaunchAgent,
+        Some(vec![MINIMIZED_ARG]),
+    ));
+    let builder = builder.plugin(tauri_plugin_dialog::init());
+    #[cfg(not(feature = "store"))]
+    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    builder
         .invoke_handler(tauri::generate_handler![
             select_folder,
             pick_log_file,
             open_path,
             is_dev_build,
+            is_store_build,
             system_dark,
             toggle_devtools,
+            #[cfg(not(all(feature = "store", windows)))]
             get_autostart,
+            #[cfg(not(all(feature = "store", windows)))]
             set_autostart,
+            #[cfg(all(feature = "store", windows))]
+            startup_task::get_autostart,
+            #[cfg(all(feature = "store", windows))]
+            startup_task::set_autostart,
             open_logs,
             set_tray_status,
             sheet_print::save_sheet_pdf,
             sheet_print::print_sheet,
+            #[cfg(not(feature = "store"))]
             updater::install_update
         ])
         .manage(sheet_print::PendingSheet::default())
@@ -444,7 +472,18 @@ fn main() {
                     eprintln!("Embedded agent not started: {:#}", err);
                 }
             });
+            #[cfg(not(all(feature = "store", windows)))]
             default_autostart_once(app.handle());
+            // Off the main thread: it waits on Windows.
+            #[cfg(all(feature = "store", windows))]
+            {
+                let app = app.handle().clone();
+                tauri::async_runtime::spawn_blocking(move || {
+                    default_autostart_once(&app);
+                    tracing::info!("start at login: {}", startup_task::get_autostart());
+                });
+            }
+            #[cfg(not(feature = "store"))]
             updater::spawn(app.handle().clone());
             let tray_ok = match build_tray(app.handle()) {
                 Ok(()) => true,
@@ -455,7 +494,11 @@ fn main() {
                     false
                 }
             };
-            if !tray_ok || !std::env::args().any(|a| a == MINIMIZED_ARG) {
+            let quiet = std::env::args().any(|a| a == MINIMIZED_ARG);
+            // The startup task can't pass arguments.
+            #[cfg(all(feature = "store", windows))]
+            let quiet = quiet || startup_task::launched_at_login();
+            if !tray_ok || !quiet {
                 show_main(app.handle());
             }
             Ok(())

@@ -16,6 +16,8 @@ Go to the [latest release](https://github.com/stcksmsh/aegis/releases/latest) an
 
 Not sure which Mac you have? Apple menu → **About This Mac**. "Chip: Apple M…" = Apple chip. "Processor: Intel" = Intel.
 
+On Windows, Aegis is also in the Microsoft Store as **Aegis Backup**. Installed from the Store, it updates through the Store.
+
 ### First-launch warning
 
 Aegis is free and isn't signed with a paid Apple or Microsoft certificate, so your computer warns you the first time. This happens once.

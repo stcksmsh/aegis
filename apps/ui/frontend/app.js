@@ -2158,6 +2158,10 @@ function initAutostartToggle() {
   const invoke = window.__TAURI__?.core?.invoke || window.__TAURI__?.invoke;
   if (!box || !invoke) return;
   invoke("get_autostart").then((on) => (box.checked = !!on)).catch(() => {});
+  // The Microsoft Store updates its own apps.
+  invoke("is_store_build")
+    .then((store) => document.getElementById("settings-updates").classList.toggle("hidden", store))
+    .catch(() => {});
   box.addEventListener("change", () => {
     invoke("set_autostart", { enabled: box.checked }).then(showSettingsSaved, () => {
       box.checked = !box.checked;

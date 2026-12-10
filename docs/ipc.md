@@ -272,7 +272,8 @@ is taken, so it never restores into a folder that was already there. Characters 
 can't have become `-`, and a name Windows reserves (`CON`, `nul.txt`, `COM1`, …) gets `_`
 after its first part. If the restore fails or is stopped, the new folder is removed again
 while still empty; if it finishes but brought nothing back, the folder is removed and the
-request fails with `422`. The response's `target_path` says where the files went.
+request fails with `422`. The response's `target_path` says where the files went. `409` while
+a restore check or thorough check of this backup runs.
 
 Request:
 ```
@@ -320,8 +321,8 @@ once, and answers when it is done. The result is not stored. Unplugging the driv
 
 Request: `{"drive_id": "...", "passphrase": "..."}` (`passphrase` optional, as for backups) →
 Response: `{"outcome": "ok"}`, `"problem"` (the drive holds damaged data) or `"stopped"` (the
-drive was unplugged). `409` while a backup, restore or check of this backup runs or an update is
-being installed; `400` for an unknown backup or when its drive isn't plugged in; a wrong or
+drive was unplugged). `409` while a backup, restore or check of this backup runs; `503` while an
+update is being installed; `400` for an unknown backup or when its drive isn't plugged in; a wrong or
 missing passphrase fails as for `/backup/run`.
 
 ## Forget Backup

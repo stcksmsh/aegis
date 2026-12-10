@@ -1597,6 +1597,13 @@ async fn test_restore(
     Ok(Json(RestoreTestResponse { result, skipped }))
 }
 
+fn being_checked() -> (StatusCode, String) {
+    (
+        StatusCode::CONFLICT,
+        crate::i18n::t("wait_until_the_check_finishes"),
+    )
+}
+
 fn in_use() -> (StatusCode, String) {
     (
         StatusCode::CONFLICT,
@@ -1835,6 +1842,15 @@ async fn restore_snapshot(
             )
         })?
         .clone();
+    // A check reads the whole backup with its own run of the backup engine: never a restore
+    // next to it. Asked here first, so no folder is made for nothing; again below, for a check
+    // that starts meanwhile.
+    let checking = |g: &crate::state::AgentRuntimeState| {
+        g.restore_tests.contains_key(&req.drive_id) || g.thorough_checks.contains_key(&req.drive_id)
+    };
+    if checking(&*state.read().await) {
+        return Err(being_checked());
+    }
 
     let mount_path = ensure_mounted_drive(&state, &req.drive_id).await?;
     let passphrase = resolve_passphrase(&config, &req.drive_id, req.passphrase)?;
@@ -1877,6 +1893,10 @@ async fn restore_snapshot(
         if guard.update_hold {
             drop_empty();
             return Err(updating());
+        }
+        if checking(&guard) {
+            drop_empty();
+            return Err(being_checked());
         }
         guard.restore_drive_id = Some(req.drive_id.clone());
         guard.restore_cancel_token = Some(cancel.clone());
@@ -2386,6 +2406,64 @@ mod tests {
         assert_eq!(ask("d1").await.unwrap_err(), in_use(), "already checking");
         // The other backup isn't held up: it gets as far as needing its drive.
         assert_ne!(ask("d2").await.unwrap_err(), in_use());
+    }
+
+    #[tokio::test]
+    async fn restore_is_refused_while_its_backup_is_checked() {
+        use super::*;
+        let state: SharedState = std::sync::Arc::new(tokio::sync::RwLock::new(
+            crate::state::AgentRuntimeState::new(two_backups(), None),
+        ));
+        let restore = |id: &str| {
+            let req: RestoreRequest = serde_json::from_value(serde_json::json!({
+                "drive_id": id, "snapshot_id": "s1", "passphrase": "x",
+                "target_path": std::env::temp_dir(), "include_paths": []
+            }))
+            .unwrap();
+            restore_snapshot(State(state.clone()), Json(req))
+        };
+        state
+            .write()
+            .await
+            .thorough_checks
+            .insert("d1".into(), CancellationToken::new());
+        assert_eq!(
+            restore("d1").await.unwrap_err(),
+            being_checked(),
+            "thorough check"
+        );
+        state.write().await.thorough_checks.clear();
+        state
+            .write()
+            .await
+            .restore_tests
+            .insert("d1".into(), CancellationToken::new());
+        assert_eq!(
+            restore("d1").await.unwrap_err(),
+            being_checked(),
+            "restore check"
+        );
+        // The other backup isn't held up: it gets as far as needing its drive.
+        assert_ne!(restore("d2").await.unwrap_err(), being_checked());
+    }
+
+    #[tokio::test]
+    async fn forgetting_without_the_name_only_works_for_get_files_back() {
+        use super::*;
+        let state: SharedState = std::sync::Arc::new(tokio::sync::RwLock::new(
+            crate::state::AgentRuntimeState::new(two_backups(), None),
+        ));
+        let forget = discontinue_drive(
+            State(state.clone()),
+            Json(DiscontinueDriveRequest {
+                drive_id: "d1".into(),
+                confirm_label: String::new(),
+                wipe: false,
+            }),
+        )
+        .await;
+        assert_eq!(forget.unwrap_err().0, StatusCode::BAD_REQUEST);
+        assert!(state.read().await.config.trusted_drives.contains_key("d1"));
     }
 
     #[tokio::test]

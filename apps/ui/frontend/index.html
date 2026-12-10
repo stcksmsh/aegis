@@ -418,23 +418,23 @@
           </div>
           <div class="settings-row">
             <label for="opt-keep-last" data-i18n="always_keep_this_many_newest_b"></label>
-            <input id="opt-keep-last" type="number" min="0" placeholder="0" data-option="retention.keep_last" />
+            <input id="opt-keep-last" type="number" min="0" max="1000" placeholder="0" data-option="retention.keep_last" />
           </div>
           <div class="settings-row">
             <label for="opt-keep-daily" data-i18n="keep_one_backup_per_day_for_th"></label>
-            <input id="opt-keep-daily" type="number" min="0" placeholder="0" data-option="retention.keep_daily" />
+            <input id="opt-keep-daily" type="number" min="0" max="3650" placeholder="0" data-option="retention.keep_daily" />
           </div>
           <div class="settings-row">
             <label for="opt-keep-weekly" data-i18n="keep_one_backup_per_week_for_t"></label>
-            <input id="opt-keep-weekly" type="number" min="0" placeholder="0" data-option="retention.keep_weekly" />
+            <input id="opt-keep-weekly" type="number" min="0" max="520" placeholder="0" data-option="retention.keep_weekly" />
           </div>
           <div class="settings-row">
             <label for="opt-keep-monthly" data-i18n="keep_one_backup_per_month_for"></label>
-            <input id="opt-keep-monthly" type="number" min="0" placeholder="0" data-option="retention.keep_monthly" />
+            <input id="opt-keep-monthly" type="number" min="0" max="1200" placeholder="0" data-option="retention.keep_monthly" />
           </div>
           <div class="settings-row">
             <label for="opt-keep-yearly" data-i18n="keep_one_backup_per_year_for_t"></label>
-            <input id="opt-keep-yearly" type="number" min="0" placeholder="0" data-option="retention.keep_yearly" />
+            <input id="opt-keep-yearly" type="number" min="0" max="100" placeholder="0" data-option="retention.keep_yearly" />
           </div>
           <p class="muted hidden" id="opt-keep-all-zero" data-i18n="cleanup_keeps_newest_3"></p>
           <div class="settings-row">
@@ -449,11 +449,11 @@
           </div>
           <div class="settings-row">
             <label for="opt-reminder-days"><span data-i18n="remind_after_days"></span><span class="settings-note" data-i18n="empty_means_off"></span></label>
-            <input id="opt-reminder-days" type="number" min="0" placeholder="0" data-option="reminder_days" />
+            <input id="opt-reminder-days" type="number" min="0" max="365" placeholder="0" data-option="reminder_days" />
           </div>
           <div class="settings-row">
             <label for="opt-interval-hours"><span data-i18n="back_up_every_hours"></span><span class="settings-note" data-i18n="empty_means_off"></span></label>
-            <input id="opt-interval-hours" type="number" min="0" placeholder="0" data-option="backup_interval_hours" />
+            <input id="opt-interval-hours" type="number" min="0" max="720" placeholder="0" data-option="backup_interval_hours" />
           </div>
           <fieldset class="settings-row options-radios">
             <legend data-i18n="passphrase"></legend>

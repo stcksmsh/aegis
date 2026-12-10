@@ -60,10 +60,12 @@ the state has no fixture for, or the "Can't connect to Aegis" banner is showing.
 | `home-menu-folders-more.png` | Folders… in the app: Add folder answered by the folder picker, More options open with the files to back up typed and the files to skip filled in |
 | `home-menu-cleanup.png` | Cleanup of old versions: days changed to 14 shows "✓ Saved"; fails unless the whole cleanup rule went to the second backup only |
 | `home-menu-cleanup-all-zero.png` | Cleanup of old versions with every number at 0: says only the 3 newest backups are kept |
+| `home-menu-cleanup-two.png` | Cleanup of old versions: two numbers changed before the first save answered; fails unless the second save still carries the first change |
+| `home-menu-cleanup-too-big.png` | Cleanup of old versions: a number above the field's limit is refused in plain words and nothing is sent |
 | `home-menu-cleanup-negative.png` | Cleanup of old versions: a negative number is refused in plain words and nothing is sent |
 | `home-menu-reminders.png` | Reminders and automatic backups: reminder after 3 days saved, then "Ask for it every time"; fails unless each went to the second backup only |
 | `home-menu-checks-running.png` | Checks while that backup is being checked thoroughly: the button waits, progress shows |
-| `home-menu-checks-done.png` | Checks: Check this backup thoroughly clicked, the result shows in the dialog |
+| `home-menu-checks-done.png` | Checks: Check this backup thoroughly clicked, the result shows in the dialog; fails unless focus stayed in the dialog and Escape closes it |
 | `home-menu-checks-away.png` | Checks for a backup whose drive isn't plugged in: the check waits for the drive |
 | `home-back-up-from-card.png` | Back up now on the second card; only its request starts a backup |
 | `home-restore-from-card.png` | Restore on the second card, its backup list loaded |

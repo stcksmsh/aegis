@@ -8,6 +8,8 @@ let optionsDriveId = null;
 let optionsSaved = null;
 let optionsOpener = null;
 let optionsSavedTimer;
+// Saves run one after another, so each builds on the one the agent confirmed before it.
+let optionsQueue = Promise.resolve();
 
 function openBackupOptions(d, pane, title) {
   optionsDriveId = d.drive_id;
@@ -39,9 +41,9 @@ function closeBackupOptions() {
   optionsOpener = null;
 }
 
-// Saves the one option `input` shows. A number must be a whole number, 0 or more; empty is 0
-// (off, or none kept for that period).
-async function saveBackupOption(input) {
+// Saves the one option `input` shows. A number must be a whole number from 0 to the field's
+// max; empty is 0 (off, or none kept for that period).
+function saveBackupOption(input) {
   const error = document.getElementById("options-error");
   const [key, sub] = input.dataset.option.split(".");
   let value;
@@ -50,16 +52,25 @@ async function saveBackupOption(input) {
   else {
     value = input.value.trim() === "" ? 0 : Number(input.value);
     // A number field holding something that isn't a number reads as empty: refuse that too.
-    if (!Number.isInteger(value) || value < 0 || input.validity.badInput) {
+    if (!Number.isInteger(value) || value < 0 || value > Number(input.max) || input.validity.badInput) {
       input.setAttribute("aria-invalid", "true");
-      error.textContent = t("enter_zero_or_more");
+      error.textContent = t("enter_a_number_up_to", { max: input.max });
       return;
     }
   }
   input.removeAttribute("aria-invalid");
   error.textContent = "";
-  const options = sub ? { [key]: { ...optionsSaved[key], [sub]: value } } : { [key]: value };
   const driveId = optionsDriveId;
+  const saved = optionsSaved;
+  optionsQueue = optionsQueue.then(() => sendBackupOption(driveId, saved, key, sub, value));
+}
+
+// `saved` is the options of backup `driveId` as the agent last confirmed them: a cleanup number
+// is sent with the rest of the cleanup rule taken from there.
+async function sendBackupOption(driveId, saved, key, sub, value) {
+  const error = document.getElementById("options-error");
+  const here = () => driveId === optionsDriveId;
+  const options = sub ? { [key]: { ...saved[key], [sub]: value } } : { [key]: value };
   try {
     const res = await fetch(`${API}/drives/update`, {
       method: "POST",
@@ -67,14 +78,17 @@ async function saveBackupOption(input) {
       body: JSON.stringify({ drive_id: driveId, options }),
     });
     if (!res.ok) {
-      error.textContent = (await res.text()).trim() || t("couldn_t_save_settings_please");
+      // A request the agent couldn't read answers in programmer's words: never show those.
+      const text = res.status === 400 || res.status === 422 ? "" : (await res.text()).trim();
+      if (here()) error.textContent = text || t("couldn_t_save_settings_please");
       return;
     }
   } catch (_) {
-    error.textContent = t("agent_offline");
+    if (here()) error.textContent = t("agent_offline");
     return;
   }
-  if (driveId === optionsDriveId) Object.assign(optionsSaved, options);
+  Object.assign(saved, options);
+  if (!here()) return;
   showAllZeroRule();
   const note = document.getElementById("options-saved");
   note.textContent = t("settings_saved");
@@ -97,10 +111,13 @@ function renderThoroughCheck(status) {
   const d = (status.trusted_drives || []).find((b) => b.drive_id === optionsDriveId);
   const running = (status.thorough_check_drive_ids || []).includes(optionsDriveId);
   const button = document.getElementById("opt-check-now");
+  const wasFocused = document.activeElement === button;
   button.textContent = t(running ? "checking_backup_thoroughly" : "check_this_backup_thoroughly");
   button.disabled = running || !agentOnline || !status.restic_available || !d?.is_connected || driveBusy(d, status);
   document.getElementById("opt-check-progress").classList.toggle("hidden", !running);
   document.getElementById("opt-check-hint").classList.toggle("hidden", running || !!d?.is_connected);
+  // A disabled button drops focus to the page behind: keep it in the dialog.
+  if (wasFocused && button.disabled) document.getElementById("options-close").focus();
 }
 
 async function checkThoroughly() {

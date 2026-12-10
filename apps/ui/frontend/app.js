@@ -124,7 +124,9 @@ const loadingOverlay = document.getElementById("loading-overlay");
 const loadingMessage = document.getElementById("loading-message");
 
 // While a dialog or the loading overlay is up, the page behind can't be focused or clicked.
+// A prompt closing over a backup's dialog leaves the page behind that dialog inert.
 function setBackgroundInert(on) {
+  if (!document.getElementById("options-overlay").classList.contains("hidden")) on = true;
   document.querySelectorAll("#app > :not(#modal-overlay)").forEach((el) => {
     el.toggleAttribute("inert", on);
   });
@@ -897,7 +899,8 @@ function backupCard(d, status) {
     sentence = run && run.status !== "Failed" ? run.message : "";
     actions.append(
       button("btn primary", t("back_up_now"), () => startBackup(d.drive_id), !canRun || busy),
-      button("btn secondary", t("restore"), () => openRestore(d.drive_id), !canRun)
+      // The agent refuses a restore while it checks this backup thoroughly.
+      button("btn secondary", t("restore"), () => openRestore(d.drive_id), !canRun || (status.thorough_check_drive_ids || []).includes(d.drive_id))
     );
   } else {
     const reminder = d.options?.reminder_days || 0;

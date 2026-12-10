@@ -1038,6 +1038,42 @@ const states = [
     },
   },
   {
+    // Two numbers changed in a row, before the first answer: the second save keeps the first.
+    name: "home-menu-cleanup-two",
+    api: (f) => {
+      const rule = (daily, weekly) => ({
+        retention: { enabled: true, keep_last: 0, keep_daily: daily, keep_weekly: weekly, keep_monthly: 12, keep_yearly: 0, min_snapshots: 3 },
+      });
+      return {
+        "GET /status": f.status({ backups: threeBackups(f) }),
+        "GET /devices": f.usb(),
+        "POST /drives/update": (body) => b2Options(rule(14, 4))(body) ?? b2Options(rule(14, 8))(body),
+      };
+    },
+    go: async (ui) => {
+      await mouseMenuItem(ui, 2);
+      await ui.page.$eval("#opt-keep-daily", (el) => {
+        el.value = "14";
+        el.dispatchEvent(new Event("change"));
+        const weekly = document.getElementById("opt-keep-weekly");
+        weekly.value = "8";
+        weekly.dispatchEvent(new Event("change"));
+      });
+      await textIs(ui, "#options-saved", i18n("en").strings.settings_saved);
+    },
+  },
+  {
+    // A number too big for any sensible rule is refused in plain words; nothing is sent.
+    name: "home-menu-cleanup-too-big",
+    api: (f) => ({ "GET /status": f.status({ backups: threeBackups(f) }), "GET /devices": f.usb() }),
+    go: async (ui) => {
+      await mouseMenuItem(ui, 2);
+      await ui.type("#opt-keep-daily", "99999999999");
+      await ui.page.keyboard.press("Tab");
+      await textIs(ui, "#options-error", i18n("en").strings.enter_a_number_up_to.replace("{{max}}", "3650"));
+    },
+  },
+  {
     // A negative number is refused in plain words and nothing is sent (no fixture would answer).
     name: "home-menu-cleanup-negative",
     api: (f) => ({ "GET /status": f.status({ backups: threeBackups(f) }), "GET /devices": f.usb() }),
@@ -1045,7 +1081,7 @@ const states = [
       await mouseMenuItem(ui, 2);
       await ui.type("#opt-keep-weekly", "-2");
       await ui.page.keyboard.press("Tab");
-      await textIs(ui, "#options-error", i18n("en").strings.enter_zero_or_more);
+      await textIs(ui, "#options-error", i18n("en").strings.enter_a_number_up_to.replace("{{max}}", "520"));
       await ui.see('#opt-keep-weekly[aria-invalid="true"]');
     },
   },
@@ -1107,6 +1143,10 @@ const states = [
       await mouseMenuItem(ui, 4);
       await ui.click("#opt-check-now:not(:disabled)");
       await textIs(ui, "#opt-check-note", i18n("en").strings.thorough_check_ok);
+      // The button was disabled while it had focus: focus stayed in the dialog, so Escape works.
+      await focusIs(ui, "#options-close");
+      await ui.page.keyboard.press("Escape");
+      await notShown(ui, "#options-overlay");
     },
   },
   {

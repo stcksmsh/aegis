@@ -116,9 +116,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   // Restore two files.
   await click(".backup-card.ready .btn.secondary", 700);
-  await click("#load-snapshots", 600);
   await answerPassphrase();
-  await click(".snapshot-item input", 900);
+  await page.waitForSelector('.restore-version[aria-pressed="true"]', { visible: true, timeout: 60000 });
+  await sleep(1500);
+  await click("#restore-what-pick", 800);
   for (const name of ["Documents"]) {
     const sel = `xpath///li[contains(@class,"browse-node")]/div[label[text()="${name}"]]/button`;
     const found = await page.waitForSelector(sel, { visible: true, timeout: 20000 }).catch(() => null);
@@ -127,9 +128,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   for (const f of ["Letter to Ana.txt", "Budget 2026.txt"]) {
     await click(`xpath///label[text()="${f}"]`, 400);
   }
-  await type("#restore-target", "/home/ana/Restored");
-  await click("#restore-selected-run", 700);
-  await click("#modal-confirm", 600);
+  await sleep(900);
+  await click("#restore-run:not(:disabled)", 700);
   await answerPassphrase();
   await page.waitForFunction(() => document.getElementById("modal-title")?.textContent.length > 0 &&
     !document.getElementById("modal-overlay").classList.contains("hidden") &&

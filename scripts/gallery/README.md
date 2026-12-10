@@ -93,7 +93,11 @@ the state has no fixture for, or the "Can't connect to Aegis" banner is showing.
 | `setup-4-print.png` | Step 4, Print: the sheet with the passphrase on it; fails unless the request carries it. Outside the desktop app there is no Save as PDF (the other step 4 states fail if it shows) |
 | `setup-4-app.png` | Step 4 in the desktop app: Print and Save as PDF, which was clicked and says where it saved |
 | `sheet-app.png` | The sheet dialog in the desktop app: Print and Save as PDF, clicked |
-| `restore-tree.png` | Restore, backups listed, Documents opened, one file checked |
+| `restore-versions.png` | Restore opened from Family laptop's card: the latest version picked by itself, versions grouped by day with "Show older (3 more)", Everything chosen, "Restored <date>" on the Desktop, the bar saying what comes back with "Restore everything" |
+| `restore-pick-search.png` | Pick files: two files in Documents ticked and Documents half-ticked, "Restore 2 files", the search "scan" narrowing the list with its note about opened folders only, and a folder the user chose with "Use a new folder on the Desktop" offered |
+| `restore-no-drive.png` | Restore with the drive gone: the hint to plug it in, no versions listed, "Restore everything" disabled |
+| `restore-running.png` | Restore everything, running: the wait screen with its message and Stop |
+| `restore-short-window.png` | Restore with the plug-in hint in a 900×640 window: all three columns at least 300 px tall with full rounded borders, the page scrolls past them, the bar flush with the window bottom |
 | `settings.png` | Settings |
 | `home-sr.png` | Home (up to date) in Serbian |
 | `home-sr-800x600.png` | Home (up to date) in Serbian in an 800×600 window |

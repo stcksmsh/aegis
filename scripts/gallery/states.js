@@ -1655,7 +1655,7 @@ const states = [
   },
   { name: "setup-3-suggested-dark", dark: true, api: firstRun, go: setupPassphrase },
   { name: "setup-4-dark", dark: true, api: firstRun, go: setupSaveStep },
-  ...require("./states-app")({ reachSaveStep, savedBoxFits, sheetApi, textIs, i18n }),
+  ...require("./states-app")({ reachSaveStep, savedBoxFits, sheetApi, textIs, i18n, restoreApi, NOW }),
 ];
 
 module.exports = { NOW, states, fixtures, baseApi };

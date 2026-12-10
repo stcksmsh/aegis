@@ -1,26 +1,28 @@
-# State 2026-12-08 (PARKED by owner after S6; no subagents running)
+# State 2026-12-10 (PARKED; S6 merged; no subagents running)
 
 ## Goal
 Aegis 1.1.0: UI/flow redesign + trust features + bug reporting + Microsoft Store build. Plan: docs/PLAN-1.1.md (slices S1-S15). Mockups (owner-approved): .claude/tmp/mockups/*.dc.html in the main checkout (from aegis-mockups.zip).
 
 ## Done
 - v1.0.0 released (5a0c6c0). v1.0.1 released 2026-12-06 (tag on 0b9b0c0) = plan S0.
-- Plan docs: PR #12 (413bada). S2 tokens-light: PR #13 (9ddfcc6). S1 ui-gallery: PR #14 (fedaac2). internal-disks: PR #15 (bb5a9a4), owner Windows check of `internal` still open. lastrun-id: PR #17 (5eb26a9). S3 home-cards: PR #16 (e3eec5b). demo-home: PR #18 (e52abcd). S4a setup-drive-first: PR #19 (9ad7913). demo-setup: PR #20 (4efa91d). S4b drive-found: PR #21 (213e88c). setup-sizes: PR #22 (3cd78c8). S5a passphrase-step: PR #23 (b7dea2e). Weblate conflict fix: PR #25 (091fb02). S5b save-pdf: PR #24 (087d741). Pause state: PR #26 (e367928).
+- Plan docs: PR #12 (413bada). S2 tokens-light: PR #13 (9ddfcc6). S1 ui-gallery: PR #14 (fedaac2). internal-disks: PR #15 (bb5a9a4), owner Windows check of `internal` still open. lastrun-id: PR #17 (5eb26a9). S3 home-cards: PR #16 (e3eec5b). demo-home: PR #18 (e52abcd). S4a setup-drive-first: PR #19 (9ad7913). demo-setup: PR #20 (4efa91d). S4b drive-found: PR #21 (213e88c). setup-sizes: PR #22 (3cd78c8). S5a passphrase-step: PR #23 (b7dea2e). Weblate conflict fix: PR #25 (091fb02). S5b save-pdf: PR #24 (087d741). Pause state: PR #26 (e367928). S6 test-restore: PR #27 (bc7cf71). Weblate et: PR #29 (8d6be59).
 
 ## In flight
-- S6 test restore: PR #27, claude/slice-test-restore @82118078. Verify ok, review clean, CI all green, has master. Waiting for owner's "merge 27".
+none
 
 ## Next
-1. PARKED (owner 2026-12-08). On resume: merge #27 if not yet, then S7, S8 (S8 adds the card-menu entry for the blank-line sheet).
+1. PARKED (owner 2026-12-08). On resume: S7, S8 (S8 adds the card-menu entry for the blank-line sheet).
 2. Then C, D, E, S15 per plan.
 3. Carried over: minors (kit README languages in kit.rs + i18n.rs; 2-partition Windows stick 2nd letter waits 3 s); owner times plug-in on real Mac/Windows.
 
 ## Waiting on owner
-- merge #27 (S6). Resume development.
+- Resume development (S7 next).
+- Owner setting up support.aegis@kostavukicevic.com: Cloudflare Email Routing -> Gmail, Gmail "Send mail as" via smtp.gmail.com + app password, SPF include:_spf.google.com. Coordinator to check MX/SPF when owner says done.
 - Owner to try Save as PDF and Print on a real Mac and Windows machine (only compiled in CI there). Open minor: a save started while the previous hidden window is closing may say "Couldn't save" (sheet_print.rs:210).
-- Owner made GitHub Sponsors 2026-12-07 (S13). Later: S12 support email, S14 Partner Center identity values.
+- Owner made GitHub Sponsors 2026-12-07 (S13). Later: S14 Partner Center identity values.
 
 ## Decisions
+- Owner 2026-12-10: support email for S12 = support.aegis@kostavukicevic.com (shared domain, so aegis-specific). DNS for kostavukicevic.com is on Cloudflare.
 - Owner 2026-12-08: resume 1.1; don't hog disk/CPU/RAM. Applied: one builder at a time; builders share CARGO_TARGET_DIR=<main>/target, CARGO_BUILD_JOBS=6, nice; no local e2e/cross builds (CI does them); `cargo clean` worktree targets after merge.
 - Coordinator 2026-12-08 (premium rule): S6 result persists per backup in the computer's config (additive optional field), so the card keeps 'Your backup works' after restart.
 - Owner 2026-12-07: S5b = B: "Save as PDF" opens a native save dialog and writes a real PDF via each OS webview's own PDF export (src-tauri, no new crate; same-version direct deps of crates tauri already pulls are ok). Also make Print work on macOS if window.print() is dead in WKWebView.
@@ -46,9 +48,7 @@ Aegis 1.1.0: UI/flow redesign + trust features + bug reporting + Microsoft Store
 - i18n test serbian_matches_english (apps/agent/src/i18n.rs) needs sr.json keys == en.json keys, and flatten() drops "" values: new en keys need real Serbian text in sr.json (empty fails). Any slice changing en keys must include locales/sr.json in scope.
 - S11 open (agent has one global last_run): 'Up to date' badge has no age limit; a failed run's problem state is lost when another backup runs; 'running too long' banner measures whichever run wrote last.
 - No API to cancel a running backup (only /restore/cancel). Candidate for S11.
-- Local builds allowed (owner 2026-12-06).
-- Weblate conflict 2026-12-07: our slices edit sv.json/sr.json directly, so Weblate's rebase can conflict. Fix: fetch https://hosted.weblate.org/git/aegis/app/ master, replay its commits on a branch, PR (#25), then Weblate 'Discard local changes' (NOT 'Reset and reapply': rewrites old DB values). Weblate API token in env WEBLATE_TOKEN (.claude/settings.local.json); Weblate set to rebase, push on commit, 1 h. language_name has a translator explanation (2026-12-07). Weblate translates language_name literally: check it.
-- Weblate PRs: merge with `gh pr merge --merge`, never squash.
+- Weblate PRs: merge with `gh pr merge --merge`, never squash. Weblate conflict 2026-12-07: our slices edit sv.json/sr.json directly, so Weblate's rebase can conflict. Fix: fetch https://hosted.weblate.org/git/aegis/app/ master, replay its commits on a branch, PR (#25), then Weblate 'Discard local changes' (NOT 'Reset and reapply': rewrites old DB values). Weblate API token in env WEBLATE_TOKEN (.claude/settings.local.json); Weblate set to rebase, push on commit, 1 h. language_name has a translator explanation (2026-12-07). Weblate translates language_name literally: check it.
 - Release: release.yml checks tauri.conf version == tag; [security] from tag message. Feeds are assets on track-* releases.
 - Demo/screens: scripts/demo/make-demo.sh installs puppeteer-core@23 into $DEMO_DIR/node; record.js drives file:// frontend with /usr/bin/google-chrome.
 - Frontend theming today: :root dark default, :root[data-theme="light"] set by app.js; font Fira Sans stack.

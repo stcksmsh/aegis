@@ -14,16 +14,21 @@ let savePassphrase = null;
 // the first backup couldn't start ("" if it did).
 let saveStep = null;
 
+// A new suggestion from the agent, or null if it couldn't give one (said on screen by the
+// caller; a passphrase of one's own still works).
+async function fetchSuggestion() {
+  try {
+    const res = await fetch(`${API}/passphrase-suggestion`, { method: "POST" });
+    return res.ok ? (await res.json()).passphrase || null : null;
+  } catch (_) {
+    return null;
+  }
+}
+
 // Asks the agent for a new suggestion; the one shown stays until it arrives.
 async function suggestPassphrase() {
   const request = ++suggestionRequest;
-  let words = null;
-  try {
-    const res = await fetch(`${API}/passphrase-suggestion`, { method: "POST" });
-    if (res.ok) words = (await res.json()).passphrase || null;
-  } catch (_) {
-    // The agent is unreachable: said on screen, "Use my own" still works.
-  }
+  const words = await fetchSuggestion();
   if (request !== suggestionRequest) return;
   suggestedPassphrase = words;
   suggestionFailed = !words;

@@ -111,13 +111,7 @@ function renderKeyDialog() {
 async function suggestNewPassphrase() {
   const k = keyDialog;
   const request = ++keySuggestionRequest;
-  let words = null;
-  try {
-    const res = await fetch(`${API}/passphrase-suggestion`, { method: "POST" });
-    if (res.ok) words = (await res.json()).passphrase || null;
-  } catch (_) {
-    // Said below; a passphrase of one's own still works.
-  }
+  const words = await fetchSuggestion();
   if (request !== keySuggestionRequest || keyDialog !== k || k.step !== "form") return;
   if (!words) return showKeyError(t("couldn_t_suggest_a_passphrase"));
   k.suggestion = words;

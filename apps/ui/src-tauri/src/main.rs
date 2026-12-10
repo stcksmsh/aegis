@@ -95,9 +95,12 @@ fn tray_icon(state: &str) -> &'static [u8] {
 /// Remembers `problems` and says whether any of them is new, so the window opens once per
 /// problem and not on every poll.
 fn first_seen(seen: &mut HashSet<String>, problems: &[String]) -> bool {
+    // Not `any`: every problem must be recorded, even after the first new one.
     problems
         .iter()
-        .fold(false, |new, p| seen.insert(p.clone()) || new)
+        .filter(|p| seen.insert((*p).clone()))
+        .count()
+        > 0
 }
 
 /// Called by the frontend whenever it polls agent status. `drive`: the plugged-in drive's name.
@@ -466,5 +469,12 @@ mod tests {
             "a new one next to a known one"
         );
         assert!(!first_seen(&mut seen, &both));
+        let mut seen = HashSet::new();
+        assert!(first_seen(&mut seen, &both), "two new at once");
+        assert!(!first_seen(&mut seen, &both[..1]), "first alone after both");
+        assert!(
+            !first_seen(&mut seen, &both[1..]),
+            "second alone after both"
+        );
     }
 }

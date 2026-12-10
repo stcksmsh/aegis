@@ -382,6 +382,11 @@ async function postWithPassphrase(path, payload, promptMessage, { verifies = tru
   // Another computer's backup opened with Get files back has its own passphrase, used for it
   // alone and never sent anywhere else.
   const scoped = !!restoreOnlyId && payload.drive_id === restoreOnlyId;
+  // A backup set to "ask every time" gets no passphrase kept from earlier, its own or another's.
+  const askEveryTime =
+    !scoped &&
+    (currentStatus?.trusted_drives || []).find((d) => d.drive_id === payload.drive_id)?.options
+      ?.remember_passphrase === false;
   const remember = (value) => (scoped ? (restoreOnlyPass = value) : (sessionPassphrase = value));
   const post = (passphrase) =>
     fetch(`${API}${path}`, {
@@ -389,7 +394,7 @@ async function postWithPassphrase(path, payload, promptMessage, { verifies = tru
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ...payload, passphrase }),
     });
-  let res = await post(scoped ? restoreOnlyPass : sessionPassphrase);
+  let res = await post(scoped ? restoreOnlyPass : askEveryTime ? null : sessionPassphrase);
   let detail = res.ok ? "" : await res.text();
   let message = promptMessage;
   while (!res.ok && /passphrase/i.test(detail)) {
@@ -401,7 +406,7 @@ async function postWithPassphrase(path, payload, promptMessage, { verifies = tru
     if (!passphrase) return null;
     res = await post(passphrase);
     detail = res.ok ? "" : await res.text();
-    if (res.ok && verifies && !currentStatus?.config?.paranoid_mode) {
+    if (res.ok && verifies && !askEveryTime && !currentStatus?.config?.paranoid_mode) {
       remember(passphrase);
     }
   }
@@ -808,7 +813,7 @@ function renderHome(status) {
   if (list.querySelector(".card-menu:not(.hidden)")) return;
   const backups = status.trusted_drives || [];
   // Rebuild only when something shown changed, so keyboard focus isn't lost every refresh.
-  const shown = JSON.stringify([backups, running, progress, status.last_run, status.restic_available, status.config?.reminder_days, status.restore_test_drive_ids]);
+  const shown = JSON.stringify([backups, running, progress, status.last_run, status.restic_available, status.restore_test_drive_ids]);
   if (list.dataset.shown === shown) return;
   list.dataset.shown = shown;
   document.getElementById("home-empty").classList.toggle("hidden", backups.length > 0);
@@ -891,7 +896,7 @@ function backupCard(d, status) {
       button("btn secondary", t("restore"), () => openRestore(d.drive_id), !canRun)
     );
   } else {
-    const reminder = status.config?.reminder_days || 0;
+    const reminder = d.options?.reminder_days || 0;
     const overdue = reminder > 0 && (!last || Date.now() / 1000 - last >= reminder * 86400);
     badge.classList.add(overdue ? "warn" : "muted");
     // Badge: how long ago ("9 days ago"); sentence: the date itself.
@@ -1992,7 +1997,11 @@ function setupListeners() {
     })
   );
   document.getElementById("source-code").addEventListener("click", () =>
-    fetch(`${API}/source-code`, { method: "POST" })
+    fetch(`${API}/source-code`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    })
       .then((res) => (res.ok ? null : res.text().then((msg) => uiAlert(msg.trim() || t("couldn_t_open_the_web_page")))))
       .catch(() => uiAlert(t("agent_offline")))
   );

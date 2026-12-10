@@ -151,8 +151,6 @@ function fixtures(lang) {
       config: {
         backup_sources: DEFAULT_FOLDERS.map((f) => t(f.toLowerCase())),
         paranoid_mode: false,
-        reminder_days: 7,
-        backup_interval_hours: 0,
         update_policy: "security",
         language,
       },

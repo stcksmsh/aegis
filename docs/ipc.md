@@ -406,6 +406,9 @@ required.
 ## Source Code
 `POST /v1/source-code`
 
+Request: `{}` (JSON; the body is required so other web pages cannot call it without
+passing the origin check).
+
 Opens Aegis's source code page (https://github.com/stcksmsh/aegis) in the default browser; the
 address is fixed. Response: `204`, or `500` if no browser could be started.
 

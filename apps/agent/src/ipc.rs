@@ -190,6 +190,14 @@ fn apply_options(config: &mut AgentConfig, drive_id: &str, update: OptionsUpdate
     touched_remember && !config.trusted_drives[drive_id].options.remember_passphrase
 }
 
+/// A new backup starts with today's defaults; one set up again keeps its own, except for
+/// the remember choice made in this setup.
+fn setup_options(known: Option<&TrustedDrive>, remember: bool) -> BackupOptions {
+    let mut options = known.map(|k| k.options.clone()).unwrap_or_default();
+    options.remember_passphrase = remember;
+    options
+}
+
 #[derive(Debug, Deserialize)]
 struct SetupDriveRequest {
     mount_path: String,
@@ -394,9 +402,16 @@ async fn maintenance(
 /// Where Aegis's source code lives; Settings > About opens it.
 const SOURCE_CODE_URL: &str = "https://github.com/stcksmsh/aegis";
 
+/// Empty, but required: a JSON body makes a cross-origin call need a preflight, which the
+/// CORS layer refuses for other sites.
+#[derive(Deserialize)]
+struct SourceCodeRequest {}
+
 /// Opens the source code page in the default browser. The address is fixed: nothing from the
 /// request reaches the command.
-async fn open_source_code() -> Result<StatusCode, (StatusCode, String)> {
+async fn open_source_code(
+    Json(SourceCodeRequest {}): Json<SourceCodeRequest>,
+) -> Result<StatusCode, (StatusCode, String)> {
     #[cfg(target_os = "linux")]
     let program = "xdg-open";
     #[cfg(target_os = "macos")]
@@ -1036,12 +1051,7 @@ async fn setup_drive(
     let mut added_folders = Vec::new();
     let mut guard = state.write().await;
     guard.config.paranoid_mode = req.paranoid_mode;
-    // A new backup starts with today's defaults; one set up again keeps its own.
-    let mut options = known
-        .as_ref()
-        .map(|k| k.options.clone())
-        .unwrap_or_default();
-    options.remember_passphrase = req.remember_passphrase;
+    let options = setup_options(known.as_ref(), req.remember_passphrase);
 
     let trusted = TrustedDrive {
         drive_id: marker.drive_id.clone(),
@@ -1109,6 +1119,9 @@ async fn setup_drive(
         if let Err(err) = keychain::store_passphrase(&instance_id, &req.passphrase) {
             error!("Keychain store failed: {}", Redact::new(err));
         }
+    } else {
+        // Set up again with "ask every time": forget what an earlier setup saved.
+        let _ = keychain::delete_passphrase(&instance_id);
     }
 
     drop(guard);
@@ -2201,6 +2214,19 @@ mod tests {
             "missing",
             off().unwrap()
         ));
+    }
+
+    #[test]
+    fn setup_again_without_remember_keeps_options_but_not_the_passphrase() {
+        let mut config = two_backups();
+        let known = config.trusted_drives.get_mut("d1").unwrap();
+        known.options.exclude_patterns = vec!["*.iso".into()];
+        let options = super::setup_options(Some(known), false);
+        assert!(!options.remember_passphrase);
+        assert_eq!(options.exclude_patterns, vec!["*.iso".to_string()]);
+        let fresh = super::setup_options(None, true);
+        assert!(fresh.remember_passphrase);
+        assert_eq!(fresh, crate::config::BackupOptions::default());
     }
 
     #[tokio::test]

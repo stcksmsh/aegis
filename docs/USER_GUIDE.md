@@ -68,6 +68,7 @@ Setting up a backup takes four steps: **Drive**, **Folders**, **Passphrase**, **
   - **Save drive details…** is explained in [section 5](#5-restoring-without-aegis), **Rename** changes the name Aegis shows for that backup (the drive itself isn't renamed), **Forget on this computer** is in [section 6](#6-moving-backups-to-another-computer), and **Delete from drive** in [section 4](#several-backups-on-one-drive).
 - When an update is ready, a bar at the top offers **Install and restart**. Aegis never updates in the middle of a backup or restore.
 - Unplugged mid-backup? No harm. Older backups stay intact; the next backup picks up again.
+- Old versions are never deleted automatically after many files change at once. When a backup sees that many files changed or disappeared since the last one (more than 30% of them, and at least 200), for example after a virus scrambled them or a folder was deleted by mistake, its card says **Many files changed or disappeared since the last backup. Old versions are kept safe until you check.** Backups keep running, but no old version is cleaned up, not even when the drive is almost full (the backup then stops and says so). Check your files: if something is wrong, click **Restore files** and get them back from a backup made before the change ([section 4](#4-get-files-back)). If you changed or removed them on purpose, click **Everything is fine**, and cleanup works as before.
 
 ## 4. Get files back
 

@@ -78,6 +78,18 @@ Response fields:
   file came back different from the original. Saved in the config, so it survives a restart.
 - `trusted_drives[].options`: that backup's own options (see Update Backup), e.g.
   `{"include_patterns": [], "exclude_patterns": ["node_modules"], "retention": {"enabled": false, "keep_last": 0, "keep_daily": 0, "keep_weekly": 0, "keep_monthly": 0, "keep_yearly": 0, "min_snapshots": 3}, "quick_verify": true, "deep_verify": false, "delete_oldest_when_full": true, "auto_backup_on_insert": true, "remember_passphrase": true, "reminder_days": 7, "backup_interval_hours": 0}`
+  Two more fields are set by backups, not by Update Backup:
+  - `cleanup_hold`: present and `true` while the backup is held after a mass change. A finished
+    backup sets it when, compared with this backup's previous run on this computer, more than 30%
+    of the files (and at least 200) changed, or the file count dropped by more than 30% (and at
+    least 200). While held, no old backup is deleted: cleanup (`retention`) is skipped, starting
+    with the run that set it, and instead of making room on an almost full drive
+    (`delete_oldest_when_full`) the backup stops with `last_run.status` `"Failed"` and the message
+    `kept_old_versions_drive_full`. Backups still run and add new versions. Cleared only by
+    Confirm Changes.
+  - `last_file_count`: files in this backup's last finished run; absent before its first run in
+    1.1. Never set by a cancelled or failed run, or one with a folder not found (that run never
+    sets the hold either).
 - `restic_available`: boolean
 - `config`: the app-wide settings: `backup_sources` (folders offered for a new backup),
   `paranoid_mode`, `update_policy` (`"security" | "all" | "off"`) and `language` (`null` = the
@@ -492,6 +504,18 @@ required.
   this many hours have passed since the last backup.
 
 `404` for an unknown `drive_id`. Response: the status.
+
+## Confirm Changes
+`POST /v1/drives/confirm-changes`
+
+"Everything is fine" on a held backup: clears `trusted_drives[].options.cleanup_hold`, so the
+next backup cleans up old versions again. Changes this computer's settings only: works with the
+drive unplugged and while a backup runs.
+
+Request: `{"drive_id": "..."}`
+
+Response: `{"status": "confirmed"}`. Errors: `400` for an unknown `drive_id`, `503` while an
+update installs (see Maintenance Hold), `500` if the settings couldn't be saved.
 
 ## Source Code
 `POST /v1/source-code`

@@ -40,6 +40,8 @@ pub struct BackupSummary {
     pub snapshot_id: Option<String>,
     pub data_added: Option<u64>,
     pub files_processed: Option<u64>,
+    /// Files already in the previous backup whose content changed since.
+    pub files_changed: Option<u64>,
     /// restic exit code 3: snapshot saved, but some source files were unreadable.
     pub incomplete: bool,
 }
@@ -56,6 +58,7 @@ pub(crate) struct ResticSummaryLine {
     snapshot_id: Option<String>,
     data_added: Option<u64>,
     total_files_processed: Option<u64>,
+    files_changed: Option<u64>,
 }
 
 /// Progress update from a single restic --json status line.
@@ -241,6 +244,7 @@ impl Restic {
             snapshot_id: None,
             data_added: None,
             files_processed: None,
+            files_changed: None,
             incomplete: false,
         };
         let mut last_log_percent: f64 = -1.0;
@@ -302,6 +306,7 @@ impl Restic {
                     summary.snapshot_id = parsed.snapshot_id;
                     summary.data_added = parsed.data_added;
                     summary.files_processed = parsed.total_files_processed;
+                    summary.files_changed = parsed.files_changed;
                 }
             }
         }
@@ -962,12 +967,13 @@ mod tests {
 
     #[test]
     fn parse_restic_summary_line() {
-        let json = r#"{"message_type":"summary","snapshot_id":"abc123","data_added":1024,"total_files_processed":42}"#;
+        let json = r#"{"message_type":"summary","snapshot_id":"abc123","data_added":1024,"files_new":2,"files_changed":7,"files_unmodified":33,"total_files_processed":42}"#;
         let parsed: ResticSummaryLine = serde_json::from_str(json).unwrap();
         assert_eq!(parsed.message_type.as_deref(), Some("summary"));
         assert_eq!(parsed.snapshot_id.as_deref(), Some("abc123"));
         assert_eq!(parsed.data_added, Some(1024));
         assert_eq!(parsed.total_files_processed, Some(42));
+        assert_eq!(parsed.files_changed, Some(7));
     }
 
     #[test]

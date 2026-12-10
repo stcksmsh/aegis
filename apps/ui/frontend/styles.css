@@ -361,6 +361,29 @@ main {
   color: var(--ink);
 }
 
+/* Old versions kept after a mass change: calm, not an error. */
+.card-hold {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  background: var(--warn-soft);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+
+.card-hold p {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink);
+}
+
+.card-hold .btn {
+  flex: 1 1 auto;
+  padding: 8px 12px;
+}
+
 .card-folders {
   font-size: 13px;
   color: var(--muted);

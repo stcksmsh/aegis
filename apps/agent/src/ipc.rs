@@ -606,6 +606,10 @@ pub async fn serve(listener: tokio::net::TcpListener, state: SharedState) -> any
         .route("/v1/drives/discontinue", post(discontinue_drive))
         .route("/v1/drives/delete-backup", post(delete_backup))
         .route("/v1/drives/update", post(update_drive))
+        .route(
+            "/v1/drives/confirm-changes",
+            post(crate::backup::confirm_changes),
+        )
         .route("/v1/drives/passphrase-sheet", post(passphrase_sheet))
         .route(
             "/v1/drives/recovery-passphrase",

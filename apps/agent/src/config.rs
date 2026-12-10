@@ -86,6 +86,14 @@ pub struct BackupOptions {
     pub reminder_days: u32,
     /// While the drive stays plugged in, back up again after this many hours. 0 = off.
     pub backup_interval_hours: u32,
+    /// Set by a backup that saw many files change or disappear: no old version is deleted
+    /// (cleanup, making room) until the user confirms on the card. Not a choice the user edits;
+    /// skipped when false, so the frozen top-level copy never carries it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub cleanup_hold: bool,
+    /// Files in the last finished backup, to notice the next mass change. None before 1.1.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_file_count: Option<u64>,
 }
 
 impl Default for BackupOptions {
@@ -110,6 +118,8 @@ impl Default for BackupOptions {
             remember_passphrase: true,
             reminder_days: 7,
             backup_interval_hours: 0,
+            cleanup_hold: false,
+            last_file_count: None,
         }
     }
 }
@@ -498,6 +508,26 @@ mod tests {
         }
         let defaults: BackupOptions = serde_json::from_value(v).unwrap();
         assert_eq!(defaults, BackupOptions::default());
+    }
+
+    #[test]
+    fn cleanup_hold_round_trips_per_backup_only() {
+        let mut cfg = load_value(v1_config());
+        assert!(!cfg.trusted_drives["d1"].options.cleanup_hold);
+        assert_eq!(cfg.trusted_drives["d1"].options.last_file_count, None);
+        let options = &mut cfg.trusted_drives.get_mut("d1").unwrap().options;
+        options.cleanup_hold = true;
+        options.last_file_count = Some(1200);
+        let saved = serde_json::to_value(&cfg).unwrap();
+        assert!(saved.get("cleanup_hold").is_none());
+        assert!(saved.get("last_file_count").is_none());
+        let again = load_value(saved);
+        assert!(again.trusted_drives["d1"].options.cleanup_hold);
+        assert_eq!(
+            again.trusted_drives["d1"].options.last_file_count,
+            Some(1200)
+        );
+        assert!(!again.trusted_drives["d2"].options.cleanup_hold);
     }
 
     #[test]

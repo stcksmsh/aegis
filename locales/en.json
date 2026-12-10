@@ -487,5 +487,8 @@
   "computer_remembers_new": "This computer remembers the new one.",
   "other_computers_ask_new": "Other computers using this drive will ask for the new passphrase the next time.",
   "same_passphrase_error": "The new passphrase is the same as the current one. Choose a different one.",
-  "invalid_passphrase_error": "A passphrase can't contain a line break. Type it on one line."
+  "invalid_passphrase_error": "A passphrase can't contain a line break. Type it on one line.",
+  "cleanup_hold_body": "Many files changed or disappeared since the last backup. Old versions are kept safe until you check.",
+  "everything_is_fine": "Everything is fine",
+  "kept_old_versions_drive_full": "The drive is almost full. Aegis didn't delete old versions to make room, because many files changed or disappeared since the last backup. Check your files, then choose Everything is fine."
 }

@@ -1,4 +1,4 @@
-use crate::config::BackupSource;
+use crate::config::{BackupOptions, BackupSource};
 use crate::i18n::{t, tr};
 use crate::logging::Redact;
 use crate::notifications;
@@ -111,7 +111,7 @@ pub async fn run_backup(
                 .collect::<Vec<_>>()
         );
 
-        if options.delete_oldest_when_full && drive_almost_full(&mount_path) {
+        if make_room_allowed(&options, drive_almost_full(&mount_path))? {
             set_phase(
                 &state,
                 &drive_id,
@@ -195,6 +195,22 @@ pub async fn run_backup(
             summary.snapshot_id
         );
 
+        // Compared with this backup's previous run. A hold, once set, stays until the user
+        // confirms; this run already keeps every old version.
+        let held = {
+            let mut guard = state.write().await;
+            match guard.config.trusted_drives.get_mut(&drive_id) {
+                Some(drive) => {
+                    let o = &mut drive.options;
+                    if note_run(o, &summary, !missing.is_empty()) {
+                        warn!("many files changed or disappeared: old versions are kept");
+                    }
+                    o.cleanup_hold
+                }
+                None => options.cleanup_hold,
+            }
+        };
+
         let mut interrupted = false;
         let (mut status, mut message) = if !missing.is_empty() {
             (
@@ -251,7 +267,7 @@ pub async fn run_backup(
             }
         }
 
-        if status == RunStatus::Success && options.retention.enabled {
+        if status == RunStatus::Success && may_thin(&options.retention, held) {
             set_phase(
                 &state,
                 &drive_id,
@@ -412,15 +428,7 @@ pub async fn run_backup(
                 guard.drive_status.has_instance(&drive_id)
             };
             let interrupted = !drive_connected;
-            let message = t(if interrupted {
-                "unplugged_during_backup"
-            } else if err.to_string() == crate::restic::WRONG_PASSPHRASE {
-                "wrong_passphrase"
-            } else if err.to_string() == NO_FOLDERS {
-                "no_folders_found"
-            } else {
-                "backup_did_not_finish"
-            });
+            let message = t(failure_key(&err, interrupted));
             let result = RunResult {
                 drive_id: Some(drive_id.clone()),
                 status: RunStatus::Failed,
@@ -449,6 +457,74 @@ pub async fn run_backup(
 
 const NO_FOLDERS: &str = "None of the folders to back up were found on this computer. \
      Choose them under Your drives, Edit folders.";
+
+const HOLD_FULL: &str = "The drive is almost full and old versions are kept after a mass change.";
+
+/// Locale key of the card's message for a run that failed with `err`.
+fn failure_key(err: &anyhow::Error, interrupted: bool) -> &'static str {
+    let err = err.to_string();
+    if interrupted {
+        "unplugged_during_backup"
+    } else if err == crate::restic::WRONG_PASSPHRASE {
+        "wrong_passphrase"
+    } else if err == NO_FOLDERS {
+        "no_folders_found"
+    } else if err == HOLD_FULL {
+        "kept_old_versions_drive_full"
+    } else {
+        "backup_did_not_finish"
+    }
+}
+
+/// A mass change: more than this share (percent) of the previous backup's files...
+const MASS_CHANGE_PERCENT: u64 = 30;
+/// ...and at least this many files changed, or disappeared.
+const MASS_CHANGE_MIN_FILES: u64 = 200;
+
+/// True when this run changed or lost many of the files the previous run saw (`previous`).
+/// Unknown previous count (the first backup, or the last one was made before 1.1): never.
+fn mass_change(previous: Option<u64>, changed: u64, now: u64) -> bool {
+    let Some(previous) = previous else {
+        return false;
+    };
+    let many = |n: u64| n >= MASS_CHANGE_MIN_FILES && n * 100 > previous * MASS_CHANGE_PERCENT;
+    many(changed) || many(previous.saturating_sub(now))
+}
+
+/// Records this run's file count and sets the hold on a mass change. True if it set the hold now.
+/// A run with a folder not found (e.g. a disk not plugged in) is skipped: it would look like mass
+/// deletion and lower the count the next run is compared with.
+fn note_run(
+    o: &mut BackupOptions,
+    summary: &crate::restic::BackupSummary,
+    folders_missing: bool,
+) -> bool {
+    let Some(now) = summary.files_processed.filter(|_| !folders_missing) else {
+        return false;
+    };
+    let changed = summary.files_changed.unwrap_or(0);
+    let hold_now = !o.cleanup_hold && mass_change(o.last_file_count, changed, now);
+    o.cleanup_hold |= hold_now;
+    o.last_file_count = Some(now);
+    hold_now
+}
+
+/// Before a backup: make room on an almost full drive if this backup does that. During a hold
+/// nothing is deleted, so the backup stops instead (`HOLD_FULL`).
+fn make_room_allowed(options: &BackupOptions, almost_full: bool) -> anyhow::Result<bool> {
+    if !(options.delete_oldest_when_full && almost_full) {
+        return Ok(false);
+    }
+    if options.cleanup_hold {
+        return Err(anyhow::anyhow!(HOLD_FULL));
+    }
+    Ok(true)
+}
+
+/// After a backup: cleanup thins out old versions if it is on and no hold keeps them.
+fn may_thin(retention: &RetentionPolicy, held: bool) -> bool {
+    retention.enabled && !held
+}
 
 /// One lock per drive (mount path); held for the whole backup or restore check.
 pub(crate) fn drive_turn(mount: &Path) -> Arc<tokio::sync::Mutex<()>> {
@@ -676,6 +752,36 @@ async fn make_room(
         .map(|s| s.time.chars().take(10).collect())
 }
 
+#[derive(Debug, serde::Deserialize)]
+pub(crate) struct ConfirmChangesRequest {
+    drive_id: String,
+}
+
+/// `POST /v1/drives/confirm-changes`, "Everything is fine" on a held backup: cleanup may delete
+/// old versions again. Only clears a flag, so it works with the drive unplugged and while a
+/// backup runs.
+pub(crate) async fn confirm_changes(
+    axum::extract::State(state): axum::extract::State<SharedState>,
+    axum::Json(req): axum::Json<ConfirmChangesRequest>,
+) -> Result<axum::Json<serde_json::Value>, (axum::http::StatusCode, String)> {
+    use axum::http::StatusCode;
+    let mut guard = state.write().await;
+    if guard.update_hold {
+        return Err(crate::ipc::updating());
+    }
+    let Some(drive) = guard.config.trusted_drives.get_mut(&req.drive_id) else {
+        return Err((StatusCode::BAD_REQUEST, t("this_drive_isn_t_set_up_in_aeg")));
+    };
+    drive.options.cleanup_hold = false;
+    guard.config.save().map_err(|_| {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            t("couldn_t_save_settings_check_f"),
+        )
+    })?;
+    Ok(axum::Json(serde_json::json!({ "status": "confirmed" })))
+}
+
 async fn update_repo_id(state: &SharedState, drive_id: &str, repo_id: &str) -> anyhow::Result<()> {
     let mut guard = state.write().await;
     if let Some(drive) = guard.config.trusted_drives.get_mut(drive_id) {
@@ -848,6 +954,100 @@ mod tests {
             next,
             [("here".into(), 12), ("unplugged".into(), 500)].into()
         );
+    }
+
+    #[test]
+    fn mass_change_when_many_files_changed() {
+        // Previous 1000 files: more than 300 changed, and at least 200.
+        assert!(!mass_change(Some(1000), 300, 1000));
+        assert!(mass_change(Some(1000), 301, 1000));
+        // 250 of 500 is 50%, but 199 files are too few.
+        assert!(!mass_change(Some(500), 199, 500));
+        assert!(mass_change(Some(500), 200, 500));
+        // Previous 200: all 200 changed is more than 30% and enough files.
+        assert!(mass_change(Some(200), 200, 200));
+        assert!(!mass_change(Some(10_000), 3000, 10_000));
+        assert!(mass_change(Some(10_000), 3001, 10_000));
+    }
+
+    #[test]
+    fn mass_change_when_many_files_disappeared() {
+        assert!(!mass_change(Some(1000), 0, 700));
+        assert!(mass_change(Some(1000), 0, 699));
+        assert!(!mass_change(Some(500), 0, 301));
+        assert!(mass_change(Some(500), 0, 300));
+        // More files than before is never a mass change.
+        assert!(!mass_change(Some(1000), 0, 5000));
+    }
+
+    #[test]
+    fn first_backup_or_unknown_count_never_holds() {
+        assert!(!mass_change(None, 0, 0));
+        assert!(!mass_change(None, 1_000_000, 0));
+        assert!(!mass_change(Some(0), 0, 1_000_000));
+    }
+
+    #[test]
+    fn missing_folder_neither_holds_nor_lowers_the_count() {
+        let summary = |files, changed| crate::restic::BackupSummary {
+            snapshot_id: None,
+            data_added: None,
+            files_processed: Some(files),
+            files_changed: Some(changed),
+            incomplete: false,
+        };
+        let mut o = BackupOptions {
+            last_file_count: Some(1000),
+            ..BackupOptions::default()
+        };
+        // A disk with most of the files isn't plugged in: 1000 -> 100 files.
+        assert!(!note_run(&mut o, &summary(100, 0), true));
+        assert!(!o.cleanup_hold);
+        assert_eq!(o.last_file_count, Some(1000));
+        // The same drop with every folder found is a mass change.
+        assert!(note_run(&mut o, &summary(100, 0), false));
+        assert!(o.cleanup_hold);
+        assert_eq!(o.last_file_count, Some(100));
+    }
+
+    #[test]
+    fn hold_keeps_every_old_version() {
+        let mut options = BackupOptions::default();
+        assert!(options.delete_oldest_when_full && options.retention.enabled);
+        assert!(make_room_allowed(&options, true).unwrap());
+        assert!(may_thin(&options.retention, false));
+
+        options.cleanup_hold = true;
+        assert!(!may_thin(&options.retention, true));
+        assert!(
+            !make_room_allowed(&options, false).unwrap(),
+            "not full: backs up"
+        );
+        let stop = make_room_allowed(&options, true).unwrap_err();
+        assert_eq!(failure_key(&stop, false), "kept_old_versions_drive_full");
+        assert_ne!(
+            t("kept_old_versions_drive_full"),
+            "kept_old_versions_drive_full"
+        );
+    }
+
+    #[tokio::test]
+    async fn confirm_refused_while_updating_or_for_unknown_backup() {
+        let state: SharedState = Arc::new(tokio::sync::RwLock::new(
+            crate::state::AgentRuntimeState::new(crate::config::AgentConfig::default(), None),
+        ));
+        let confirm = || {
+            confirm_changes(
+                axum::extract::State(state.clone()),
+                axum::Json(ConfirmChangesRequest {
+                    drive_id: "nope".into(),
+                }),
+            )
+        };
+        let unknown = confirm().await.unwrap_err();
+        assert_eq!(unknown.0, axum::http::StatusCode::BAD_REQUEST);
+        state.write().await.update_hold = true;
+        assert_eq!(confirm().await.unwrap_err(), crate::ipc::updating());
     }
 
     #[test]

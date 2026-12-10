@@ -326,6 +326,40 @@ def main():
     opens(rec2["passphrase"])
     opens(new)
 
+    step("many files changed at once: old versions are kept until confirmed")
+    other_pass = PASS + "-2"
+
+    def back_up_other():
+        call("POST", "/backup/run", {"drive_id": other_id, "passphrase": other_pass})
+        wait_for("backup", lambda: not call("GET", "/status")["running"], 300)
+        assert call("GET", "/status")["last_run"]["status"] == "Success"
+
+    def versions():
+        return len(call("POST", "/snapshots", {"drive_id": other_id, "passphrase": other_pass})["snapshots"])
+
+    keep_one = {"enabled": True, "keep_last": 1, "keep_daily": 0, "keep_weekly": 0,
+                "keep_monthly": 0, "keep_yearly": 0, "min_snapshots": 1}
+    call("POST", "/drives/update", {"drive_id": other_id, "options": {"retention": keep_one}})
+    many = os.path.join(src, "Many")
+    os.makedirs(many)
+
+    def write_many(text):
+        for i in range(300):
+            with open(os.path.join(many, f"{i}.txt"), "w") as f:
+                f.write(f"{text} {i}")
+    write_many("v1")
+    back_up_other()  # 300 new files: not a mass change
+    assert not options_of(other_id).get("cleanup_hold"), options_of(other_id)
+    assert versions() == 1, "cleanup runs without a hold"
+    write_many("version two")  # 300 of 303 files changed
+    back_up_other()
+    assert options_of(other_id).get("cleanup_hold") is True, options_of(other_id)
+    assert versions() == 2, "a held backup deletes no old version"
+    assert call("POST", "/drives/confirm-changes", {"drive_id": other_id}) == {"status": "confirmed"}
+    assert not options_of(other_id).get("cleanup_hold")
+    back_up_other()
+    assert versions() == 1, "cleanup runs again after Everything is fine"
+
     if eject:
         step("eject")
         call("POST", "/drives/eject", {"mount_path": mount})

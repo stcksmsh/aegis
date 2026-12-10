@@ -41,7 +41,7 @@ $version = Get-MsixVersion $conf.version
 # The layout the app expects: restic next to the program, the restore kit in restore-kit\.
 $stage = Join-Path ([IO.Path]::GetTempPath()) "aegis-msix-$([guid]::NewGuid())"
 New-Item -ItemType Directory -Path "$stage/Assets" | Out-Null
-Copy-Item (Join-Path $ReleaseDir 'Aegis.exe') "$stage/Aegis.exe"
+Copy-Item (Join-Path $ReleaseDir 'aegis-ui.exe') "$stage/Aegis.exe"
 Copy-Item (Join-Path $ReleaseDir 'aegis-restic.exe') "$stage/aegis-restic.exe"
 Copy-Item (Join-Path $ReleaseDir 'restore-kit') "$stage/restore-kit" -Recurse
 foreach ($logo in 'Square44x44Logo', 'Square150x150Logo', 'StoreLogo') {

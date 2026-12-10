@@ -307,6 +307,8 @@ const MENU = [
   "checks_dots",
   "check_restore_works",
   "print_passphrase_sheet_dots",
+  "save_recovery_passphrase_dots",
+  "change_passphrase_dots",
   "save_drive_details_dots",
   "rename",
   "-",
@@ -972,7 +974,7 @@ const states = [
       await ui.page.evaluate(() => {
         window.__TAURI__ = { core: { invoke: async () => "/home/user/Desktop" } };
       });
-      await mouseMenuItem(ui, 7);
+      await mouseMenuItem(ui, 9);
       await ui.see("#toast:not(.hidden)");
     },
   },
@@ -984,7 +986,7 @@ const states = [
       "POST /drives/discontinue": (body, api) => (body.drive_id === "b2" ? withoutB2(f, api) : undefined),
     }),
     go: async (ui) => {
-      await mouseMenuItem(ui, 10);
+      await mouseMenuItem(ui, 12);
       await ui.type("#modal-discontinue-input", "Work documents");
       await ui.click("#modal-confirm");
       await b2Gone(ui);
@@ -998,7 +1000,7 @@ const states = [
       "POST /drives/delete-backup": (body, api) => (body.drive_id === "b2" ? withoutB2(f, api) : undefined),
     }),
     go: async (ui) => {
-      await mouseMenuItem(ui, 11);
+      await mouseMenuItem(ui, 13);
       await ui.type("#modal-discontinue-input", "Work documents");
       await ui.click("#modal-confirm");
       await b2Gone(ui);

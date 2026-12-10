@@ -50,7 +50,7 @@ the state has no fixture for, or the "Can't connect to Aegis" banner is showing.
 | `drive-found-get-files-back-then-back-up.png` | Get files back, then Back up now on this computer's own backup: fails unless that backup request carries no passphrase from the other computer |
 | `drive-found-new-backup.png` | Start a new backup: setup step 1 with the drive picked |
 | `drive-found-new-backup-done.png` | Start a new backup with your own passphrase, the whole walk-through; fails unless the setup request carries `new_instance: true`. Ends on step 4 |
-| `home-menu-open.png` | Home, a card's ⋯ menu opened with the keyboard; fails unless it lists Folders, Cleanup of old versions, Reminders and automatic backups, Checks, Check that restore works, Print passphrase sheet, Save drive details, Rename, a line, Forget on this computer, Delete from drive, in that order |
+| `home-menu-open.png` | Home, a card's ⋯ menu opened with the keyboard; fails unless it lists Folders, Cleanup of old versions, Reminders and automatic backups, Checks, Check that restore works, Print passphrase sheet, Save recovery passphrase, Change passphrase, Save drive details, Rename, a line, Forget on this computer, Delete from drive, in that order |
 | `home-menu-passphrase.png` | Home, a card's ⋯ menu: Save recovery passphrase… and Change passphrase… right after Print passphrase sheet… |
 | `recovery-first.png` | Save recovery passphrase…, remembered backup, none made before: what it is for, no passphrase asked |
 | `recovery-first-again.png` | The same, one made before and the passphrase not remembered: the earlier sheet stops working; the passphrase is asked for |

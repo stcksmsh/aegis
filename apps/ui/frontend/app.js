@@ -916,6 +916,16 @@ function backupCard(d, status) {
   }
 
   if (sentence) card.append(el("p", "card-sentence", sentence));
+  // Many files changed at once: the agent keeps every old version until the user checks.
+  if (d.options?.cleanup_hold && state !== "running") {
+    const hold = el("div", "card-hold");
+    hold.append(
+      el("p", "", t("cleanup_hold_body")),
+      button("btn secondary", t("everything_is_fine"), () => confirmChanges(d.drive_id), !agentOnline),
+      button("btn secondary", t("restore_files"), () => openRestore(d.drive_id), !d.is_connected || !canRun)
+    );
+    card.append(hold);
+  }
   if (d.restore_test?.ok && state !== "running") {
     const when = new Date(d.restore_test.epoch * 1000).toLocaleDateString(LANG, { dateStyle: "long" });
     card.append(el("p", "card-sentence", t("restore_works_checked", { when })));
@@ -925,6 +935,16 @@ function backupCard(d, status) {
   if (state !== "running") actions.append(cardMenu(d));
   card.append(actions);
   return card;
+}
+
+async function confirmChanges(driveId) {
+  const res = await fetch(`${API}/drives/confirm-changes`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ drive_id: driveId }),
+  });
+  if (!res.ok) uiAlert((await res.text()).trim() || t("couldn_t_save_settings_check_f"));
+  fetchStatus();
 }
 
 function openRestore(driveId) {

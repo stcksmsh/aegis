@@ -63,6 +63,10 @@ the state has no fixture for, or the "Can't connect to Aegis" banner is showing.
 | `change-same-passphrase.png` | The new passphrase equals the current one: said in plain words on that field |
 | `change-done-recovery-kept.png` | Changed: the new passphrase, the recovery one still works, other computers ask for the new one |
 | `change-done-remembered.png` | Changed on a remembered backup: a confirm step first; this computer remembers the new one |
+| `home-hold.png` | Home, many files changed at the last backup: the card says old versions are kept, with Everything is fine and Restore files |
+| `home-hold-dark.png` | `home-hold` in dark mode |
+| `home-hold-drive-full.png` | Held, and the drive almost full: the backup stopped instead of deleting old versions; the warning stays |
+| `home-hold-confirmed.png` | Everything is fine clicked: fails unless the request names the backup; the warning is gone |
 | `home-menu-escape.png` | Same menu closed with Escape; fails unless focus is back on ⋯ |
 | `home-menu-rename.png` | Rename from the second card's ⋯ menu, saved |
 | `home-menu-mouse-folders.png` | Folders… from the second card's ⋯ menu with the mouse, as Safari handles focus; Documents unticked, saved |

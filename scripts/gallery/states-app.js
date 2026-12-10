@@ -1,6 +1,7 @@
 // States of the page as the desktop app shows it (`inApp`): what only the app offers, such as
-// Save as PDF; and a backup's Save recovery passphrase and Change passphrase dialogs. Built
-// from states.js's helpers, which it passes in.
+// Save as PDF; a backup's Save recovery passphrase and Change passphrase dialogs; and a backup
+// that keeps its old versions after a mass change. Built from states.js's helpers, which it
+// passes in.
 
 // The file name the desktop app answers Save as PDF with.
 const SAVED_PDF = "Family laptop passphrase.pdf";
@@ -50,6 +51,12 @@ module.exports = ({ reachSaveStep, savedBoxFits, sheetApi, textIs, i18n, restore
     const backup = { ...b, recovery_passphrase: recovery, options: { ...b.options, remember_passphrase: remember } };
     return { "GET /status": f.status({ backups: [backup] }), ...routes };
   };
+  // One backup, its drive plugged in, held after a mass change (`held`); `lastRun` its last run.
+  const holdStatus = (f, { held = true, lastRun = null } = {}) => {
+    const b = f.backup("b1", "Family laptop", { connected: true, last: NOW - 2 * 86400 });
+    return f.status({ backups: [{ ...b, options: { ...b.options, cleanup_hold: held } }], lastRun });
+  };
+  const HOLD = '.backup-card[data-drive-id="b1"] .card-hold';
   // Answers `answer` only to a request of exactly `want`.
   const exactly = (want, answer) => (body) => (JSON.stringify(body) === JSON.stringify(want) ? answer : undefined);
   // Step 4: Save as PDF next to Print, clicked: it says where it saved, and the hint to keep the
@@ -72,6 +79,43 @@ module.exports = ({ reachSaveStep, savedBoxFits, sheetApi, textIs, i18n, restore
     await textIs(ui, "#about-version", "Aegis 1.1.0");
   };
   return [
+    {
+      // Many files changed at the last backup: the card says old versions are kept, with
+      // Everything is fine and Restore files.
+      name: "home-hold",
+      api: (f) => ({ "GET /status": holdStatus(f) }),
+      go: async (ui) => {
+        await textIs(ui, `${HOLD} p`, S.cleanup_hold_body);
+        await ui.see(`${HOLD} .btn:nth-of-type(2):not([disabled])`);
+      },
+    },
+    { name: "home-hold-dark", dark: true, api: (f) => ({ "GET /status": holdStatus(f) }), go: (ui) => ui.see(`html[data-theme="dark"] ${HOLD}`) },
+    {
+      // Held, and the drive almost full: the backup stopped instead of deleting old versions.
+      name: "home-hold-drive-full",
+      api: (f) => ({ "GET /status": holdStatus(f, { lastRun: f.run("Failed", f.t("kept_old_versions_drive_full"), 600) }) }),
+      go: async (ui) => {
+        await textIs(ui, ".backup-card.problem .card-sentence", S.kept_old_versions_drive_full);
+        await ui.see(HOLD);
+      },
+    },
+    {
+      // Everything is fine: fails unless the request names the backup; the warning goes away.
+      name: "home-hold-confirmed",
+      api: (f) => ({
+        "GET /status": holdStatus(f),
+        "POST /drives/confirm-changes": (body, api) => {
+          if (JSON.stringify(body) !== JSON.stringify({ drive_id: "b1" })) return undefined;
+          api["GET /status"] = holdStatus(f, { held: false });
+          return { status: "confirmed" };
+        },
+      }),
+      go: async (ui) => {
+        await ui.click(`${HOLD} .btn`);
+        await ui.page.waitForFunction((sel) => !document.querySelector(sel), { timeout: 5000 }, HOLD);
+        await ui.see('.backup-card.ready[data-drive-id="b1"]');
+      },
+    },
     { name: "settings", inApp, api: homeApi, go: openSettings },
     {
       name: "settings-dark",

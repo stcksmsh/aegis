@@ -62,6 +62,11 @@ Aegis follows SemVer:
 - `trusted_drives.<id>.recovery_key_id` (1.1, optional): the restic key of the recovery
   passphrase this computer made, so the next one replaces it and a passphrase change keeps it.
   Older versions keep it untouched.
+- `trusted_drives.<id>.options.cleanup_hold` and `.options.last_file_count` (1.1, optional):
+  a backup held after a mass change (no old version deleted until the user confirms) and the
+  file count of its last finished run. Absent = not held / count unknown (no trigger on the
+  next run). Written only when set, never at the top level. 1.0.x keeps `options` untouched
+  and ignores them; `options` is new in 1.1, so no released version drops them.
 
 ## Restore kit on the drive
 

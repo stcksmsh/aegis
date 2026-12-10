@@ -554,5 +554,8 @@
     "computer_remembers_new": "Den här datorn kommer ihåg den nya.",
     "other_computers_ask_new": "Andra datorer som använder den här enheten frågar efter den nya lösenfrasen nästa gång.",
     "same_passphrase_error": "Den nya lösenfrasen är samma som den nuvarande. Välj en annan.",
-    "invalid_passphrase_error": "En lösenfras kan inte innehålla en radbrytning. Skriv den på en rad."
+    "invalid_passphrase_error": "En lösenfras kan inte innehålla en radbrytning. Skriv den på en rad.",
+    "cleanup_hold_body": "Många filer har ändrats eller försvunnit sedan förra säkerhetskopian. Gamla versioner sparas tills du har kontrollerat.",
+    "everything_is_fine": "Allt är som det ska",
+    "kept_old_versions_drive_full": "Enheten är nästan full. Aegis tog inte bort gamla versioner för att få plats, eftersom många filer har ändrats eller försvunnit sedan förra säkerhetskopian. Kontrollera dina filer och välj sedan Allt är som det ska."
 }

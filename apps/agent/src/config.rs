@@ -1,4 +1,5 @@
 use crate::retention::RetentionPolicy;
+use crate::state::RunResult;
 use anyhow::Context;
 use directories::ProjectDirs;
 use serde::{Deserialize, Serialize};
@@ -155,6 +156,14 @@ pub struct AgentConfig {
     /// drive is unplugged or the app restarts.
     #[serde(skip)]
     pub restore_drives: HashMap<String, TrustedDrive>,
+    /// Each backup's last finished run (key = drive_id), so a problem stays on its card after a
+    /// restart. A run this version can't read is dropped.
+    #[serde(
+        default,
+        skip_serializing_if = "HashMap::is_empty",
+        deserialize_with = "readable_runs"
+    )]
+    pub last_runs: HashMap<String, RunResult>,
     /// v1's computer-wide options, still written at the top level so an older 1.x can start
     /// after a downgrade (COMPATIBILITY.md). Write-only: set from the v1 values by the migration
     /// (defaults in a fresh config) and never read or changed afterwards; each backup's
@@ -185,6 +194,16 @@ fn config_version_one() -> u32 {
     1
 }
 
+fn readable_runs<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<HashMap<String, RunResult>, D::Error> {
+    let all = Map::<String, Value>::deserialize(d)?;
+    Ok(all
+        .into_iter()
+        .filter_map(|(id, run)| Some((id, serde_json::from_value(run).ok()?)))
+        .collect())
+}
+
 impl Default for AgentConfig {
     fn default() -> Self {
         Self {
@@ -209,6 +228,7 @@ impl Default for AgentConfig {
             update_policy: UpdatePolicy::Security,
             language: None,
             restore_drives: HashMap::new(),
+            last_runs: HashMap::new(),
             frozen_v1_options: BackupOptions::default(),
             extra: Map::new(),
         }
@@ -260,6 +280,20 @@ impl AgentConfig {
         }
         let proj = ProjectDirs::from("com", "aegis", "Aegis").context("resolve config dir")?;
         Ok(proj.config_dir().join("config.json"))
+    }
+
+    /// Saves `run` as its backup's last finished run; runs of forgotten backups go.
+    /// Keeps `run` as its backup's last result. False when no backup set up here made it.
+    pub fn update_last_run(&mut self, run: &RunResult) -> bool {
+        let known = &self.trusted_drives;
+        self.last_runs.retain(|id, _| known.contains_key(id));
+        match run.drive_id.as_ref() {
+            Some(id) if known.contains_key(id) => {
+                self.last_runs.insert(id.clone(), run.clone());
+                true
+            }
+            _ => false,
+        }
     }
 
     pub fn update_last_seen(&mut self, drive_id: &str) {
@@ -395,6 +429,45 @@ mod tests {
         assert_eq!(out["future_setting"], "x");
         assert_eq!(out["trusted_drives"]["d1"]["future_drive_field"], 7);
         assert_eq!(out["config_version"], CONFIG_VERSION);
+    }
+
+    #[test]
+    fn last_runs_kept_per_backup_and_unreadable_ones_dropped() {
+        let mut v = serde_json::to_value(AgentConfig::default()).unwrap();
+        assert!(v.get("last_runs").is_none(), "not written while empty");
+        let run = |id: &str, status: &str| {
+            serde_json::json!({
+                "drive_id": id, "status": status, "phase": "Completed", "started_epoch": 1,
+                "finished_epoch": 2, "message": "", "interrupted": false, "snapshot_id": null,
+                "repository_id": null, "data_added": null, "files_processed": null,
+                "code": "drive_full"
+            })
+        };
+        v["last_runs"] =
+            serde_json::json!({ "a": run("a", "Failed"), "b": run("b", "NotAStatus") });
+        let mut cfg: AgentConfig = serde_json::from_value(v).unwrap();
+        assert_eq!(cfg.last_runs.len(), 1, "b's run can't be read and goes");
+        assert_eq!(cfg.last_runs["a"].code.as_deref(), Some("drive_full"));
+
+        // A run of a backup set up here is kept; one of a forgotten backup goes.
+        let mut fine: RunResult = serde_json::from_value(run("c", "Success")).unwrap();
+        fine.code = None;
+        cfg.trusted_drives.insert(
+            "c".into(),
+            serde_json::from_value(serde_json::json!({
+                "drive_id": "c", "label": null, "repository_path": ".aegis/repo",
+                "repository_id": null, "last_seen_epoch": null
+            }))
+            .unwrap(),
+        );
+        assert!(cfg.update_last_run(&fine));
+        assert_eq!(cfg.last_runs.keys().collect::<Vec<_>>(), ["c"]);
+        fine.drive_id = Some("never-set-up".into());
+        assert!(
+            !cfg.update_last_run(&fine),
+            "nothing to keep, nothing to save"
+        );
+        assert_eq!(cfg.last_runs.keys().collect::<Vec<_>>(), ["c"]);
     }
 
     #[test]

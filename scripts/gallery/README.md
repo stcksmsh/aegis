@@ -66,6 +66,18 @@ the state has no fixture for, or the "Can't connect to Aegis" banner is showing.
 | `home-hold.png` | Home, many files changed at the last backup: the card says old versions are kept, with Everything is fine and Restore files |
 | `home-hold-dark.png` | `home-hold` in dark mode |
 | `home-hold-drive-full.png` | Held, and the drive almost full: the backup stopped instead of deleting old versions; the warning stays |
+| `problem-read-only.png` | The drive can't be written to: How to fix (steps for this computer's system) and Try again |
+| `problem-wrong-passphrase.png` | Wrong passphrase: Try again and Use recovery passphrase, each asking for it |
+| `problem-drive-full.png` | The drive is full: Choose what to keep opens Cleanup of old versions; Free up space |
+| `problem-unplugged.png` | The drive was unplugged during the backup: Back up now |
+| `problem-folders-not-found.png` | The folders to back up are gone: Choose folders opens Folders… |
+| `problem-engine-missing.png` | Aegis is damaged: Reinstall Aegis opens the download page; fails unless it asks the app to |
+| `problem-check-failed.png` | Check that restore works failed: Check again |
+| `problem-unknown.png` | A problem with no code: plain words and Try again, nothing from the system shown |
+| `problem-two-backups-one-failing.png` | 2 backups on one drive: the first failed, the second then backed up fine; the first keeps its problem |
+| `backup-stopped.png` | Stop clicked: fails unless the request names that backup; the card is back as before with "Stopped" |
+| `home-backing-up-stop.png` | A backup running: the quiet Stop button |
+| `home-up-to-date-expired.png` | Last backup older than the reminder: no "Up to date", how long ago it was instead |
 | `home-hold-confirmed.png` | Everything is fine clicked: fails unless the request names the backup; the warning is gone |
 | `home-menu-escape.png` | Same menu closed with Escape; fails unless focus is back on ⋯ |
 | `home-menu-rename.png` | Rename from the second card's ⋯ menu, saved |
@@ -179,5 +191,4 @@ These screens don't exist in the current UI yet; the slice that builds each adds
 
 - First backup with test restore, "Your backup works" — S6
 - Restore redesign (when / what / where) — S7
-- Errors with a fix button — S11
 - Report a problem — S12

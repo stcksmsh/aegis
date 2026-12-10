@@ -76,7 +76,12 @@ struct DiscontinueDriveRequest {
 struct StatusResponse {
     first_run: bool,
     drive: DriveStatus,
+    /// The latest run of any backup (before `last_runs`).
     last_run: Option<RunResult>,
+    /// The latest run of each backup (key = drive_id).
+    last_runs: std::collections::HashMap<String, RunResult>,
+    /// Backups the user stopped (POST /v1/backup/cancel) since their last run.
+    stopped_drive_ids: Vec<String>,
     /// True if any backup is currently running.
     running: bool,
     /// Drive IDs with a backup in progress (enables UI to show per-drive state).
@@ -412,11 +417,25 @@ const SOURCE_CODE_URL: &str = "https://github.com/stcksmsh/aegis";
 #[derive(Deserialize)]
 struct SourceCodeRequest {}
 
+/// Where Aegis is downloaded; "Reinstall Aegis" opens it when its backup program is missing.
+const DOWNLOAD_URL: &str = "https://kostavukicevic.com/aegis/";
+
 /// Opens the source code page in the default browser. The address is fixed: nothing from the
 /// request reaches the command.
 async fn open_source_code(
     Json(SourceCodeRequest {}): Json<SourceCodeRequest>,
 ) -> Result<StatusCode, (StatusCode, String)> {
+    open_page(SOURCE_CODE_URL)
+}
+
+/// The same for the download page (same empty body).
+async fn open_download_page(
+    Json(SourceCodeRequest {}): Json<SourceCodeRequest>,
+) -> Result<StatusCode, (StatusCode, String)> {
+    open_page(DOWNLOAD_URL)
+}
+
+fn open_page(url: &str) -> Result<StatusCode, (StatusCode, String)> {
     #[cfg(target_os = "linux")]
     let program = "xdg-open";
     #[cfg(target_os = "macos")]
@@ -424,7 +443,7 @@ async fn open_source_code(
     #[cfg(windows)]
     let program = "explorer";
     crate::command(program)
-        .arg(SOURCE_CODE_URL)
+        .arg(url)
         .spawn()
         .map(|_| StatusCode::NO_CONTENT)
         .map_err(|_| {
@@ -594,6 +613,7 @@ pub async fn serve(listener: tokio::net::TcpListener, state: SharedState) -> any
         .route("/v1/drives/mount", post(mount_drive))
         .route("/v1/drives/format", post(format_drive))
         .route("/v1/backup/run", post(start_backup))
+        .route("/v1/backup/cancel", post(crate::backup::cancel_backup))
         .route("/v1/snapshots", post(list_snapshots))
         .route("/v1/snapshots/stats", post(snapshot_stats))
         .route("/v1/snapshots/browse", post(browse_snapshot))
@@ -622,6 +642,7 @@ pub async fn serve(listener: tokio::net::TcpListener, state: SharedState) -> any
         .route("/v1/passphrase-suggestion", post(suggest_passphrase))
         .route("/v1/maintenance", post(maintenance))
         .route("/v1/source-code", post(open_source_code))
+        .route("/v1/download-page", post(open_download_page))
         .with_state(state)
         .layer(cors)
         .layer(axum::middleware::from_fn(check_host));
@@ -638,7 +659,7 @@ async fn list_devices(
         tracing::error!("list_devices: scan failed error={}", e);
         (
             StatusCode::INTERNAL_SERVER_ERROR,
-            format!("device scan failed: {}", e),
+            crate::i18n::t("something_went_wrong_please_tr"),
         )
     })?;
     debug!("list_devices: returning {} device(s)", devices.len());
@@ -791,6 +812,8 @@ async fn get_status(State(state): State<SharedState>) -> Json<StatusResponse> {
         first_run: config.is_first_run(),
         drive: drive_status,
         last_run: guard.last_run.clone(),
+        last_runs: guard.last_runs.clone(),
+        stopped_drive_ids: guard.stopped_backups.keys().cloned().collect(),
         running: !guard.running_drive_ids.is_empty(),
         running_drive_ids: guard.running_drive_ids.iter().cloned().collect(),
         restore_test_drive_ids: guard.restore_tests.keys().cloned().collect(),

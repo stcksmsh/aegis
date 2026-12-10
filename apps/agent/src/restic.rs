@@ -312,7 +312,7 @@ impl Restic {
         }
 
         let status = child.wait().await?;
-        let _stderr = stderr_handle.await?;
+        let stderr = stderr_handle.await?;
         if status.code() == Some(3) && summary.snapshot_id.is_some() {
             summary.incomplete = true;
             return Ok(summary);
@@ -322,10 +322,9 @@ impl Restic {
             return Err(anyhow!(WRONG_PASSPHRASE));
         }
         if !status.success() {
-            return Err(anyhow!(
-                "restic backup failed with exit code {:?}",
-                status.code()
-            ));
+            // stderr may name the user's files: only its meaning goes on.
+            error!("restic backup failed with exit code {:?}", status.code());
+            return Err(restic_error(&String::from_utf8_lossy(&stderr)));
         }
         Ok(summary)
     }
@@ -888,9 +887,25 @@ fn check_snapshot_id(id: &str) -> anyhow::Result<()> {
 
 pub const WRONG_PASSPHRASE: &str = "Wrong passphrase. Passphrases are case-sensitive.";
 
+/// The drive refuses writes (write-protected, or opened read-only by the computer).
+pub const DRIVE_READ_ONLY: &str = "The drive can't be written to.";
+/// No space left on the drive.
+pub const DRIVE_FULL: &str = "The drive is full.";
+
 fn restic_error(stderr: &str) -> anyhow::Error {
+    // The system's own words, as restic passes them on: Linux and macOS, then Windows.
+    let lower = stderr.to_lowercase();
+    let says = |words: &[&str]| words.iter().any(|w| lower.contains(w));
     if stderr.contains("wrong password") {
         anyhow!(WRONG_PASSPHRASE)
+    } else if says(&[
+        "read-only file system",
+        "write protected",
+        "write-protected",
+    ]) {
+        anyhow!(DRIVE_READ_ONLY)
+    } else if says(&["no space left on device", "not enough space on the disk"]) {
+        anyhow!(DRIVE_FULL)
     } else {
         anyhow!("restic failed: {}", stderr.trim())
     }
@@ -948,6 +963,22 @@ mod tests {
         assert!(restic_error("Fatal: disk full")
             .to_string()
             .contains("disk full"));
+    }
+
+    #[test]
+    fn drive_problems_get_plain_errors() {
+        for stderr in [
+            "Fatal: unable to save snapshot: open /media/u/X/.aegis/repo/data/ab: read-only file system",
+            "Save(<data/ab>) returned error: The media is write protected.",
+        ] {
+            assert_eq!(restic_error(stderr).to_string(), DRIVE_READ_ONLY, "{stderr}");
+        }
+        for stderr in [
+            "Fatal: write /media/u/X/.aegis/repo/data/ab: no space left on device",
+            "Save(<data/ab>) returned error: There is not enough space on the disk.",
+        ] {
+            assert_eq!(restic_error(stderr).to_string(), DRIVE_FULL, "{stderr}");
+        }
     }
 
     use super::*;

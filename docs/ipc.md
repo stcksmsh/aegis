@@ -69,7 +69,21 @@ Response fields:
   shows the "This drive already has N backups" screen when it is above 0. Example:
   `"drive": {"connected": true, "trusted": false, "drive_id": "d-1f2e", "instance_ids": [], "mount_path": "/media/ana/SANDISK", "unknown_backups": 2, ...}`
 - `last_run`: last run summary; `drive_id` is the config key of the backup it belongs to (null if unknown or in older saved state); `drive_almost_full` is true if the drive had under 10% free
-  space after this run
+  space after this run. `code` (absent when nothing went wrong) says what went wrong, for the
+  UI to pick the button that fixes it; `message` already says it in the UI's language. Codes:
+  `unplugged`, `wrong_passphrase`, `folders_not_found` (none of the folders found),
+  `drive_read_only` (the drive can't be written to), `drive_full`, `held_drive_full` (almost
+  full while held, see `cleanup_hold`), `engine_missing` (Aegis's backup program is missing),
+  `check_failed` (saved, but reading it back failed), `files_skipped` (saved, some folders or
+  files not found), `cleanup_failed` (saved, old versions not cleaned up), `failed` (anything
+  else). Clients must treat an unknown code as `failed`. The run's error text from the system
+  stays in the log; it never reaches the API.
+- `last_runs`: each backup's own last run, `{"<drive_id>": <run as in last_run>}`. A run in
+  progress has `finished_epoch` null. A later run of one backup never replaces another's, so a
+  backup's problem stays until that backup runs again. Finished runs are saved in the config
+  (top-level `last_runs`) and survive a restart; a run in progress is not saved.
+- `stopped_drive_ids`: backups the user stopped with Cancel Backup since their last run (not
+  saved: gone after a restart)
 - `running`: boolean
 - `restore_test_drive_ids`: backups whose restore check runs right now (see Test Restore)
 - `thorough_check_drive_ids`: backups being checked thoroughly right now (see Check Thoroughly)
@@ -525,6 +539,25 @@ passing the origin check).
 
 Opens Aegis's source code page (https://github.com/stcksmsh/aegis) in the default browser; the
 address is fixed. Response: `204`, or `500` if no browser could be started.
+
+## Download Page
+`POST /v1/download-page`
+
+The same for Aegis's download page (https://kostavukicevic.com/aegis/), behind "Reinstall
+Aegis" when its backup program is missing. Request `{}`; response as for Source Code.
+
+## Cancel Backup
+`POST /v1/backup/cancel`
+
+Request: `{"drive_id": "..."}`
+
+Stops that backup, running or waiting for its turn on the drive; other backups go on. A stopped
+backup is not a failure: its entry in `last_runs` (and `last_run`, if it was its) goes back to
+the run before, and its id is in `stopped_drive_ids` until it runs again. Nothing on the drive
+changes except unused pieces of the stopped run, which a later cleanup removes. Response: `204`.
+Errors: `400` if that backup isn't running, `409` while it cleans up old versions or checks the
+backup (cleanup is never stopped halfway; both end soon), `503` while an update installs (see
+Maintenance Hold).
 
 ## Cancel Restore
 `POST /v1/restore/cancel`

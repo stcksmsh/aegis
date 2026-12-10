@@ -469,7 +469,7 @@ async fn handle_removed(state: &SharedState, devnode: &Path) -> anyhow::Result<(
         }
         if guard.running_drive_ids.remove(id) {
             guard.backup_progress.remove(id);
-            guard.last_run = Some(RunResult {
+            guard.record_run(RunResult {
                 drive_id: Some(id.clone()),
                 status: RunStatus::Failed,
                 phase: RunPhase::Completed,
@@ -482,6 +482,7 @@ async fn handle_removed(state: &SharedState, devnode: &Path) -> anyhow::Result<(
                 data_added: None,
                 files_processed: None,
                 drive_almost_full: false,
+                code: Some(crate::state::codes::UNPLUGGED.to_string()),
             });
         }
     }

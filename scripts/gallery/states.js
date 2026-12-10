@@ -85,7 +85,9 @@ function fixtures(lang) {
   };
 
   // RunResult. `ago`: seconds before NOW it finished; null = still running. `drive`: the backup it ran.
-  const run = (status, message, ago = 3600, phase = "Completed", drive = "b1") => ({
+  // `code`: what went wrong (state.rs codes), if anything.
+  const run = (status, message, ago = 3600, phase = "Completed", drive = "b1", code = null) => ({
+    ...(code ? { code } : {}),
     drive_id: drive,
     status,
     phase,
@@ -113,8 +115,9 @@ function fixtures(lang) {
   // GET /status. `newDrive`: a USB drive is plugged in that Aegis hasn't set up. `free`: free
   // bytes on the plugged-in drive (of 30.8 GB). `unknown`: backups on the plugged-in drive made
   // on another computer. `checking`: backups whose restore check is running. `thorough`: backups
-  // the agent is checking thoroughly.
-  const status = ({ backups = [], firstRun = false, newDrive = false, running = {}, lastRun = null, language = null, free = 18.2e9, unknown = 0, checking = [], thorough = [] } = {}) => {
+  // the agent is checking thoroughly. `lastRuns`: each backup's last run (default: `lastRun`'s
+  // backup's). `stopped`: backups the user stopped.
+  const status = ({ backups = [], firstRun = false, newDrive = false, running = {}, lastRun = null, lastRuns = null, stopped = [], language = null, free = 18.2e9, unknown = 0, checking = [], thorough = [] } = {}) => {
     const here = backups.filter((b) => b.is_connected);
     const drive = here.length
       ? {
@@ -145,6 +148,8 @@ function fixtures(lang) {
       first_run: firstRun,
       drive,
       last_run: lastRun,
+      last_runs: lastRuns ?? (lastRun?.drive_id ? { [lastRun.drive_id]: lastRun } : {}),
+      stopped_drive_ids: stopped,
       running: Object.keys(running).length > 0,
       running_drive_ids: Object.keys(running),
       restore_test_drive_ids: checking,
@@ -663,7 +668,7 @@ const states = [
   },
   {
     // Two backups on one drive; the failed run is the second one's. Fails if the cards ignore
-    // last_run.drive_id: then the first card turns into a problem too.
+    // which backup each run was: then the first card turns into a problem too.
     name: "home-problem-second-backup",
     api: (f) => ({
       "GET /status": f.status({

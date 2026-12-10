@@ -1,7 +1,7 @@
 // States of the page as the desktop app shows it (`inApp`): what only the app offers, such as
 // Save as PDF; a backup's Save recovery passphrase and Change passphrase dialogs; and a backup
-// that keeps its old versions after a mass change. Built from states.js's helpers, which it
-// passes in.
+// that keeps its old versions after a mass change; a backup that went wrong, with the button
+// that fixes it, and Stop. Built from states.js's helpers, which it passes in.
 
 // The file name the desktop app answers Save as PDF with.
 const SAVED_PDF = "Family laptop passphrase.pdf";
@@ -57,6 +57,43 @@ module.exports = ({ reachSaveStep, savedBoxFits, sheetApi, textIs, i18n, restore
     return f.status({ backups: [{ ...b, options: { ...b.options, cleanup_hold: held } }], lastRun });
   };
   const HOLD = '.backup-card[data-drive-id="b1"] .card-hold';
+  const DAY = 86400;
+  // A problem card's main button.
+  const PROBLEM_FIX = ".backup-card.problem .card-actions .btn.primary";
+  // Throws if `sel` is on the page.
+  const notThere = async (ui, sel) => {
+    if (await ui.page.$(sel)) throw new Error(`${sel} is on the page`);
+  };
+  const twoBackups = (f) => [
+    f.backup("b1", "Family laptop", { connected: true, last: NOW - 2 * DAY }),
+    f.backup("b2", "Work documents", { connected: true, last: NOW - 600, folders: ["Documents", "Invoices"] }),
+  ];
+  const runningApi = (f) => ({
+    "GET /status": f.status({
+      backups: [f.backup("b1", "Family laptop", { connected: true, last: NOW - DAY })],
+      running: { b1: f.progress(42, 1312, 3120) },
+      lastRun: f.run("Partial", f.progress(42, 1312, 3120).message, null, "BackingUp"),
+    }),
+    "GET /devices": f.usb(),
+  });
+  // Backup b1's last run failed with `code`, its card saying `key`: the card shows that sentence
+  // and `fix` on its main button; `go` then tries the button.
+  const problemState = (name, code, key, fix, go = async () => {}, routes = {}) => ({
+    name,
+    api: (f) => ({
+      "GET /status": f.status({
+        backups: [f.backup("b1", "Family laptop", { connected: true, last: NOW - 3 * DAY })],
+        lastRun: f.run("Failed", f.t(key), 600, "Completed", "b1", code),
+      }),
+      "GET /devices": f.usb(),
+      ...routes,
+    }),
+    go: async (ui) => {
+      await textIs(ui, '.backup-card.problem .card-sentence[role="status"]', S[key]);
+      await textIs(ui, PROBLEM_FIX, fix);
+      await go(ui);
+    },
+  });
   // Answers `answer` only to a request of exactly `want`.
   const exactly = (want, answer) => (body) => (JSON.stringify(body) === JSON.stringify(want) ? answer : undefined);
   // Step 4: Save as PDF next to Print, clicked: it says where it saved, and the hint to keep the
@@ -93,10 +130,114 @@ module.exports = ({ reachSaveStep, savedBoxFits, sheetApi, textIs, i18n, restore
     {
       // Held, and the drive almost full: the backup stopped instead of deleting old versions.
       name: "home-hold-drive-full",
-      api: (f) => ({ "GET /status": holdStatus(f, { lastRun: f.run("Failed", f.t("kept_old_versions_drive_full"), 600) }) }),
+      api: (f) => ({
+        "GET /status": holdStatus(f, { lastRun: f.run("Failed", f.t("kept_old_versions_drive_full"), 600, "Completed", "b1", "held_drive_full") }),
+      }),
       go: async (ui) => {
         await textIs(ui, ".backup-card.problem .card-sentence", S.kept_old_versions_drive_full);
+        await textIs(ui, PROBLEM_FIX, S.free_up_space);
         await ui.see(HOLD);
+      },
+    },
+    // One state per problem: the card says what happened and offers the fix.
+    problemState("problem-read-only", "drive_read_only", "drive_read_only", S.how_to_fix, async (ui) => {
+      await ui.click(PROBLEM_FIX);
+      const help = [S.drive_read_only_help_windows, S.drive_read_only_help_mac, S.drive_read_only_help_linux];
+      await ui.page.waitForFunction((want) => want.includes(document.getElementById("modal-body").textContent), { timeout: 5000 }, help);
+    }),
+    problemState("problem-wrong-passphrase", "wrong_passphrase", "wrong_passphrase", S.try_again, async (ui) => {
+      // The second button asks for the recovery passphrase.
+      await ui.click(`${PROBLEM_FIX} + .btn.secondary`);
+      await ui.see("#modal-passphrase");
+      await textIs(ui, "#modal-body", S.enter_recovery_passphrase_for.replace("{{name}}", "Family laptop"));
+    }),
+    problemState("problem-drive-full", "drive_full", "drive_full", S.choose_what_to_keep, async (ui) => {
+      await ui.click(PROBLEM_FIX);
+      await ui.see('#options-overlay [data-pane="cleanup"]');
+    }),
+    problemState("problem-unplugged", "unplugged", "unplugged_during_backup", S.back_up_now),
+    problemState("problem-folders-not-found", "folders_not_found", "no_folders_found", S.choose_folders, async (ui) => {
+      await ui.click(PROBLEM_FIX);
+      await ui.see("#edit-folders-overlay #edit-folders-docs");
+    }),
+    problemState(
+      "problem-engine-missing",
+      "engine_missing",
+      "backup_engine_missing_please_r",
+      S.reinstall_aegis,
+      async (ui) => {
+        // Fails unless the page asks the agent to open the download page.
+        await ui.page.evaluate(() => {
+          const real = window.fetch;
+          window.fetch = (url, opts) => {
+            if (String(url).endsWith("/download-page")) window.downloadPageAsked = true;
+            return real(url, opts);
+          };
+        });
+        await ui.click(PROBLEM_FIX);
+        await ui.page.waitForFunction(() => window.downloadPageAsked, { timeout: 5000 });
+      },
+      { "POST /download-page": {} }
+    ),
+    {
+      // The last restore check failed: Check again runs it again.
+      name: "problem-check-failed",
+      api: (f) => ({
+        "GET /status": f.status({ backups: [f.backup("b1", "Family laptop", { connected: true, last: NOW - 3600, test: { epoch: NOW - 3000, ok: false } })] }),
+        "GET /devices": f.usb(),
+      }),
+      go: (ui) => textIs(ui, PROBLEM_FIX, S.check_again),
+    },
+    // A code this version doesn't know: Try again.
+    problemState("problem-unknown", "something_new", "backup_did_not_finish", S.try_again),
+    {
+      // Two backups on one drive: the first one's problem stays on its card while the second
+      // one's later backup went fine.
+      name: "problem-two-backups-one-failing",
+      api: (f) => {
+        const failed = f.run("Failed", f.t("drive_full"), 7200, "Completed", "b1", "drive_full");
+        const fine = f.run("Success", f.t("everything_saved"), 600, "Completed", "b2");
+        return {
+          "GET /status": f.status({ backups: twoBackups(f), lastRun: fine, lastRuns: { b1: failed, b2: fine } }),
+          "GET /devices": f.usb(),
+        };
+      },
+      go: async (ui) => {
+        await textIs(ui, `.backup-card.problem[data-drive-id="b1"] .card-sentence[role="status"]`, S.drive_full);
+        await ui.see('.backup-card.ready[data-drive-id="b2"] .badge.ok');
+      },
+    },
+    {
+      // Backing up, with a quiet Stop button. Stop names the backup; the card goes back to how it
+      // was before, with a short Stopped note and no problem.
+      name: "backup-stopped",
+      api: (f) => {
+        const b = [f.backup("b1", "Family laptop", { connected: true, last: NOW - DAY })];
+        const running = f.run("Partial", f.progress(42, 1312, 3120).message, null, "BackingUp");
+        return {
+          "GET /status": f.status({ backups: b, running: { b1: f.progress(42, 1312, 3120) }, lastRun: running }),
+          "GET /devices": f.usb(),
+          "POST /backup/cancel": (body, api) => {
+            if (JSON.stringify(body) !== JSON.stringify({ drive_id: "b1" })) return undefined;
+            api["GET /status"] = f.status({ backups: b, lastRuns: {}, stopped: ["b1"] });
+            return {};
+          },
+        };
+      },
+      go: async (ui) => {
+        await ui.click(".backup-card.running .card-actions .btn.ghost");
+        await textIs(ui, '.backup-card.ready[data-drive-id="b1"] .card-sentence', S.backup_stopped);
+        await notThere(ui, ".backup-card.problem");
+      },
+    },
+    { name: "home-backing-up-stop", api: runningApi, go: (ui) => textIs(ui, ".backup-card.running .card-actions .btn.ghost", S.stop) },
+    {
+      // Plugged in, last backup 10 days ago with a 7-day reminder: no longer Up to date.
+      name: "home-up-to-date-expired",
+      api: (f) => ({ "GET /status": f.status({ backups: [f.backup("b1", "Family laptop", { connected: true, last: NOW - 10 * DAY })] }), "GET /devices": f.usb() }),
+      go: async (ui) => {
+        await ui.see(".backup-card.ready .badge.warn");
+        await notThere(ui, ".backup-card .badge.ok");
       },
     },
     {

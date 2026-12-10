@@ -4,7 +4,7 @@ use crate::logging::Redact;
 use crate::notifications;
 use crate::restic::{Restic, SnapshotInfo};
 use crate::retention::RetentionPolicy;
-use crate::state::{BackupProgress, RunPhase, RunResult, RunStatus, SharedState};
+use crate::state::{codes, BackupProgress, RunPhase, RunResult, RunStatus, SharedState};
 use crate::verify::{deep_verify, quick_verify};
 use anyhow::Context;
 use directories::BaseDirs;
@@ -27,6 +27,21 @@ pub async fn run_backup(
         drive_id,
         mount_path.display()
     );
+    // Stops the backup when its drive is unplugged or the user stops it.
+    let cancel = CancellationToken::new();
+    // How its card looked before this run, for when the user stops it.
+    let previous = {
+        let mut guard = state.write().await;
+        guard
+            .running_cancel_tokens
+            .insert(drive_id.clone(), cancel.clone());
+        guard.stopped_backups.remove(&drive_id);
+        guard
+            .last_runs
+            .get(&drive_id)
+            .filter(|run| run.finished_epoch.is_some())
+            .cloned()
+    };
     // Backups to the same drive run one after another: a USB stick isn't faster with two at once.
     let turn = drive_turn(&mount_path);
     let _turn = match turn.clone().try_lock_owned() {
@@ -39,7 +54,14 @@ pub async fn run_backup(
                     ..Default::default()
                 },
             );
-            turn.lock_owned().await
+            tokio::select! {
+                guard = turn.lock_owned() => guard,
+                _ = cancel.cancelled() => {
+                    // Unplugged instead: usb.rs already recorded that.
+                    undo_stopped(&state, &drive_id, previous).await;
+                    return Err(anyhow::anyhow!("backup stopped before it started"));
+                }
+            }
         }
     };
     let started_epoch = now_epoch();
@@ -64,14 +86,6 @@ pub async fn run_backup(
             .unwrap_or_else(|| drive_id.chars().take(12).collect::<String>())
     };
     notifications::notify_backup_started(&drive_label);
-
-    let cancel = CancellationToken::new();
-    {
-        let mut guard = state.write().await;
-        guard
-            .running_cancel_tokens
-            .insert(drive_id.clone(), cancel.clone());
-    }
 
     let outcome: anyhow::Result<RunResult> = async {
         let config = { state.read().await.config.clone() };
@@ -183,8 +197,16 @@ pub async fn run_backup(
                 guard
                     .backup_progress
                     .insert(drive_id_progress.clone(), progress.clone());
-                if let Some(ref mut last_run) = guard.last_run {
-                    last_run.message = progress.message;
+                let id = Some(drive_id_progress.as_str());
+                if let Some(run) = guard
+                    .last_run
+                    .as_mut()
+                    .filter(|r| r.drive_id.as_deref() == id)
+                {
+                    run.message = progress.message.clone();
+                }
+                if let Some(run) = guard.last_runs.get_mut(&drive_id_progress) {
+                    run.message = progress.message;
                 }
             }
         });
@@ -212,7 +234,7 @@ pub async fn run_backup(
         };
 
         let mut interrupted = false;
-        let (mut status, mut message) = if !missing.is_empty() {
+        let (mut status, mut message, mut code) = if !missing.is_empty() {
             (
                 RunStatus::Partial,
                 format!(
@@ -224,11 +246,16 @@ pub async fn run_backup(
                         String::new()
                     }
                 ),
+                Some(codes::FOLDERS_NOT_FOUND),
             )
         } else if summary.incomplete {
-            (RunStatus::Partial, t("files_skipped"))
+            (
+                RunStatus::Partial,
+                t("files_skipped"),
+                Some(codes::FILES_SKIPPED),
+            )
         } else {
-            (RunStatus::Success, t("everything_saved"))
+            (RunStatus::Success, t("everything_saved"), None)
         };
 
         if options.quick_verify {
@@ -246,6 +273,7 @@ pub async fn run_backup(
                 error!("Quick verify failed: {}", Redact::new(err));
                 status = RunStatus::Partial;
                 message = t("verify_failed");
+                code = Some(codes::CHECK_FAILED);
             }
         }
 
@@ -264,6 +292,7 @@ pub async fn run_backup(
                 error!("Deep verify failed: {}", Redact::new(err));
                 status = RunStatus::Partial;
                 message = t("verify_failed");
+                code = Some(codes::CHECK_FAILED);
             }
         }
 
@@ -284,6 +313,7 @@ pub async fn run_backup(
                 error!("Retention failed: {}", Redact::new(err));
                 status = RunStatus::Partial;
                 message = t("cleanup_failed");
+                code = Some(codes::CLEANUP_FAILED);
             }
         }
 
@@ -295,6 +325,7 @@ pub async fn run_backup(
             interrupted = true;
             status = RunStatus::Failed;
             message = t("unplugged_during_backup");
+            code = Some(codes::UNPLUGGED);
         }
 
         if !interrupted {
@@ -357,6 +388,7 @@ pub async fn run_backup(
             data_added: summary.data_added,
             files_processed: summary.files_processed,
             drive_almost_full: false,
+            code: code.map(str::to_string),
         })
     }
     .await;
@@ -397,7 +429,10 @@ pub async fn run_backup(
                     .restore_tests
                     .insert(drive_id.clone(), CancellationToken::new());
             }
-            guard.last_run = Some(result.clone());
+            // It finished before the stop reached it.
+            guard.stopped_backups.remove(&drive_id);
+            guard.record_run(result.clone());
+            guard.config.update_last_run(&result);
             guard.config.update_last_seen(&drive_id);
             let epoch = result.finished_epoch.unwrap_or_else(now_epoch);
             guard
@@ -423,12 +458,17 @@ pub async fn run_backup(
             Ok(result)
         }
         Err(err) => {
+            if cancel.is_cancelled() && undo_stopped(&state, &drive_id, previous).await {
+                info!("backup stopped by the user");
+                return Err(err);
+            }
             let drive_connected = {
                 let guard = state.read().await;
                 guard.drive_status.has_instance(&drive_id)
             };
             let interrupted = !drive_connected;
-            let message = t(failure_key(&err, interrupted));
+            let (code, key) = failure(&err, interrupted);
+            let message = t(key);
             let result = RunResult {
                 drive_id: Some(drive_id.clone()),
                 status: RunStatus::Failed,
@@ -442,6 +482,7 @@ pub async fn run_backup(
                 data_added: None,
                 files_processed: None,
                 drive_almost_full: false,
+                code: Some(code.to_string()),
             };
             notifications::notify_backup_finished(
                 &drive_label,
@@ -449,7 +490,13 @@ pub async fn run_backup(
                 result.interrupted,
             );
             let mut guard = state.write().await;
-            guard.last_run = Some(result);
+            // A run of a backup not set up here has nothing to keep, so nothing is written.
+            if guard.config.update_last_run(&result) {
+                if let Err(save) = guard.config.save() {
+                    warn!("saving the last run failed: {}", Redact::new(save));
+                }
+            }
+            guard.record_run(result);
             Err(err)
         }
     }
@@ -460,20 +507,48 @@ const NO_FOLDERS: &str = "None of the folders to back up were found on this comp
 
 const HOLD_FULL: &str = "The drive is almost full and old versions are kept after a mass change.";
 
-/// Locale key of the card's message for a run that failed with `err`.
-fn failure_key(err: &anyhow::Error, interrupted: bool) -> &'static str {
-    let err = err.to_string();
+/// What went wrong in a run that failed with `err`: its code and the locale key of the card's
+/// message. The error's own text stays in the log.
+fn failure(err: &anyhow::Error, interrupted: bool) -> (&'static str, &'static str) {
+    // Aegis's copy of the backup program is missing or can't start.
+    let no_engine = err
+        .chain()
+        .any(|e| matches!(e.to_string().as_str(), "resolve restic" | "spawn restic"));
+    let is = |text: &str| err.to_string() == text;
     if interrupted {
-        "unplugged_during_backup"
-    } else if err == crate::restic::WRONG_PASSPHRASE {
-        "wrong_passphrase"
-    } else if err == NO_FOLDERS {
-        "no_folders_found"
-    } else if err == HOLD_FULL {
-        "kept_old_versions_drive_full"
+        (codes::UNPLUGGED, "unplugged_during_backup")
+    } else if no_engine {
+        (codes::ENGINE_MISSING, "backup_engine_missing_please_r")
+    } else if is(crate::restic::WRONG_PASSPHRASE) {
+        (codes::WRONG_PASSPHRASE, "wrong_passphrase")
+    } else if is(crate::restic::DRIVE_READ_ONLY) {
+        (codes::DRIVE_READ_ONLY, "drive_read_only")
+    } else if is(crate::restic::DRIVE_FULL) {
+        (codes::DRIVE_FULL, "drive_full")
+    } else if is(NO_FOLDERS) {
+        (codes::FOLDERS_NOT_FOUND, "no_folders_found")
+    } else if is(HOLD_FULL) {
+        (codes::HELD_DRIVE_FULL, "kept_old_versions_drive_full")
     } else {
-        "backup_did_not_finish"
+        (codes::FAILED, "backup_did_not_finish")
     }
+}
+
+/// If the user stopped this backup (POST /v1/backup/cancel), its card goes back to how it was
+/// before the run (`previous`). False if they didn't.
+async fn undo_stopped(state: &SharedState, drive_id: &str, previous: Option<RunResult>) -> bool {
+    let mut guard = state.write().await;
+    if !guard.stopped_backups.contains_key(drive_id) {
+        return false;
+    }
+    match &previous {
+        Some(run) => guard.last_runs.insert(drive_id.to_string(), run.clone()),
+        None => guard.last_runs.remove(drive_id),
+    };
+    if guard.last_run.as_ref().and_then(|r| r.drive_id.as_deref()) == Some(drive_id) {
+        guard.last_run = previous;
+    }
+    true
 }
 
 /// A mass change: more than this share (percent) of the previous backup's files...
@@ -782,6 +857,37 @@ pub(crate) async fn confirm_changes(
     Ok(axum::Json(serde_json::json!({ "status": "confirmed" })))
 }
 
+/// `POST /v1/backup/cancel`, Stop on a backing-up card: the backup ends and its card goes back
+/// to how it was. Refused while old versions are cleaned up or the backup is checked: cleanup
+/// can't be stopped halfway, and both end soon.
+pub(crate) async fn cancel_backup(
+    axum::extract::State(state): axum::extract::State<SharedState>,
+    axum::Json(req): axum::Json<ConfirmChangesRequest>,
+) -> Result<axum::http::StatusCode, (axum::http::StatusCode, String)> {
+    use axum::http::StatusCode;
+    let mut guard = state.write().await;
+    if guard.update_hold {
+        return Err(crate::ipc::updating());
+    }
+    let Some(cancel) = guard
+        .running_cancel_tokens
+        .get(&req.drive_id)
+        .filter(|_| guard.running_drive_ids.contains(&req.drive_id))
+        .cloned()
+    else {
+        return Err((StatusCode::BAD_REQUEST, t("no_backup_running_to_stop")));
+    };
+    let finishing = guard.last_runs.get(&req.drive_id).is_some_and(|run| {
+        run.finished_epoch.is_none() && !matches!(run.phase, RunPhase::BackingUp)
+    });
+    if finishing {
+        return Err((StatusCode::CONFLICT, t("backup_almost_done_cant_stop")));
+    }
+    guard.stopped_backups.insert(req.drive_id, now_epoch());
+    cancel.cancel();
+    Ok(StatusCode::NO_CONTENT)
+}
+
 async fn update_repo_id(state: &SharedState, drive_id: &str, repo_id: &str) -> anyhow::Result<()> {
     let mut guard = state.write().await;
     if let Some(drive) = guard.config.trusted_drives.get_mut(drive_id) {
@@ -800,8 +906,7 @@ async fn set_phase(
     started_epoch: u64,
     snapshot_id: Option<String>,
 ) {
-    let mut guard = state.write().await;
-    guard.last_run = Some(RunResult {
+    state.write().await.record_run(RunResult {
         drive_id: Some(drive_id.to_string()),
         status,
         phase,
@@ -814,6 +919,7 @@ async fn set_phase(
         data_added: None,
         files_processed: None,
         drive_almost_full: false,
+        code: None,
     });
 }
 
@@ -1024,7 +1130,10 @@ mod tests {
             "not full: backs up"
         );
         let stop = make_room_allowed(&options, true).unwrap_err();
-        assert_eq!(failure_key(&stop, false), "kept_old_versions_drive_full");
+        assert_eq!(
+            failure(&stop, false),
+            (codes::HELD_DRIVE_FULL, "kept_old_versions_drive_full")
+        );
         assert_ne!(
             t("kept_old_versions_drive_full"),
             "kept_old_versions_drive_full"
@@ -1090,10 +1199,130 @@ mod tests {
             files_processed: None,
             drive_almost_full: false,
             drive_id: Some("x".into()),
+            code: None,
         })
         .unwrap();
         v.as_object_mut().unwrap().remove("drive_id");
         let run: RunResult = serde_json::from_value(v).unwrap();
         assert_eq!(run.drive_id, None);
+    }
+
+    fn new_state() -> SharedState {
+        Arc::new(tokio::sync::RwLock::new(
+            crate::state::AgentRuntimeState::new(crate::config::AgentConfig::default(), None),
+        ))
+    }
+
+    fn finished(drive: &str, status: RunStatus, code: Option<&str>) -> RunResult {
+        RunResult {
+            drive_id: Some(drive.into()),
+            status,
+            phase: RunPhase::Completed,
+            started_epoch: 1,
+            finished_epoch: Some(2),
+            message: String::new(),
+            interrupted: false,
+            snapshot_id: None,
+            repository_id: None,
+            data_added: None,
+            files_processed: None,
+            drive_almost_full: false,
+            code: code.map(str::to_string),
+        }
+    }
+
+    #[tokio::test]
+    async fn each_backup_keeps_its_own_last_run() {
+        let state = new_state();
+        // Backup a fails (no such backup here); then b, on the same drive, succeeds.
+        let mount = std::env::temp_dir().join("aegis-two-runs");
+        assert!(run_backup(state.clone(), "a".into(), mount, "pw".into())
+            .await
+            .is_err());
+        state
+            .write()
+            .await
+            .record_run(finished("b", RunStatus::Success, None));
+        let guard = state.read().await;
+        let a = &guard.last_runs["a"];
+        assert_eq!(a.status, RunStatus::Failed);
+        assert!(a.code.is_some(), "a failed run says what went wrong");
+        assert_eq!(guard.last_runs["b"].status, RunStatus::Success);
+        assert_eq!(
+            guard.last_run.as_ref().unwrap().drive_id.as_deref(),
+            Some("b")
+        );
+    }
+
+    #[test]
+    fn failures_get_their_code() {
+        let code = |e: anyhow::Error| failure(&e, false).0;
+        let err = |s: &str| anyhow::anyhow!(s.to_string());
+        assert_eq!(
+            code(err(crate::restic::DRIVE_READ_ONLY)),
+            codes::DRIVE_READ_ONLY
+        );
+        assert_eq!(code(err(crate::restic::DRIVE_FULL)), codes::DRIVE_FULL);
+        assert_eq!(
+            code(err(crate::restic::WRONG_PASSPHRASE)),
+            codes::WRONG_PASSPHRASE
+        );
+        assert_eq!(code(err(NO_FOLDERS)), codes::FOLDERS_NOT_FOUND);
+        assert_eq!(
+            code(err("restic not found in PATH").context("resolve restic")),
+            codes::ENGINE_MISSING
+        );
+        assert_eq!(code(err("restic failed: boom")), codes::FAILED);
+        assert_eq!(failure(&err("x"), true).0, codes::UNPLUGGED);
+    }
+
+    #[tokio::test]
+    async fn cancel_stops_only_that_backup() {
+        let state = new_state();
+        let (a, b) = (CancellationToken::new(), CancellationToken::new());
+        {
+            let mut guard = state.write().await;
+            for (id, token) in [("a", &a), ("b", &b)] {
+                guard.running_drive_ids.insert(id.into());
+                guard.running_cancel_tokens.insert(id.into(), token.clone());
+            }
+            // b is already cleaning up old versions.
+            let mut pruning = finished("b", RunStatus::Partial, None);
+            pruning.phase = RunPhase::Pruning;
+            pruning.finished_epoch = None;
+            guard.record_run(pruning);
+        }
+        let cancel = |id: &str| {
+            cancel_backup(
+                axum::extract::State(state.clone()),
+                axum::Json(ConfirmChangesRequest {
+                    drive_id: id.into(),
+                }),
+            )
+        };
+        assert_eq!(
+            cancel("a").await.unwrap(),
+            axum::http::StatusCode::NO_CONTENT
+        );
+        assert!(a.is_cancelled() && !b.is_cancelled());
+        assert!(state.read().await.stopped_backups.contains_key("a"));
+        let refused = cancel("b").await.unwrap_err();
+        assert_eq!(refused.0, axum::http::StatusCode::CONFLICT);
+        assert!(!b.is_cancelled(), "cleanup is never stopped halfway");
+        let unknown = cancel("nope").await.unwrap_err();
+        assert_eq!(unknown.0, axum::http::StatusCode::BAD_REQUEST);
+        state.write().await.update_hold = true;
+        assert_eq!(cancel("a").await.unwrap_err(), crate::ipc::updating());
+
+        // The stopped backup's card goes back to its run before.
+        let before = finished("a", RunStatus::Failed, Some(codes::DRIVE_FULL));
+        assert!(undo_stopped(&state, "a", Some(before)).await);
+        let guard = state.read().await;
+        assert_eq!(
+            guard.last_runs["a"].code.as_deref(),
+            Some(codes::DRIVE_FULL)
+        );
+        drop(guard);
+        assert!(!undo_stopped(&state, "b", None).await, "b wasn't stopped");
     }
 }

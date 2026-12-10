@@ -232,8 +232,6 @@ document.getElementById("update-install")?.addEventListener("click", async () =>
   }
 });
 
-const BACKUP_STUCK_THRESHOLD_SEC = 30 * 60; // 30 minutes
-
 function renderBanner(status) {
   if (!agentOnline) {
     setBanner("alert", t("agent_offline"));
@@ -243,12 +241,9 @@ function renderBanner(status) {
     setBanner("warn", t("aegis_is_missing_a_part_it_nee"));
     return;
   }
-  if (status?.running && status?.last_run?.started_epoch) {
-    const elapsed = Math.floor(Date.now() / 1000) - status.last_run.started_epoch;
-    if (elapsed >= BACKUP_STUCK_THRESHOLD_SEC) {
-      setBanner("warn", t("backup_has_been_running_for_a"));
-      return;
-    }
+  if (backupRunningLong(status)) {
+    setBanner("warn", t("backup_has_been_running_for_a"));
+    return;
   }
   clearBanner();
 }
@@ -771,10 +766,10 @@ function renderDriveStrip(status) {
   document.getElementById("drive-strip-free").textContent = t("gb_free", { free: formatGB(free), total: formatGB(total) });
 }
 
-// A run saved by an older version has no drive_id: it shows on no card.
+// This backup's own last finished run.
 function lastRunOf(d, status) {
-  const run = status.last_run;
-  return run?.finished_epoch && run.drive_id === d.drive_id ? run : null;
+  const run = status.last_runs?.[d.drive_id];
+  return run?.finished_epoch ? run : null;
 }
 
 // The agent is checking that files come back from this backup.
@@ -818,7 +813,7 @@ function renderHome(status) {
   if (list.querySelector(".card-menu:not(.hidden)")) return;
   const backups = status.trusted_drives || [];
   // Rebuild only when something shown changed, so keyboard focus isn't lost every refresh.
-  const shown = JSON.stringify([backups, running, progress, status.last_run, status.restic_available, status.restore_test_drive_ids, status.thorough_check_drive_ids]);
+  const shown = JSON.stringify([backups, running, progress, status.last_runs, status.stopped_drive_ids, status.restic_available, status.restore_test_drive_ids, status.thorough_check_drive_ids]);
   if (list.dataset.shown === shown) return;
   list.dataset.shown = shown;
   document.getElementById("home-empty").classList.toggle("hidden", backups.length > 0);
@@ -871,25 +866,19 @@ function backupCard(d, status) {
       bar.style.width = `${pct}%`;
       meter.append(bar);
       card.append(el("div", "card-big", `${pct}%`), meter);
-      // The run's start time only says how long this backup took if the run is this backup's.
-      const run = status.last_run?.drive_id === d.drive_id ? status.last_run : null;
-      sentence = progressSentence(prog, run);
+      sentence = progressSentence(prog, status.last_runs?.[d.drive_id]);
     }
-  } else if (state === "problem" && backupFailed(d, status)) {
-    badge.classList.add("danger");
-    badge.textContent = t("didn_t_finish");
-    sentence = lastRunOf(d, status).message;
-    actions.append(button("btn primary", t("try_again"), () => startBackup(d.drive_id), !d.is_connected || !canRun || busy));
+    actions.append(stopButton(d, status));
   } else if (state === "problem") {
+    const run = backupFailed(d, status) ? lastRunOf(d, status) : { code: "check_failed", message: t("restore_test_failed_body") };
     badge.classList.add("danger");
-    badge.textContent = t("restore_check_failed_badge");
-    sentence = t("restore_test_failed_body");
-    actions.append(button("btn primary", t("try_again"), () => checkRestore(d.drive_id), !d.is_connected || !canRun || busy));
+    badge.textContent = run.code === "check_failed" ? t("restore_check_failed_badge") : t("didn_t_finish");
+    sentence = run.message;
+    actions.append(...problemButtons(d, run.code, canRun, busy));
   } else if (state === "ready") {
-    badge.classList.add(last ? "ok" : "accent");
-    badge.textContent = last ? t("up_to_date") : t("connected");
+    const fresh = setAgeBadge(badge, d, true);
     const when = el("div", "card-when");
-    if (last) {
+    if (fresh) {
       when.innerHTML =
         '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
     }
@@ -903,19 +892,19 @@ function backupCard(d, status) {
       button("btn secondary", t("restore"), () => openRestore(d.drive_id), !canRun || (status.thorough_check_drive_ids || []).includes(d.drive_id))
     );
   } else {
-    const reminder = d.options?.reminder_days || 0;
-    const overdue = reminder > 0 && (!last || Date.now() / 1000 - last >= reminder * 86400);
-    badge.classList.add(overdue ? "warn" : "muted");
     // Badge: how long ago ("9 days ago"); sentence: the date itself.
-    const days = Math.floor((Date.now() / 1000 - last) / 86400);
-    badge.textContent = last ? new Intl.RelativeTimeFormat(LANG, { numeric: "auto" }).format(-days, "day") : t("never");
+    setAgeBadge(badge, d, false);
     card.append(el("div", "card-big", t("plug_in_its_drive")));
     const date = last ? new Date(last * 1000).toLocaleDateString(LANG, { dateStyle: "long" }) : "";
     sentence = last ? t("last_backup_when", { when: date }) : "";
     actions.append(button("btn secondary", t("restore"), () => {}, true));
   }
 
-  if (sentence) card.append(el("p", "card-sentence", sentence));
+  const said = el("p", "card-sentence", sentence);
+  // A problem is read out when it appears.
+  if (state === "problem") said.setAttribute("role", "status");
+  if (sentence) card.append(said);
+  card.append(...stoppedNote(d, status, state));
   // Many files changed at once: the agent keeps every old version until the user checks.
   if (d.options?.cleanup_hold && state !== "running") {
     const hold = el("div", "card-hold");

@@ -67,6 +67,13 @@ Aegis follows SemVer:
   file count of its last finished run. Absent = not held / count unknown (no trigger on the
   next run). Written only when set, never at the top level. 1.0.x keeps `options` untouched
   and ignores them; `options` is new in 1.1, so no released version drops them.
+- `last_runs` (1.1, optional, top level): each backup's last finished run, keyed by backup id,
+  so a failed backup's problem survives a restart. Written only when not empty; entries of
+  backups no longer set up are dropped on the next run; an entry that doesn't parse is dropped
+  on load (a run summary is not worth refusing to start). Older versions keep it untouched as an
+  unknown top-level field. It is at the top level, not in `trusted_drives.<id>`, because the
+  restore-only reader of drive entries would otherwise need to know about it. A run's `code`
+  (also in `/v1/status`) is optional: absent = nothing went wrong, or a run saved before it.
 
 ## Restore kit on the drive
 

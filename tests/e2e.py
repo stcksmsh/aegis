@@ -360,6 +360,37 @@ def main():
     back_up_other()
     assert versions() == 1, "cleanup runs again after Everything is fine"
 
+    step("one backup's problem stays while the other backup on the drive succeeds")
+    call("POST", "/backup/run", {"drive_id": drive_id, "passphrase": "not-the-passphrase"})
+    wait_for("failed backup", lambda: not call("GET", "/status")["running"], 300)
+    runs = call("GET", "/status")["last_runs"]
+    assert runs[drive_id]["status"] == "Failed" and runs[drive_id]["code"] == "wrong_passphrase", runs
+    assert "not-the-passphrase" not in json.dumps(runs)
+    back_up_other()
+    runs = call("GET", "/status")["last_runs"]
+    assert runs[drive_id]["code"] == "wrong_passphrase", runs
+    assert runs[other_id]["status"] == "Success", runs
+
+    step("Stop: the backup ends and its card goes back to how it was")
+    big = os.path.join(src, "Big")
+    os.makedirs(big)
+    for i in range(40):
+        with open(os.path.join(big, f"{i}.bin"), "wb") as f:
+            f.write(os.urandom(2_000_000))
+    before = call("GET", "/status")["last_runs"][other_id]
+    call("POST", "/backup/run", {"drive_id": other_id, "passphrase": other_pass})
+    # Accepted once the backup has started; until then the agent answers 400.
+    deadline = time.time() + 30
+    while _try(lambda: call("POST", "/backup/cancel", {"drive_id": other_id}, expect=204)) is None:
+        assert time.time() < deadline, "Stop was never accepted"
+        time.sleep(0.05)
+    wait_for("stopped backup to end", lambda: not call("GET", "/status")["running"], 120)
+    status = call("GET", "/status")
+    assert other_id in status["stopped_drive_ids"], status["stopped_drive_ids"]
+    assert status["last_runs"][other_id] == before, "a stopped backup is not a problem"
+    call("POST", "/backup/cancel", {"drive_id": other_id}, expect=400)  # nothing left to stop
+    shutil.rmtree(big)
+
     if eject:
         step("eject")
         call("POST", "/drives/eject", {"mount_path": mount})

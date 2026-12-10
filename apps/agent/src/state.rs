@@ -54,6 +54,27 @@ pub struct RunResult {
     /// True if the drive had less than 10% free space after this backup.
     #[serde(default)]
     pub drive_almost_full: bool,
+    /// What went wrong, for the app to pick the fix (`codes`); null when nothing did. `message`
+    /// says it in plain words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
+}
+
+/// Stable names for what went wrong in a run (`RunResult::code`). The app picks its fix button
+/// from these; an app that doesn't know one offers Try again.
+pub mod codes {
+    pub const UNPLUGGED: &str = "unplugged";
+    pub const WRONG_PASSPHRASE: &str = "wrong_passphrase";
+    pub const FOLDERS_NOT_FOUND: &str = "folders_not_found";
+    pub const DRIVE_READ_ONLY: &str = "drive_read_only";
+    pub const DRIVE_FULL: &str = "drive_full";
+    /// The drive is almost full and a hold keeps old versions (backup.rs HOLD_FULL).
+    pub const HELD_DRIVE_FULL: &str = "held_drive_full";
+    pub const ENGINE_MISSING: &str = "engine_missing";
+    pub const CHECK_FAILED: &str = "check_failed";
+    pub const FILES_SKIPPED: &str = "files_skipped";
+    pub const CLEANUP_FAILED: &str = "cleanup_failed";
+    pub const FAILED: &str = "failed";
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -85,7 +106,12 @@ pub struct DriveStatus {
 pub struct AgentRuntimeState {
     pub config: AgentConfig,
     pub drive_status: DriveStatus,
+    /// The latest run of any backup; kept for apps that predate `last_runs`.
     pub last_run: Option<RunResult>,
+    /// The latest run of each backup (key = drive_id), running or finished.
+    pub last_runs: HashMap<String, RunResult>,
+    /// Backups the user stopped (key = drive_id, value = epoch), until their next run starts.
+    pub stopped_backups: HashMap<String, u64>,
     /// Drive IDs that currently have a backup in progress. Enables parallel backup per drive.
     pub running_drive_ids: HashSet<String>,
     /// Progress per drive (key = drive_id). Cleared when that drive's backup finishes.
@@ -122,7 +148,6 @@ pub struct AgentRuntimeState {
 impl AgentRuntimeState {
     pub fn new(config: AgentConfig, kit_dir: Option<PathBuf>) -> Self {
         Self {
-            config,
             drive_status: DriveStatus {
                 connected: false,
                 trusted: false,
@@ -136,6 +161,9 @@ impl AgentRuntimeState {
                 unknown_backups: 0,
             },
             last_run: None,
+            // Finished runs saved in the config, so a problem stays on its card after a restart.
+            last_runs: config.last_runs.clone(),
+            stopped_backups: HashMap::new(),
             running_drive_ids: HashSet::new(),
             backup_progress: HashMap::new(),
             running_cancel_tokens: HashMap::new(),
@@ -147,7 +175,16 @@ impl AgentRuntimeState {
             kit_dir,
             update_hold: false,
             drive_setups: 0,
+            config,
         }
+    }
+
+    /// `run` becomes its backup's latest run, and the latest of all.
+    pub fn record_run(&mut self, run: RunResult) {
+        if let Some(id) = &run.drive_id {
+            self.last_runs.insert(id.clone(), run.clone());
+        }
+        self.last_run = Some(run);
     }
 
     /// A backup, restore, check or drive setup is running (an update must wait).

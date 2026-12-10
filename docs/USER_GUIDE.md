@@ -51,7 +51,7 @@ Setting up a backup takes four steps: **Drive**, **Folders**, **Passphrase**, **
 ![Dashboard](images/dashboard.png)
 
 - **Plug in your drive → backup starts automatically** (if Aegis remembers your passphrase and **Start Aegis when I log in** is on). Otherwise open Aegis and click **Back up now** on the backup's card.
-- Each backup has its own card under **Your backups**. The card says how it is doing: **Up to date** with the time of the last backup, **Backing up** with how far along it is and about how long is left, how long ago it was backed up when its drive isn't plugged in (in orange once that is longer than your reminder), or **Didn't finish** with what went wrong and a button to try again. A card whose drive is plugged in has **Back up now** and **Restore**.
+- Each backup has its own card under **Your backups**. The card says how it is doing: **Up to date** with the time of the last backup, **Backing up** with how far along it is and about how long is left, how long ago it was backed up when its drive isn't plugged in (in orange once that is longer than your reminder), or **Didn't finish** with what went wrong and a button that fixes it (see [section 8](#8-when-something-goes-wrong)). A card whose drive is plugged in has **Back up now** and **Restore**.
 - When a drive is plugged in, a strip at the top shows its name, how much space is free (in orange when less than a tenth is left) and **Eject drive**.
 - The tray / menu bar icon shows the plugged-in drive (for example "DataTraveler 3.0 (57.8 GB)") with its backups: **Back up "name"** for each, **Back up all** when there are several, and **Eject** (ejects right away; a notification says when it's safe to unplug). Plus **Open Aegis** and **Quit Aegis**.
 - At the top right: **Add backup**, the ◐ button, which switches the look (match your computer, light, or dark), and the gear, which opens **Settings**.
@@ -62,7 +62,7 @@ Setting up a backup takes four steps: **Drive**, **Folders**, **Passphrase**, **
   - **Cleanup of old versions…** removes older backups to save space, keeping one per day, week, month and year for as long as you choose (0 or empty = none of that kind), and can delete the oldest backups when the drive is almost full. The newest 3 backups are always kept.
   - **Reminders and automatic backups…**: back up when the drive is plugged in, remind you after this many days without a backup, back up again every so many hours while the drive stays plugged in (empty = off), and whether this computer remembers the passphrase or asks for it every time.
   - **Checks…**: a quick check after each backup, or a thorough one that reads back everything (much slower). **Check this backup thoroughly** runs the thorough check once, now; it needs the drive plugged in.
-  - **Check that restore works** gets a few files back from the drive and compares them with yours (the card then says when restore last worked, or shows **Check failed** with **Try again**).
+  - **Check that restore works** gets a few files back from the drive and compares them with yours (the card then says when restore last worked, or shows **Check failed** with **Check again**).
   - **Print passphrase sheet…** opens the sheet with the restore steps and a blank line to write the passphrase on (Aegis never prints a passphrase it has saved).
   - **Save recovery passphrase…** and **Change passphrase…** are explained in [section 6](#recovery-passphrase).
   - **Save drive details…** is explained in [section 5](#5-restoring-without-aegis), **Rename** changes the name Aegis shows for that backup (the drive itself isn't renamed), **Forget on this computer** is in [section 6](#6-moving-backups-to-another-computer), and **Delete from drive** in [section 4](#several-backups-on-one-drive).
@@ -177,12 +177,26 @@ At the bottom: the version of Aegis you have, **Having problems? Open log files*
 
 What to back up, which files to skip, cleaning up old backups, reminders and whether the passphrase is remembered belong to each backup, so two backups can work differently. They are in that backup's menu: click **⋯** on its card (see [section 3](#3-everyday-use)). When you update from an older Aegis, every backup starts with the settings you had.
 
-## 8. Problems?
+## 8. When something goes wrong
+
+When a backup doesn't finish, its card says **Didn't finish**, what went wrong in plain words, and a button that fixes it. A problem stays on its own backup's card, also after Aegis restarts, until that backup runs again: a second backup on the same drive that goes fine doesn't hide it.
+
+| The card says | The button |
+|---|---|
+| The drive can't be written to | **How to fix** shows the steps for your computer: slide the drive's small lock switch (if it has one) to unlocked, unplug the drive and plug it back in, then **Try again**. |
+| Wrong passphrase | **Try again** asks for the passphrase again (passphrases are case-sensitive: check Caps Lock). Lost it? **Use recovery passphrase** asks for the one on your recovery sheet instead. |
+| The drive is full | **Choose what to keep** opens **Cleanup of old versions**, to keep fewer old versions. **Free up space** opens the drive, to delete files you don't need from it (leave the Aegis folders alone). |
+| The drive was unplugged during the backup | Plug it in, then **Back up now**. Older backups are not harmed. |
+| None of the folders were found | **Choose folders** opens the backup's folders, to pick the ones that moved. |
+| Aegis is missing part of itself | **Reinstall Aegis** opens the download page. Install it again over the old one; your backups and settings stay. |
+| The restore check failed | **Check again** runs the check again. If it keeps failing, try another drive. |
+| Anything else | **Try again**. If it keeps failing, see **Something else** below. |
+
+A backup that runs too long can be stopped with **Stop** on its card. Stopping is not a problem: the card goes back to how it was, with a short **Backup stopped** note, and your earlier backups stay as they were. A backup that is already cleaning up old versions or checking itself can't be stopped: it ends in a few minutes. The card says **Up to date** only while the last backup is recent (younger than your reminder, or a week if reminders are off); after that it says how long ago it was.
 
 | Problem | Fix |
 |---|---|
 | Drive not detected | Unplug and re-plug. Make sure the drive shows up in your file manager. |
-| "Wrong passphrase" | Passphrases are case-sensitive. Check Caps Lock. |
 | "Saved, but some files were skipped" | Some files were open or couldn't be read. Everything else was saved. Close other apps and back up again. |
 | "Saved, but these folders weren't found" | A folder Aegis backs up was moved, renamed or deleted. Everything else was saved. Click **⋯** on its card under **Your backups** and choose **Folders…**. |
 | Can't erase drive | Unplug it, plug it back in, and try again. Still failing? Erase it as **exFAT** with Disk Management (Windows) or Disk Utility (Mac), then try again. |

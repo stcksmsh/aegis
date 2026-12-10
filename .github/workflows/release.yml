@@ -157,3 +157,48 @@ jobs:
               --notes "Used by Aegis to check for updates. Download Aegis from the latest release instead."
             gh release upload "$track" "$feed" --clobber
           done
+
+  # The Microsoft Store package, attached to the release for the owner to upload to Partner
+  # Center (docs/STORE.md). Unsigned: the Store signs it. Not part of latest.json or the feeds:
+  # the Store updates its own installs.
+  msix:
+    needs: release
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-cargo-release-store-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-release-store-
+
+      - name: Fetch bundled restic
+        shell: bash
+        run: |
+          bash scripts/fetch-restic.sh x86_64-pc-windows-msvc
+          bash scripts/fetch-restore-kit.sh
+
+      - name: Build the Store flavour
+        working-directory: apps/ui
+        run: npx --yes @tauri-apps/cli@2 build --no-bundle --features store
+
+      - name: Make the MSIX and attach it
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          ./scripts/make-msix.ps1 -SelfTest
+          $version = (Get-Content apps/ui/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          $msix = "Aegis-Backup_${version}_x64.msix"
+          ./scripts/make-msix.ps1 target/release $msix
+          gh release upload $env:TAG $msix --clobber
+          if ($LASTEXITCODE -ne 0) { throw "gh release upload failed" }

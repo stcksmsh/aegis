@@ -61,6 +61,17 @@ module.exports = ({ reachSaveStep, savedBoxFits, sheetApi, textIs, i18n, restore
         await ui.see('input[name="update-policy"][value="all"]:checked');
       },
     },
+    {
+      // Settings footer in the app: "Having problems? Open log files" next to the version.
+      name: "settings-open-logs",
+      inApp,
+      api: homeApi,
+      go: async (ui) => {
+        await openSettings(ui);
+        await textIs(ui, "#open-logs", i18n("en").strings.open_log_files);
+        await ui.click("#open-logs");
+      },
+    },
     { name: "setup-4-app", inApp, api: (f) => sheetApi(f), go: saveStep("en") },
     { name: "setup-4-app-dark", dark: true, inApp, api: (f) => sheetApi(f), go: saveStep("en") },
     {

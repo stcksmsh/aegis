@@ -57,7 +57,14 @@ Setting up a backup takes four steps: **Drive**, **Folders**, **Passphrase**, **
 - At the top right: **Add backup**, the ◐ button, which switches the look (match your computer, light, or dark), and the gear, which opens **Settings**.
 - Closing the window keeps Aegis running in the tray / menu bar so it can notice your drive. To stop it fully: tray icon → **Quit Aegis**.
 - Wait until the backup is done, then click **Eject drive** before unplugging.
-- The **⋯** button on a card has more: **Folders…** changes what is backed up (adding a folder starts a backup right away), **Rename** changes the name Aegis shows for that backup (the drive itself isn't renamed), **Check that restore works** gets a few files back from the drive and compares them with yours (the card then says when restore last worked, or shows **Check failed** with **Try again**), **Save drive details** is explained in [section 5](#5-restoring-without-aegis), **Forget on this computer** in [section 6](#6-moving-backups-to-another-computer), **Delete from drive** in [section 4](#several-backups-on-one-drive).
+- The **⋯** button on a card has the options of that backup. Each change is saved as soon as you make it (**✓ Saved**), and most of them work while the drive isn't plugged in:
+  - **Folders…** changes what is backed up (adding a folder starts a backup right away). **More options** in it: back up only files like these (for example `*.docx, *.pdf`), and files or folders to skip (for example `node_modules, *.tmp`).
+  - **Cleanup of old versions…** removes older backups to save space, keeping one per day, week, month and year for as long as you choose (0 or empty = none of that kind), and can delete the oldest backups when the drive is almost full. The newest 3 backups are always kept.
+  - **Reminders and automatic backups…**: back up when the drive is plugged in, remind you after this many days without a backup, back up again every so many hours while the drive stays plugged in (empty = off), and whether this computer remembers the passphrase or asks for it every time.
+  - **Checks…**: a quick check after each backup, or a thorough one that reads back everything (much slower). **Check this backup thoroughly** runs the thorough check once, now; it needs the drive plugged in.
+  - **Check that restore works** gets a few files back from the drive and compares them with yours (the card then says when restore last worked, or shows **Check failed** with **Try again**).
+  - **Print passphrase sheet…** opens the sheet with the restore steps and a blank line to write the passphrase on (Aegis never prints a passphrase it has saved).
+  - **Save drive details…** is explained in [section 5](#5-restoring-without-aegis), **Rename** changes the name Aegis shows for that backup (the drive itself isn't renamed), **Forget on this computer** is in [section 6](#6-moving-backups-to-another-computer), and **Delete from drive** in [section 4](#several-backups-on-one-drive).
 - When an update is ready, a bar at the top offers **Install and restart**. Aegis never updates in the middle of a backup or restore.
 - Unplugged mid-backup? No harm. Older backups stay intact; the next backup picks up again.
 
@@ -126,7 +133,7 @@ A backup belongs to the data, not to a computer. To let another computer take ov
 
 ### Just getting files back
 
-Only need some files from another computer's backup (for example, after that computer broke)? Plug in the drive and choose **Get files back** on the **This drive already has N backups** screen. Type the backup's passphrase and Aegis opens the Restore page for that backup; restore as in section 4, always into a new folder. A wrong passphrase asks again. Nothing on the drive changes, the backup doesn't get a card under **Your backups**, and this computer never backs up into it. Aegis forgets that backup when you unplug the drive and doesn't keep its passphrase; to get more files later, plug in the drive, choose **Get files back** again and type the passphrase.
+Only need some files from another computer's backup (for example, after that computer broke)? Plug in the drive and choose **Get files back** on the **This drive already has N backups** screen. Type the backup's passphrase and Aegis opens the Restore page for that backup; restore as in section 4, always into a new folder. A wrong passphrase asks again. Nothing on the drive changes, the backup doesn't get a card under **Your backups**, and this computer never backs up into it. The **⋯** next to **Restore files** has **Check that restore works**, **Print passphrase sheet…** and **Forget on this computer** (closes it now). Aegis forgets that backup when you unplug the drive and doesn't keep its passphrase; to get more files later, plug in the drive, choose **Get files back** again and type the passphrase.
 
 ### Passphrase sheet
 
@@ -154,11 +161,11 @@ The gear at the top right opens **Settings**. It holds only what is the same for
 
 Aegis never installs an update while a backup or restore is running.
 
-At the bottom: the version of Aegis you have, and **Source code**, which opens the page where anyone can read how Aegis works (Aegis is free and open source).
+At the bottom: the version of Aegis you have, **Having problems? Open log files** (opens the folder with Aegis's logs, to attach when you ask for help), and **Source code**, which opens the page where anyone can read how Aegis works (Aegis is free and open source).
 
 **Options of each backup**
 
-What to back up, which files to skip, cleaning up old backups, reminders and whether the passphrase is remembered belong to each backup, so two backups can work differently. They are in that backup's menu: click **⋯** on its card. When you update from an older Aegis, every backup starts with the settings you had.
+What to back up, which files to skip, cleaning up old backups, reminders and whether the passphrase is remembered belong to each backup, so two backups can work differently. They are in that backup's menu: click **⋯** on its card (see [section 3](#3-everyday-use)). When you update from an older Aegis, every backup starts with the settings you had.
 
 ## 8. Problems?
 
@@ -169,6 +176,6 @@ What to back up, which files to skip, cleaning up old backups, reminders and whe
 | "Saved, but some files were skipped" | Some files were open or couldn't be read. Everything else was saved. Close other apps and back up again. |
 | "Saved, but these folders weren't found" | A folder Aegis backs up was moved, renamed or deleted. Everything else was saved. Click **⋯** on its card under **Your backups** and choose **Folders…**. |
 | Can't erase drive | Unplug it, plug it back in, and try again. Still failing? Erase it as **exFAT** with Disk Management (Windows) or Disk Utility (Mac), then try again. |
-| "Your backup drive is almost full" | Less than 10% free space is left on the drive (with **Delete the oldest backups when the drive is full** on, Aegis already deleted what it could). Plug in a bigger drive, free up space on it, or keep fewer old backups (the backup's **⋯** menu). |
+| "Your backup drive is almost full" | Less than 10% free space is left on the drive (with **When the drive is almost full, delete the oldest backups** on, under **Cleanup of old versions…**, Aegis already deleted what it could). Plug in a bigger drive, free up space on it, or keep fewer old backups (the backup's **⋯** menu → **Cleanup of old versions…**). |
 | "<folder> has far fewer files than at the last backup" | Many files disappeared from that folder since the last backup (more than 30% of them, and at least 50). The backup still ran. If you deleted them on purpose, nothing to do. If not, get them back from an earlier backup: see [section 4](#4-get-files-back). |
-| Something else | Open an [issue](https://github.com/stcksmsh/aegis/issues) and attach the logs. They are in: Windows `%LOCALAPPDATA%\aegis\Aegis\data\logs`, Mac `~/Library/Application Support/com.aegis.Aegis/logs`, Linux `~/.local/share/aegis/logs`. Logs never contain your passphrase. |
+| Something else | Open an [issue](https://github.com/stcksmsh/aegis/issues) and attach the logs: **Settings** → **Open log files** at the bottom. They are in: Windows `%LOCALAPPDATA%\aegis\Aegis\data\logs`, Mac `~/Library/Application Support/com.aegis.Aegis/logs`, Linux `~/.local/share/aegis/logs`. Logs never contain your passphrase. |

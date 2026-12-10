@@ -196,11 +196,16 @@ function updateActionState(status) {
   const trusted = !!status?.drive?.trusted;
   const canOperate = agentOnline && resticReady;
 
-  // A backup opened with Get files back has no card, so its check is offered here.
-  document.getElementById("restore-check").classList.toggle("hidden", !restoreOnlyId);
-  setDisabled("restore-check", !canOperate || !trusted || checkingRestore(restoreOnlyId, status));
+  // A backup opened with Get files back has no card, so its menu sits in the restore header.
+  const holder = document.getElementById("restore-only-menu");
+  const shown = restoreOnlyId ? JSON.stringify([restoreOnlyId, canOperate && trusted, checkingRestore(restoreOnlyId, status)]) : "";
+  holder.classList.toggle("hidden", !restoreOnlyId);
+  if (holder.dataset.shown !== shown) {
+    holder.dataset.shown = shown;
+    holder.replaceChildren(...(restoreOnlyId ? [cardMenu({ drive_id: restoreOnlyId, is_connected: canOperate && trusted }, true)] : []));
+  }
   setDisabled("eject-drive", !agentOnline || !status?.drive?.mount_path);
-  setDisabled("export-recovery", !agentOnline || !trusted);
+  renderThoroughCheck(status);
 }
 
 // The app announces an update it won't install by itself (newer version, not a fix for this
@@ -321,11 +326,9 @@ function openModal({ title, body, mode, drive_id, drive_label, confirmText, canc
   });
 }
 
-// Keeps Tab from leaving the modal while it's open (a basic focus trap).
-function trapModalTab(event) {
-  if (event.key !== "Tab") return;
-  const card = modalOverlay.querySelector(".modal-card");
-  if (!card) return;
+// Keeps Tab from leaving a dialog while it's open (a basic focus trap).
+function trapModalTab(event, card = modalOverlay.querySelector(".modal-card")) {
+  if (event.key !== "Tab" || !card) return;
   const focusable = Array.from(
     card.querySelectorAll('button, input, [href], select, textarea, [tabindex]:not([tabindex="-1"])')
   ).filter((el) => !el.disabled && el.offsetParent !== null);
@@ -813,7 +816,7 @@ function renderHome(status) {
   if (list.querySelector(".card-menu:not(.hidden)")) return;
   const backups = status.trusted_drives || [];
   // Rebuild only when something shown changed, so keyboard focus isn't lost every refresh.
-  const shown = JSON.stringify([backups, running, progress, status.last_run, status.restic_available, status.restore_test_drive_ids]);
+  const shown = JSON.stringify([backups, running, progress, status.last_run, status.restic_available, status.restore_test_drive_ids, status.thorough_check_drive_ids]);
   if (list.dataset.shown === shown) return;
   list.dataset.shown = shown;
   document.getElementById("home-empty").classList.toggle("hidden", backups.length > 0);
@@ -825,7 +828,8 @@ function renderHome(status) {
 function driveBusy(d, status) {
   const here = status.drive?.instance_ids || [];
   const sameDrive = here.includes(d.drive_id) ? here : [d.drive_id];
-  return [...(status.running_drive_ids || []), ...(status.restore_test_drive_ids || [])].some((id) => sameDrive.includes(id));
+  const busy = [status.running_drive_ids, status.restore_test_drive_ids, status.thorough_check_drive_ids];
+  return busy.flat().some((id) => sameDrive.includes(id));
 }
 
 function backupCard(d, status) {
@@ -926,8 +930,9 @@ function openRestore(driveId) {
   if (currentStatus) renderStatus(currentStatus);
 }
 
-// The ⋯ button and its menu. Arrow keys move, Escape closes and returns to the button.
-function cardMenu(d) {
+// The ⋯ button and its menu. Arrow keys move, Escape closes and returns to the button. A backup
+// opened with Get files back (`restoreOnly`) gets only its check, its sheet and Forget.
+function cardMenu(d, restoreOnly = false) {
   const name = d.label || "";
   const more = el("button", "icon-btn", "⋯");
   more.type = "button";
@@ -951,17 +956,30 @@ function cardMenu(d) {
     return b;
   };
   const typed = (mode, title, body) => () => openModal({ title, body, mode, drive_id: d.drive_id, drive_label: name });
-  menu.append(
-    item(t("folders_dots"), true, () => openEditFoldersModal(d)),
-    item(t("rename"), true, typed("rename-drive", t("rename"), t("change_the_name_aegis_shows_fo"))),
-    item(t("check_restore_works"), true, () => checkRestore(d.drive_id), currentStatus && driveBusy(d, currentStatus)),
-    item(t("save_drive_details"), false, async () => {
-      const dir = await pickFolder();
-      if (dir) exportRecoveryKit(d.drive_id, dir);
-    }),
-    item(t("forget_on_this_computer"), false, typed("discontinue", t("forget_this_drive_on_this_comp"), t("forget_body"))),
-    item(t("delete_from_drive"), true, typed("delete-backup", t("delete_from_drive_title", { name: name || t("this_backup") }), t("delete_from_drive_body")))
-  );
+  const options = (key, pane) => item(t(`${key}_dots`), false, () => openBackupOptions(d, pane, t(key)));
+  const check = item(t("check_restore_works"), true, () => checkRestore(d.drive_id), currentStatus && driveBusy(d, currentStatus));
+  const sheet = item(t("print_passphrase_sheet_dots"), false, () => openPassphraseSheet(d.drive_id, { name }));
+  const line = el("div", "card-menu-sep");
+  line.setAttribute("role", "separator");
+  const forget = (action) => item(t("forget_on_this_computer"), false, action);
+  if (restoreOnly) menu.append(check, sheet, line, forget(() => forgetRestoreOnly(d.drive_id)));
+  else
+    menu.append(
+      item(t("folders_dots"), false, () => openEditFoldersModal(d)),
+      options("cleanup_of_old_versions", "cleanup"),
+      options("reminders_and_automatic_backups", "reminders"),
+      options("checks", "checks"),
+      check,
+      sheet,
+      item(t("save_drive_details_dots"), false, async () => {
+        const dir = await pickFolder();
+        if (dir) exportRecoveryKit(d.drive_id, dir);
+      }),
+      item(t("rename"), true, typed("rename-drive", t("rename"), t("change_the_name_aegis_shows_fo"))),
+      line,
+      forget(typed("discontinue", t("forget_this_drive_on_this_comp"), t("forget_body"))),
+      item(t("delete_from_drive"), true, typed("delete-backup", t("delete_from_drive_title", { name: name || t("this_backup") }), t("delete_from_drive_body")))
+    );
   const items = () => Array.from(menu.querySelectorAll("button:not(:disabled)"));
   const open = () => {
     menu.classList.remove("hidden");
@@ -1042,8 +1060,9 @@ function openEditFoldersModal(d) {
   const title = document.getElementById("edit-folders-title");
   if (title) title.textContent = `${t("edit_folders")} — ${editFoldersPending.drive_label || t("drive")}`;
   document.getElementById("edit-folders-error").textContent = "";
-  document.getElementById("edit-folders-custom-label").value = "";
-  document.getElementById("edit-folders-custom-path").value = "";
+  document.getElementById("edit-folders-add").classList.toggle("hidden", typeof folderPicker() !== "function");
+  for (const key of ["include", "exclude"])
+    document.getElementById(`edit-folders-${key}`).value = (d.options?.[`${key}_patterns`] || []).join(", ");
   editFoldersOpenerElement = document.activeElement;
   document.getElementById("edit-folders-overlay").classList.remove("hidden");
   setTimeout(() => docs?.focus(), 0);
@@ -1068,7 +1087,6 @@ function renderEditFoldersCustomList() {
 
 async function saveEditFolders() {
   if (!editFoldersPending) return;
-  addPendingFolders();
   const docs = document.getElementById("edit-folders-docs");
   const pics = document.getElementById("edit-folders-pics");
   const desktop = document.getElementById("edit-folders-desktop");
@@ -1085,6 +1103,7 @@ async function saveEditFolders() {
       body: JSON.stringify({
         drive_id: editFoldersPending.drive_id,
         backup_sources,
+        options: { include_patterns: patterns("include"), exclude_patterns: patterns("exclude") },
       }),
     });
     if (res.ok) {
@@ -1108,12 +1127,16 @@ async function saveEditFolders() {
   }
 }
 
+// "*.docx, *.pdf" in Edit folders' More options, as a list.
+const patterns = (key) =>
+  document.getElementById(`edit-folders-${key}`).value.split(",").map((p) => p.trim()).filter(Boolean);
+
 // Native folder picker (desktop app). Returns the chosen path, or null.
 const folderPicker = () => window.__TAURI__?.core?.invoke || window.__TAURI__?.invoke;
 async function pickFolder() {
   const invoke = folderPicker();
   if (typeof invoke !== "function") {
-    uiAlert(t("type_the_folder_location_in_th"));
+    uiAlert(t("choosing_a_folder_needs_the_app"));
     return null;
   }
   try {
@@ -1125,36 +1148,17 @@ async function pickFolder() {
   }
 }
 
-// A folder picked or typed in Edit folders but not yet added with Add is added on Save, so it
-// isn't silently left out.
-function addPendingFolders() {
-  if (document.getElementById("edit-folders-custom-path").value.trim())
-    addCustomFolder(editFoldersCustomSources, "edit-folders-custom-label", "edit-folders-custom-path", renderEditFoldersCustomList);
-}
-
 function folderName(path) {
   return path.split(/[\\/]/).filter(Boolean).pop() || t("folder");
 }
 
-// "Add" next to a custom folder: the name defaults to the folder's own name.
-function addCustomFolder(list, labelId, pathId, render) {
-  const labelEl = document.getElementById(labelId);
-  const pathEl = document.getElementById(pathId);
-  const path = pathEl.value.trim();
-  if (!path) {
-    uiAlert(t("choose_a_folder_first"));
-    return;
-  }
-  const label = labelEl.value.trim() || folderName(path);
-  const clash = folderClash(list, label, path);
-  if (clash) {
-    uiAlert(clash, t("add_folder"));
-    return;
-  }
-  list.push({ label, path });
-  labelEl.value = "";
-  pathEl.value = "";
-  render();
+// Edit folders' Add folder: Documents, Pictures or Desktop ticks its box.
+async function addEditFolder() {
+  const picked = await pickNewFolder(editFoldersCustomSources);
+  if (!picked) return;
+  if (picked.known >= 0) document.getElementById(["edit-folders-docs", "edit-folders-pics", "edit-folders-desktop"][picked.known]).checked = true;
+  else editFoldersCustomSources.push(picked);
+  renderEditFoldersCustomList();
 }
 
 function openFolderPath(path) {
@@ -1373,24 +1377,34 @@ function defaultFolderIndex(path) {
   return m ? DEFAULT_SOURCES.findIndex((s) => s.path === `~/${m[1]}`) : -1;
 }
 
-// "Add a folder": only the folder picker, never a typed path. A second folder with the same
-// name is told apart by its parent ("Photos (Ana)").
-async function addSetupFolder() {
+// A folder to add to `list`, from the folder picker only, never a typed path: { known } for
+// Documents, Pictures or Desktop, else { label, path }. A second folder with the same name is
+// told apart by its parent ("Photos (Ana)"). Null when none was picked or it can't be added.
+async function pickNewFolder(list) {
   const path = await pickFolder();
-  if (!path) return;
+  if (!path) return null;
   const known = defaultFolderIndex(path);
-  if (known >= 0) {
-    document.querySelectorAll("#setup-folders input")[known].checked = true;
-    return renderSetup();
-  }
+  if (known >= 0) return { known };
   let label = folderName(path);
-  let clash = folderClash(setupFolders, label, path);
+  let clash = folderClash(list, label, path);
   const parent = path.split(/[\\/]/).filter(Boolean).slice(-2, -1)[0];
-  if (clash && parent && !folderClash(setupFolders, `${label} (${parent})`, path)) {
+  if (clash && parent && !folderClash(list, `${label} (${parent})`, path)) {
     label = `${label} (${parent})`;
     clash = null;
   }
-  if (clash) return uiAlert(clash, t("add_folder"));
+  if (!clash) return { label, path };
+  uiAlert(clash, t("add_folder"));
+  return null;
+}
+
+async function addSetupFolder() {
+  const picked = await pickNewFolder(setupFolders);
+  if (!picked) return;
+  if (picked.known >= 0) {
+    document.querySelectorAll("#setup-folders input")[picked.known].checked = true;
+    return renderSetup();
+  }
+  const { label, path } = picked;
   setupFolders.push({ label, path });
   const card = el("label", "folder-card custom");
   const top = el("span", "folder-card-top");
@@ -1952,30 +1966,12 @@ function setupListeners() {
   wirePassphraseToggles();
   wirePassphraseMeter("passphrase", "passphrase-meter-bar", "passphrase-meter-label");
 
-  document.getElementById("edit-folders-add-custom").addEventListener("click", () =>
-    addCustomFolder(editFoldersCustomSources, "edit-folders-custom-label", "edit-folders-custom-path", renderEditFoldersCustomList)
-  );
-  // Browse… fills in the location (and the name, if empty); Add adds it.
-  document.getElementById("edit-folders-browse").addEventListener("click", async () => {
-    const path = await pickFolder();
-    if (!path) return;
-    document.getElementById("edit-folders-custom-path").value = path;
-    const labelEl = document.getElementById("edit-folders-custom-label");
-    if (!labelEl.value.trim()) labelEl.value = folderName(path);
-    document.getElementById("edit-folders-add-custom").focus();
-  });
-  document.getElementById("recovery-browse").addEventListener("click", async () => {
-    const path = await pickFolder();
-    if (path) document.getElementById("recovery-destination").value = path;
-  });
+  document.getElementById("edit-folders-add").addEventListener("click", addEditFolder);
 
   document.getElementById("eject-drive").addEventListener("click", () =>
     withBusy("eject-drive", t("ejecting"), ejectDrive)
   );
 
-  document.getElementById("restore-check").addEventListener("click", () =>
-    withBusy("restore-check", t("checking_restore"), () => checkRestore(restoreOnlyId))
-  );
   setupRestore();
 
   initAutostartToggle();
@@ -2004,11 +2000,6 @@ function setupListeners() {
     })
       .then((res) => (res.ok ? null : res.text().then((msg) => uiAlert(msg.trim() || t("couldn_t_open_the_web_page")))))
       .catch(() => uiAlert(t("agent_offline")))
-  );
-  document.getElementById("export-recovery").addEventListener("click", () =>
-    withBusy("export-recovery", t("saving"), () =>
-      exportRecoveryKit(currentStatus?.drive?.drive_id, document.getElementById("recovery-destination").value.trim())
-    )
   );
 
   const remember = document.getElementById("remember-passphrase");
@@ -2064,26 +2055,8 @@ function setupListeners() {
       if (event.target === editFoldersOverlay) closeEditFoldersModal();
     });
     editFoldersOverlay.addEventListener("keydown", (event) => {
-      if (event.key === "Escape") {
-        closeEditFoldersModal();
-        return;
-      }
-      if (event.key !== "Tab") return;
-      const card = editFoldersOverlay.querySelector(".modal-card");
-      if (!card) return;
-      const focusable = Array.from(
-        card.querySelectorAll('button, input, [href], select, textarea, [tabindex]:not([tabindex="-1"])')
-      ).filter((el) => !el.disabled && el.offsetParent !== null);
-      if (focusable.length === 0) return;
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
+      if (event.key === "Escape") return closeEditFoldersModal();
+      trapModalTab(event, editFoldersOverlay.querySelector(".modal-card"));
     });
   }
 }

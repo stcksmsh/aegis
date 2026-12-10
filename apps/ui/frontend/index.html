@@ -228,7 +228,7 @@
         <section id="restore" class="view hidden">
           <div class="restore-head">
             <h1 id="restore-title" data-i18n="restore_files"></h1>
-            <button class="btn ghost hidden" id="restore-check" type="button" data-i18n="check_restore_works"></button>
+            <div class="hidden" id="restore-only-menu"></div>
           </div>
           <p class="callout hidden" id="restore-hint" data-i18n="plug_in_your_aegis_drive_to_se"></p>
           <div class="restore-columns">
@@ -314,64 +314,11 @@
           <p class="muted settings-hint" data-i18n="settings_per_backup_hint"></p>
           <footer class="settings-about">
             <span class="muted"><span id="about-version">Aegis</span> · <span data-i18n="free_and_open_source"></span></span>
+            <span class="muted hidden" id="open-logs-row"><span data-i18n="having_problems"></span> <button class="link-btn" id="open-logs" type="button" data-i18n="open_log_files"></button></span>
             <button class="btn ghost" id="source-code" type="button" data-i18n="source_code"></button>
           </footer>
         </section>
 
-        <!-- Not reachable: its options are moving into each backup's ⋯ menu, which already has Save drive details. -->
-        <section id="advanced" class="view hidden">
-          <div class="panel">
-            <h1 data-i18n="advanced"></h1>
-            <div class="field-row">
-              <label class="checkbox">
-                <input id="deep-verify" type="checkbox" /> <span data-i18n="check_backups_thoroughly_much"></span>
-              </label>
-            </div>
-            <div class="field">
-              <label for="include-patterns" data-i18n="only_back_up_files_like_these"></label>
-              <input id="include-patterns" type="text" aria-describedby="include-help" />
-              <p class="muted" id="include-help" data-i18n="leave_empty_to_back_up_everyth"></p>
-            </div>
-            <div class="field">
-              <h2 class="step-label" style="margin-top: 0;" data-i18n="clean_up_old_backups"></h2>
-              <p class="muted" data-i18n="files_you_delete_stay_in_older"></p>
-              <div class="retention-grid">
-                <div class="field">
-                  <label for="keep-last" data-i18n="always_keep_this_many_newest_b"></label>
-                  <input id="keep-last" type="number" min="0" placeholder="0" />
-                </div>
-                <div class="field">
-                  <label for="keep-daily" data-i18n="keep_one_backup_per_day_for_th"></label>
-                  <input id="keep-daily" type="number" min="0" placeholder="0" />
-                </div>
-                <div class="field">
-                  <label for="keep-weekly" data-i18n="keep_one_backup_per_week_for_t"></label>
-                  <input id="keep-weekly" type="number" min="0" placeholder="0" />
-                </div>
-                <div class="field">
-                  <label for="keep-monthly" data-i18n="keep_one_backup_per_month_for"></label>
-                  <input id="keep-monthly" type="number" min="0" placeholder="0" />
-                </div>
-                <div class="field">
-                  <label for="keep-yearly" data-i18n="keep_one_backup_per_year_for_t"></label>
-                  <input id="keep-yearly" type="number" min="0" placeholder="0" />
-                </div>
-              </div>
-              <label class="checkbox">
-                <input id="retention-enabled" type="checkbox" /> <span data-i18n="automatically_delete_old_backu"></span>
-              </label>
-            </div>
-            <div class="field">
-              <label for="recovery-destination" data-i18n="save_drive_details_optional"></label>
-              <p class="muted" data-i18n="saves_a_short_note_about_where"></p>
-              <div class="field-row">
-                <input id="recovery-destination" type="text" data-i18n-placeholder="folder_location" />
-                <button class="btn ghost" id="recovery-browse" type="button" data-i18n="browse"></button>
-              </div>
-              <button class="btn secondary" id="export-recovery" data-i18n="save_drive_details"></button>
-            </div>
-          </div>
-        </section>
       </main>
 
       <div id="modal-overlay" class="modal hidden">
@@ -434,20 +381,105 @@
           <input type="checkbox" id="edit-folders-desktop" />
           <label for="edit-folders-desktop" data-i18n="desktop"></label>
         </div>
-        <div class="field" style="margin-top: 12px;">
-          <p class="field-title" data-i18n="other_folders"></p>
-          <div class="field-row">
-            <input id="edit-folders-custom-label" type="text" data-i18n-placeholder="name_optional" data-i18n-aria="folder_name" />
-            <input id="edit-folders-custom-path" type="text" data-i18n-placeholder="folder_location" data-i18n-aria="folder_location" />
-            <button class="btn ghost" id="edit-folders-browse" type="button" data-i18n="browse"></button>
-            <button class="btn secondary" id="edit-folders-add-custom" type="button" data-i18n="add"></button>
-          </div>
-          <ul id="edit-folders-custom-list" class="chip-list"></ul>
-        </div>
+        <ul id="edit-folders-custom-list" class="chip-list"></ul>
+        <button class="btn secondary" id="edit-folders-add" type="button" data-i18n="add_folder" style="margin-top: 12px;"></button>
+        <details class="more-options">
+          <summary data-i18n="more_options"></summary>
+          <label class="field">
+            <span data-i18n="only_back_up_files_like_these"></span>
+            <input id="edit-folders-include" type="text" aria-describedby="edit-folders-include-help" />
+            <span class="settings-note" id="edit-folders-include-help" data-i18n="leave_empty_to_back_up_everyth"></span>
+          </label>
+          <label class="field">
+            <span data-i18n="skip_these_files_or_folders"></span>
+            <input id="edit-folders-exclude" type="text" aria-describedby="edit-folders-exclude-help" />
+            <span class="settings-note" id="edit-folders-exclude-help" data-i18n="skip_help"></span>
+          </label>
+        </details>
         <div id="edit-folders-error" role="alert" style="margin-top: 8px;"></div>
         <div class="actions" style="margin-top: 16px;">
           <button type="button" class="btn secondary" id="edit-folders-cancel" data-i18n="cancel"></button>
           <button type="button" class="btn primary" id="edit-folders-save" data-i18n="save"></button>
+        </div>
+      </div>
+    </div>
+
+    <div id="options-overlay" class="modal hidden">
+      <div class="modal-card options-card" role="dialog" aria-modal="true" aria-labelledby="options-title">
+        <div class="settings-head">
+          <h2 id="options-title"></h2>
+          <span class="settings-saved" id="options-saved" role="status" aria-live="polite"></span>
+        </div>
+        <div class="options-pane" data-pane="cleanup">
+          <p class="muted" data-i18n="files_you_delete_stay_in_older"></p>
+          <div class="settings-row">
+            <label for="opt-retention-enabled" data-i18n="clean_up_old_backups"></label>
+            <input id="opt-retention-enabled" class="switch" type="checkbox" role="switch" data-option="retention.enabled" />
+          </div>
+          <div class="settings-row">
+            <label for="opt-keep-last" data-i18n="always_keep_this_many_newest_b"></label>
+            <input id="opt-keep-last" type="number" min="0" placeholder="0" data-option="retention.keep_last" />
+          </div>
+          <div class="settings-row">
+            <label for="opt-keep-daily" data-i18n="keep_one_backup_per_day_for_th"></label>
+            <input id="opt-keep-daily" type="number" min="0" placeholder="0" data-option="retention.keep_daily" />
+          </div>
+          <div class="settings-row">
+            <label for="opt-keep-weekly" data-i18n="keep_one_backup_per_week_for_t"></label>
+            <input id="opt-keep-weekly" type="number" min="0" placeholder="0" data-option="retention.keep_weekly" />
+          </div>
+          <div class="settings-row">
+            <label for="opt-keep-monthly" data-i18n="keep_one_backup_per_month_for"></label>
+            <input id="opt-keep-monthly" type="number" min="0" placeholder="0" data-option="retention.keep_monthly" />
+          </div>
+          <div class="settings-row">
+            <label for="opt-keep-yearly" data-i18n="keep_one_backup_per_year_for_t"></label>
+            <input id="opt-keep-yearly" type="number" min="0" placeholder="0" data-option="retention.keep_yearly" />
+          </div>
+          <p class="muted hidden" id="opt-keep-all-zero" data-i18n="cleanup_keeps_newest_3"></p>
+          <div class="settings-row">
+            <label for="opt-delete-oldest" data-i18n="delete_oldest_when_full"></label>
+            <input id="opt-delete-oldest" class="switch" type="checkbox" role="switch" data-option="delete_oldest_when_full" />
+          </div>
+        </div>
+        <div class="options-pane" data-pane="reminders">
+          <div class="settings-row">
+            <label for="opt-auto-backup" data-i18n="back_up_when_plugged_in"></label>
+            <input id="opt-auto-backup" class="switch" type="checkbox" role="switch" data-option="auto_backup_on_insert" />
+          </div>
+          <div class="settings-row">
+            <label for="opt-reminder-days"><span data-i18n="remind_after_days"></span><span class="settings-note" data-i18n="empty_means_off"></span></label>
+            <input id="opt-reminder-days" type="number" min="0" placeholder="0" data-option="reminder_days" />
+          </div>
+          <div class="settings-row">
+            <label for="opt-interval-hours"><span data-i18n="back_up_every_hours"></span><span class="settings-note" data-i18n="empty_means_off"></span></label>
+            <input id="opt-interval-hours" type="number" min="0" placeholder="0" data-option="backup_interval_hours" />
+          </div>
+          <fieldset class="settings-row options-radios">
+            <legend data-i18n="passphrase"></legend>
+            <label class="settings-radio"><input type="radio" name="opt-remember" value="true" data-option="remember_passphrase" /><span data-i18n="remember_it_on_this_computer"></span></label>
+            <label class="settings-radio"><input type="radio" name="opt-remember" value="false" data-option="remember_passphrase" /><span data-i18n="ask_every_time"></span></label>
+          </fieldset>
+        </div>
+        <div class="options-pane" data-pane="checks">
+          <div class="settings-row">
+            <label for="opt-quick-verify" data-i18n="quick_check_after_each_backup"></label>
+            <input id="opt-quick-verify" class="switch" type="checkbox" role="switch" data-option="quick_verify" />
+          </div>
+          <div class="settings-row">
+            <label for="opt-deep-verify" data-i18n="check_thoroughly_after_every_backup"></label>
+            <input id="opt-deep-verify" class="switch" type="checkbox" role="switch" data-option="deep_verify" />
+          </div>
+          <div class="settings-row options-check-now">
+            <button class="btn secondary" id="opt-check-now" type="button" data-i18n="check_this_backup_thoroughly"></button>
+            <progress class="hidden" id="opt-check-progress" data-i18n-aria="checking_backup_thoroughly"></progress>
+          </div>
+          <p class="settings-note" id="opt-check-hint" data-i18n="plug_in_the_drive_with_this_ba"></p>
+          <p class="muted" id="opt-check-note" role="status" aria-live="polite"></p>
+        </div>
+        <div id="options-error" role="alert"></div>
+        <div class="actions">
+          <button type="button" class="btn primary" id="options-close" data-i18n="close"></button>
         </div>
       </div>
     </div>
@@ -467,6 +499,7 @@
     <script src="passphrase-sheet.js"></script>
     <script src="restore.js"></script>
     <script src="app.js"></script>
+    <script src="backup-options.js"></script>
     <script src="extras.js"></script>
   </body>
 </html>

@@ -72,6 +72,7 @@ Response fields:
   space after this run
 - `running`: boolean
 - `restore_test_drive_ids`: backups whose restore check runs right now (see Test Restore)
+- `thorough_check_drive_ids`: backups being checked thoroughly right now (see Check Thoroughly)
 - `trusted_drives[].restore_test`: result of that backup's last restore check,
   `{"epoch": 1796720400, "ok": true}`, or absent if it was never checked. `ok` is false when a
   file came back different from the original. Saved in the config, so it survives a restart.
@@ -311,6 +312,26 @@ runs; a wrong or missing passphrase fails as for `/backup/run`. `500` "This comp
 room…" when the temp dir can't hold the files (nothing is stored: not a drive problem). A backup
 opened with Get files back gets its result in the response only.
 
+## Check Thoroughly
+`POST /v1/drives/check-thoroughly`
+
+Reads back all of the backup's data on the drive (what `deep_verify` does after every backup),
+once, and answers when it is done. The result is not stored. Unplugging the drive stops it.
+
+Request: `{"drive_id": "...", "passphrase": "..."}` (`passphrase` optional, as for backups) →
+Response: `{"outcome": "ok"}`, `"problem"` (the drive holds damaged data) or `"stopped"` (the
+drive was unplugged). `409` while a backup, restore or check of this backup runs or an update is
+being installed; `400` for an unknown backup or when its drive isn't plugged in; a wrong or
+missing passphrase fails as for `/backup/run`.
+
+## Forget Backup
+`POST /v1/drives/discontinue`
+
+Forgets one backup on this computer (its settings and saved passphrase); the drive keeps it.
+Request: `{"drive_id": "...", "confirm_label": "<the backup's name>"}` → Response: the status.
+A backup opened with Get files back has no name: send `"confirm_label": ""`; it closes, and the
+drive offers Get files back again.
+
 ## Recovery Kit
 `POST /v1/recovery-kit`
 
@@ -366,7 +387,8 @@ Request: no body → Response: `{"passphrase": "maple orbit tundra violin"}`
 Returns a printable page (backup name, the passphrase or a blank to write it on, restore steps) as
 HTML in the current language. Right after a new backup is set up the app sends the passphrase and
 shows the sheet on the last setup step; opened later, without it, the sheet has the blank line.
-The page is never logged or written anywhere.
+The page is never logged or written anywhere. A backup opened with Get files back gets the sheet too,
+always with the blank line.
 
 Request: `{"drive_id": "...", "passphrase": "..."}` (`passphrase` optional) → Response:
 `{"html": "<!doctype html>…"}`

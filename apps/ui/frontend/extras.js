@@ -87,17 +87,8 @@
     if (about) about.textContent = `Aegis ${v}`;
   }).catch(() => {});
 
-  const recovery = document.getElementById("export-recovery")?.closest(".field");
-  if (recovery) {
-    const field = document.createElement("div");
-    field.className = "field";
-    field.innerHTML = '<p class="field-title"></p><button class="btn secondary" type="button"></button>';
-    field.querySelector("p").textContent = t("having_problems");
-    field.querySelector("button").textContent = t("open_log_files");
-    field.querySelector("button").addEventListener("click", () =>
-      invoke("open_logs").catch(() => {})
-    );
-    recovery.after(field);
-  }
+  // "Having problems? Open log files" in the Settings footer.
+  document.getElementById("open-logs-row").classList.remove("hidden");
+  document.getElementById("open-logs").addEventListener("click", () => invoke("open_logs").catch(() => {}));
 })();
 

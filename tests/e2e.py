@@ -260,6 +260,13 @@ def main():
     call("POST", "/drives/update", {"drive_id": other_id, "options": {"exclude_patterns": ["*.iso"]}})
     assert options_of(other_id)["exclude_patterns"] == ["*.iso"]
     assert options_of(drive_id) == first_options
+    # What the Cleanup and Reminders dialogs send: the whole cleanup rule, and one field.
+    retention = {**options_of(other_id)["retention"], "keep_daily": 14}
+    call("POST", "/drives/update", {"drive_id": other_id, "options": {"retention": retention}})
+    call("POST", "/drives/update", {"drive_id": other_id, "options": {"reminder_days": 3}})
+    assert options_of(other_id)["retention"] == retention
+    assert options_of(other_id)["reminder_days"] == 3
+    assert options_of(drive_id) == first_options
     with open(os.path.join(mount, ".aegis", "drive.json")) as f:
         marker = json.load(f)
     assert marker["drive_format"] == 2 and len(marker["instances"]) == 2, marker

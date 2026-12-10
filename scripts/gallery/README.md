@@ -46,16 +46,25 @@ the state has no fixture for, or the "Can't connect to Aegis" banner is showing.
 | `drive-found-continue.png` | Continue a backup here: fails unless the setup request adopts a backup (no `new_instance`, no folders); home lists it and says which computer used it |
 | `drive-found-get-files-back.png` | Get files back: fails unless the setup request carries `restore_only: true` and the version list asks for that backup with the passphrase just typed; lands on Restore |
 | `drive-found-continue-join.png` | Continue with a passphrase this computer already uses: fails unless the setup request carries no folders; the dialog says nothing was added |
+| `restore-only-menu.png` | A backup opened with Get files back: its ⋯ menu in Restore lists only Check that restore works, Print passphrase sheet, a line and Forget on this computer |
 | `drive-found-get-files-back-then-back-up.png` | Get files back, then Back up now on this computer's own backup: fails unless that backup request carries no passphrase from the other computer |
 | `drive-found-new-backup.png` | Start a new backup: setup step 1 with the drive picked |
 | `drive-found-new-backup-done.png` | Start a new backup with your own passphrase, the whole walk-through; fails unless the setup request carries `new_instance: true`. Ends on step 4 |
-| `home-menu-open.png` | Home, a card's ⋯ menu opened with the keyboard |
+| `home-menu-open.png` | Home, a card's ⋯ menu opened with the keyboard; fails unless it lists Folders, Cleanup of old versions, Reminders and automatic backups, Checks, Check that restore works, Print passphrase sheet, Save drive details, Rename, a line, Forget on this computer, Delete from drive, in that order |
 | `home-menu-escape.png` | Same menu closed with Escape; fails unless focus is back on ⋯ |
 | `home-menu-rename.png` | Rename from the second card's ⋯ menu, saved |
 | `home-menu-mouse-folders.png` | Folders… from the second card's ⋯ menu with the mouse, as Safari handles focus; Documents unticked, saved |
 | `home-menu-save-details.png` | Save drive details from the second card's menu (mouse), folder picker answered |
 | `home-menu-forget.png` | Forget on this computer from the second card's menu (mouse), name typed; the card goes |
 | `home-menu-delete.png` | Delete from drive from the second card's menu (mouse), name typed; the card goes |
+| `home-menu-folders-more.png` | Folders… in the app: Add folder answered by the folder picker, More options open with the files to back up typed and the files to skip filled in |
+| `home-menu-cleanup.png` | Cleanup of old versions: days changed to 14 shows "✓ Saved"; fails unless the whole cleanup rule went to the second backup only |
+| `home-menu-cleanup-all-zero.png` | Cleanup of old versions with every number at 0: says only the 3 newest backups are kept |
+| `home-menu-cleanup-negative.png` | Cleanup of old versions: a negative number is refused in plain words and nothing is sent |
+| `home-menu-reminders.png` | Reminders and automatic backups: reminder after 3 days saved, then "Ask for it every time"; fails unless each went to the second backup only |
+| `home-menu-checks-running.png` | Checks while that backup is being checked thoroughly: the button waits, progress shows |
+| `home-menu-checks-done.png` | Checks: Check this backup thoroughly clicked, the result shows in the dialog |
+| `home-menu-checks-away.png` | Checks for a backup whose drive isn't plugged in: the check waits for the drive |
 | `home-back-up-from-card.png` | Back up now on the second card; only its request starts a backup |
 | `home-restore-from-card.png` | Restore on the second card, its backup list loaded |
 | `home-long-names.png` | Home, a ~60-character backup name, folder name and drive name |
@@ -114,6 +123,7 @@ the state has no fixture for, or the "Can't connect to Aegis" banner is showing.
 | `setup-3-suggested-dark.png` | Setup step 3, system in dark mode |
 | `setup-4-dark.png` | Setup step 4, system in dark mode |
 | `setup-4-app-dark.png` | `setup-4-app`, system in dark mode |
+| `settings-open-logs.png` | Settings in the desktop app: "Having problems? Open log files" in the footer, clicked |
 | `settings-dark.png` | `settings`, system in dark mode |
 | `settings-saved.png` | `settings` after picking "Also install new features": "✓ Saved" once the agent took exactly that choice |
 | `setup-4-app-sr-800x600.png` | `setup-4-app` in Serbian in an 800×600 window |
@@ -149,7 +159,6 @@ Add one entry to the `states` list in `states.js`:
 
 These screens don't exist in the current UI yet; the slice that builds each adds its state:
 
-- Dialogs added to the "⋯" menu — S8
 - First backup with test restore, "Your backup works" — S6
 - Restore redesign (when / what / where) — S7
 - Errors with a fix button — S11

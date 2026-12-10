@@ -13,6 +13,7 @@
 
 - After the first backup, Aegis gets a few files back from the drive and compares them with yours, then says **Your backup works** (or that something is wrong). Run the check again anytime from the backup's ⋯ menu: **Check that restore works**.
 - Settings now hold only what is the same for the whole computer: language, start at login, light or dark look, and how updates install. Each change is saved at once. Folders to skip, cleanup, reminders and the passphrase choice belong to each backup, so "Ask for my passphrase every time" on a new backup no longer forgets the passphrases of your other backups. Your earlier settings are copied to every backup.
+- Each backup's options are in its ⋯ menu: Folders… (with More options for files to back up or skip), Cleanup of old versions…, Reminders and automatic backups…, Checks… (including Check this backup thoroughly, once, now) and Print passphrase sheet…. Each change is saved at once. A backup opened with Get files back has its own ⋯ menu on the Restore page. Open log files moved to the bottom of Settings.
 
 ## 1.0.1 (2026-12-06)
 

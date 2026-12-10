@@ -112,8 +112,9 @@ function fixtures(lang) {
 
   // GET /status. `newDrive`: a USB drive is plugged in that Aegis hasn't set up. `free`: free
   // bytes on the plugged-in drive (of 30.8 GB). `unknown`: backups on the plugged-in drive made
-  // on another computer. `checking`: backups whose restore check is running.
-  const status = ({ backups = [], firstRun = false, newDrive = false, running = {}, lastRun = null, language = null, free = 18.2e9, unknown = 0, checking = [] } = {}) => {
+  // on another computer. `checking`: backups whose restore check is running. `thorough`: backups
+  // the agent is checking thoroughly.
+  const status = ({ backups = [], firstRun = false, newDrive = false, running = {}, lastRun = null, language = null, free = 18.2e9, unknown = 0, checking = [], thorough = [] } = {}) => {
     const here = backups.filter((b) => b.is_connected);
     const drive = here.length
       ? {
@@ -147,6 +148,7 @@ function fixtures(lang) {
       running: Object.keys(running).length > 0,
       running_drive_ids: Object.keys(running),
       restore_test_drive_ids: checking,
+      thorough_check_drive_ids: thorough,
       restic_available: true,
       config: {
         backup_sources: DEFAULT_FOLDERS.map((f) => t(f.toLowerCase())),
@@ -287,6 +289,63 @@ async function mouseMenuItem(ui, n) {
   );
   await ui.click('.backup-card[data-drive-id="b2"] .card-more-wrap > button');
   await ui.click(`.backup-card[data-drive-id="b2"] .card-menu:not(.hidden) .card-menu-item:nth-child(${n})`);
+}
+// Throws unless the open menu in `sel` lists the texts of `keys`, in order ("-" is the line
+// before the destructive entries).
+async function menuIs(ui, sel, keys) {
+  const strings = i18n("en").strings;
+  const want = keys.map((k) => (k === "-" ? "-" : strings[k]));
+  const got = await ui.page.$$eval(`${sel} .card-menu:not(.hidden) > *`, (els) =>
+    els.map((e) => (e.classList.contains("card-menu-sep") ? "-" : e.textContent))
+  );
+  if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`menu shows ${JSON.stringify(got)}, not ${JSON.stringify(want)}`);
+}
+const MENU = [
+  "folders_dots",
+  "cleanup_of_old_versions_dots",
+  "reminders_and_automatic_backups_dots",
+  "checks_dots",
+  "check_restore_works",
+  "print_passphrase_sheet_dots",
+  "save_drive_details_dots",
+  "rename",
+  "-",
+  "forget_on_this_computer",
+  "delete_from_drive",
+];
+// The second card's options as POST /drives/update must send them: only for b2, only `options`.
+const b2Options = (want) => (body) =>
+  JSON.stringify(body) === JSON.stringify({ drive_id: "b2", options: want }) ? {} : undefined;
+// Get files back on a drive with three backups from elsewhere: the passphrase opens one (c7)
+// for restoring only, straight into Restore, where its versions list with the passphrase just typed.
+const getFilesBackApi = (f) => ({
+  ...foundDrive(f, 3),
+  "POST /drives/setup": (body) => {
+    const want = {
+      mount_path: MOUNT,
+      label: null,
+      backup_sources: null,
+      passphrase: PASS,
+      remember_passphrase: true,
+      paranoid_mode: false,
+      restore_only: true,
+    };
+    if (JSON.stringify(body) !== JSON.stringify(want)) return undefined;
+    return { drive_id: "c7", repository_id: "r7", existing: true, previous_computers: [], joined: false, added_folders: [] };
+  },
+  "POST /snapshots": (body) =>
+    JSON.stringify(body) === JSON.stringify({ drive_id: "c7", passphrase: PASS })
+      ? { snapshots: [{ id: "snapc", time: new Date((NOW - 30 * DAY) * 1000).toISOString(), hostname: "old-laptop", tags: null, paths: ["/home/ana/Documents"] }] }
+      : undefined,
+  "POST /snapshots/stats": { total_size: 4.1e8, total_file_count: 512 },
+});
+async function getFilesBack(ui) {
+  await driveFound(ui, 3);
+  await ui.click("#found-restore");
+  await ui.type("#modal-passphrase", PASS);
+  await ui.click("#modal-confirm");
+  await ui.see("#restore:not(.hidden)");
+  await ui.see('.restore-version[aria-pressed="true"]');
 }
 // Status after b2 is gone from this computer.
 const withoutB2 = (f, api) => {
@@ -707,37 +766,11 @@ const states = [
     },
   },
   {
-    // Get files back: the passphrase opens that backup for restoring only (restore_only), straight
-    // into Restore, where its versions list with the passphrase just typed.
+    // Get files back: the passphrase opens that backup for restoring only, straight into Restore.
     name: "drive-found-get-files-back",
-    api: (f) => ({
-      ...foundDrive(f, 3),
-      "POST /drives/setup": (body) => {
-        const want = {
-          mount_path: MOUNT,
-          label: null,
-          backup_sources: null,
-          passphrase: PASS,
-          remember_passphrase: true,
-          paranoid_mode: false,
-          restore_only: true,
-        };
-        if (JSON.stringify(body) !== JSON.stringify(want)) return undefined;
-        return { drive_id: "c7", repository_id: "r7", existing: true, previous_computers: [], joined: false, added_folders: [] };
-      },
-      "POST /snapshots": (body) =>
-        JSON.stringify(body) === JSON.stringify({ drive_id: "c7", passphrase: PASS })
-          ? { snapshots: [{ id: "snapc", time: new Date((NOW - 30 * DAY) * 1000).toISOString(), hostname: "old-laptop", tags: null, paths: ["/home/ana/Documents"] }] }
-          : undefined,
-      "POST /snapshots/stats": { total_size: 4.1e8, total_file_count: 512 },
-    }),
+    api: (f) => getFilesBackApi(f),
     go: async (ui) => {
-      await driveFound(ui, 3);
-      await ui.click("#found-restore");
-      await ui.type("#modal-passphrase", PASS);
-      await ui.click("#modal-confirm");
-      await ui.see("#restore:not(.hidden)");
-      await ui.see('.restore-version[aria-pressed="true"]');
+      await getFilesBack(ui);
       await notShown(ui, "#restore-show-older");
     },
   },
@@ -766,6 +799,17 @@ const states = [
         { timeout: 5000 },
         want
       );
+    },
+  },
+  {
+    // A backup opened with Get files back has no card: its ⋯ menu in the restore header offers
+    // only its restore check, its passphrase sheet and Forget.
+    name: "restore-only-menu",
+    api: (f) => getFilesBackApi(f),
+    go: async (ui) => {
+      await getFilesBack(ui);
+      await ui.click("#restore-only-menu .card-more-wrap > button");
+      await menuIs(ui, "#restore-only-menu", ["check_restore_works", "print_passphrase_sheet_dots", "-", "forget_on_this_computer"]);
     },
   },
   {
@@ -862,6 +906,7 @@ const states = [
     go: async (ui) => {
       await openMenu(ui);
       await focusIs(ui, '.backup-card[data-drive-id="b2"] .card-menu-item');
+      await menuIs(ui, '.backup-card[data-drive-id="b2"]', MENU);
     },
   },
   {
@@ -889,7 +934,8 @@ const states = [
     }),
     go: async (ui) => {
       await openMenu(ui);
-      await ui.page.keyboard.press("ArrowDown");
+      // Up from the first entry wraps to Delete; two more up is Rename.
+      for (let i = 0; i < 3; i++) await ui.page.keyboard.press("ArrowUp");
       await ui.page.keyboard.press("Enter");
       await ui.type("#modal-rename-input", "Work laptop");
       await ui.click("#modal-confirm");
@@ -926,7 +972,7 @@ const states = [
       await ui.page.evaluate(() => {
         window.__TAURI__ = { core: { invoke: async () => "/home/user/Desktop" } };
       });
-      await mouseMenuItem(ui, 4);
+      await mouseMenuItem(ui, 7);
       await ui.see("#toast:not(.hidden)");
     },
   },
@@ -938,7 +984,7 @@ const states = [
       "POST /drives/discontinue": (body, api) => (body.drive_id === "b2" ? withoutB2(f, api) : undefined),
     }),
     go: async (ui) => {
-      await mouseMenuItem(ui, 5);
+      await mouseMenuItem(ui, 10);
       await ui.type("#modal-discontinue-input", "Work documents");
       await ui.click("#modal-confirm");
       await b2Gone(ui);
@@ -952,10 +998,130 @@ const states = [
       "POST /drives/delete-backup": (body, api) => (body.drive_id === "b2" ? withoutB2(f, api) : undefined),
     }),
     go: async (ui) => {
-      await mouseMenuItem(ui, 6);
+      await mouseMenuItem(ui, 11);
       await ui.type("#modal-discontinue-input", "Work documents");
       await ui.click("#modal-confirm");
       await b2Gone(ui);
+    },
+  },
+  {
+    // Folders… in the app: Add folder opens the folder picker (no typed paths), and More options
+    // holds which files to back up or skip.
+    name: "home-menu-folders-more",
+    api: (f) => ({ "GET /status": f.status({ backups: threeBackups(f) }), "GET /devices": f.usb() }),
+    go: async (ui) => {
+      await picker(ui, "/home/ana/Recipes");
+      await mouseMenuItem(ui, 1);
+      await ui.click("#edit-folders-add");
+      await ui.see("#edit-folders-custom-list .chip");
+      await ui.click(".more-options summary");
+      await ui.page.waitForFunction(() => document.getElementById("edit-folders-exclude").value === "node_modules, *.tmp", { timeout: 5000 });
+      await ui.type("#edit-folders-include", "*.pdf, *.docx");
+    },
+  },
+  {
+    // Cleanup of old versions: one day count changed saves at once ("✓ Saved"), the whole rule
+    // for the second backup only.
+    name: "home-menu-cleanup",
+    api: (f) => ({
+      "GET /status": f.status({ backups: threeBackups(f) }),
+      "GET /devices": f.usb(),
+      "POST /drives/update": b2Options({
+        retention: { enabled: true, keep_last: 0, keep_daily: 14, keep_weekly: 4, keep_monthly: 12, keep_yearly: 0, min_snapshots: 3 },
+      }),
+    }),
+    go: async (ui) => {
+      await mouseMenuItem(ui, 2);
+      await ui.type("#opt-keep-daily", "14");
+      await ui.page.keyboard.press("Tab");
+      await textIs(ui, "#options-saved", i18n("en").strings.settings_saved);
+    },
+  },
+  {
+    // A negative number is refused in plain words and nothing is sent (no fixture would answer).
+    name: "home-menu-cleanup-negative",
+    api: (f) => ({ "GET /status": f.status({ backups: threeBackups(f) }), "GET /devices": f.usb() }),
+    go: async (ui) => {
+      await mouseMenuItem(ui, 2);
+      await ui.type("#opt-keep-weekly", "-2");
+      await ui.page.keyboard.press("Tab");
+      await textIs(ui, "#options-error", i18n("en").strings.enter_zero_or_more);
+      await ui.see('#opt-keep-weekly[aria-invalid="true"]');
+    },
+  },
+  {
+    // Cleanup with every number at 0 says which rule is left: the 3 newest backups are kept.
+    name: "home-menu-cleanup-all-zero",
+    api: (f) => ({
+      "GET /status": f.status({ backups: threeBackups(f) }),
+      "GET /devices": f.usb(),
+      "POST /drives/update": (body) => (body.drive_id === "b2" && body.options.retention?.enabled ? {} : undefined),
+    }),
+    go: async (ui) => {
+      await mouseMenuItem(ui, 2);
+      for (const p of ["daily", "weekly", "monthly"]) {
+        await ui.page.$eval(`#opt-keep-${p}`, (el) => (el.value = ""));
+        await ui.type(`#opt-keep-${p}`, "0");
+        await ui.page.keyboard.press("Tab");
+      }
+      await textIs(ui, "#opt-keep-all-zero:not(.hidden)", i18n("en").strings.cleanup_keeps_newest_3);
+    },
+  },
+  {
+    // Reminders and automatic backups: the reminder days, then "Ask for it every time".
+    name: "home-menu-reminders",
+    api: (f) => ({
+      "GET /status": f.status({ backups: threeBackups(f) }),
+      "GET /devices": f.usb(),
+      "POST /drives/update": (body) => b2Options({ reminder_days: 3 })(body) ?? b2Options({ remember_passphrase: false })(body),
+    }),
+    go: async (ui) => {
+      await mouseMenuItem(ui, 3);
+      await ui.type("#opt-reminder-days", "3");
+      await ui.page.keyboard.press("Tab");
+      await textIs(ui, "#options-saved", i18n("en").strings.settings_saved);
+      await ui.click('input[name="opt-remember"][value="false"]');
+      await ui.see('input[name="opt-remember"][value="false"]:checked');
+    },
+  },
+  {
+    // Checks, while the agent checks this backup thoroughly: the button waits, progress shows.
+    name: "home-menu-checks-running",
+    api: (f) => ({ "GET /status": f.status({ backups: threeBackups(f), thorough: ["b2"] }), "GET /devices": f.usb() }),
+    go: async (ui) => {
+      await mouseMenuItem(ui, 4);
+      await ui.see("#opt-check-progress:not(.hidden)");
+      await ui.see("#opt-check-now:disabled");
+      await textIs(ui, "#opt-check-now", i18n("en").strings.checking_backup_thoroughly);
+    },
+  },
+  {
+    // Check this backup thoroughly, clicked: the agent answers and the result shows in the dialog.
+    name: "home-menu-checks-done",
+    api: (f) => ({
+      "GET /status": f.status({ backups: threeBackups(f) }),
+      "GET /devices": f.usb(),
+      "POST /drives/check-thoroughly": (body) => (body.drive_id === "b2" ? { outcome: "ok" } : undefined),
+    }),
+    go: async (ui) => {
+      await mouseMenuItem(ui, 4);
+      await ui.click("#opt-check-now:not(:disabled)");
+      await textIs(ui, "#opt-check-note", i18n("en").strings.thorough_check_ok);
+    },
+  },
+  {
+    // Checks for a backup whose drive isn't plugged in: the switches still save, the check waits
+    // for the drive.
+    name: "home-menu-checks-away",
+    api: (f) => ({
+      "GET /status": f.status({ backups: threeBackups(f) }),
+      "GET /devices": f.usb(),
+    }),
+    go: async (ui) => {
+      await ui.click('.backup-card[data-drive-id="b3"] .card-more-wrap > button');
+      await ui.click('.backup-card[data-drive-id="b3"] .card-menu:not(.hidden) .card-menu-item:nth-child(4)');
+      await ui.see("#opt-check-now:disabled");
+      await ui.see("#opt-check-hint:not(.hidden)");
     },
   },
   {

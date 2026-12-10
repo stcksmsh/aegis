@@ -1,18 +1,18 @@
-# State 2026-12-10 (S8a merged; S8b in flight)
+# State 2026-12-10 (S8b merged; S9a in flight)
 
 ## Goal
 Aegis 1.1.0: UI/flow redesign + trust features + bug reporting + Microsoft Store build. Plan: docs/PLAN-1.1.md (slices S1-S15). Mockups (owner-approved): .claude/tmp/mockups/*.dc.html in the main checkout (from aegis-mockups.zip).
 
 ## Done
 - v1.0.0 released (5a0c6c0). v1.0.1 released 2026-12-06 (tag on 0b9b0c0) = plan S0.
-- Plan docs: PR #12 (413bada). S2 tokens-light: PR #13 (9ddfcc6). S1 ui-gallery: PR #14 (fedaac2). internal-disks: PR #15 (bb5a9a4), owner Windows check of `internal` still open. lastrun-id: PR #17 (5eb26a9). S3 home-cards: PR #16 (e3eec5b). demo-home: PR #18 (e52abcd). S4a setup-drive-first: PR #19 (9ad7913). demo-setup: PR #20 (4efa91d). S4b drive-found: PR #21 (213e88c). setup-sizes: PR #22 (3cd78c8). S5a passphrase-step: PR #23 (b7dea2e). Weblate conflict fix: PR #25 (091fb02). S5b save-pdf: PR #24 (087d741). Pause state: PR #26 (e367928). S6 test-restore: PR #27 (bc7cf71). Weblate et: PR #29 (8d6be59). S7 restore redesign: PR #31 (1fceba2). Win unzip fix: PR #33. S7b restore polish: PR #32 (8a34c64). S8a per-backup options + app-wide Settings: PR #35 (b60a7ea).
+- Plan docs: PR #12 (413bada). S2 tokens-light: PR #13 (9ddfcc6). S1 ui-gallery: PR #14 (fedaac2). internal-disks: PR #15 (bb5a9a4), owner Windows check of `internal` still open. lastrun-id: PR #17 (5eb26a9). S3 home-cards: PR #16 (e3eec5b). demo-home: PR #18 (e52abcd). S4a setup-drive-first: PR #19 (9ad7913). demo-setup: PR #20 (4efa91d). S4b drive-found: PR #21 (213e88c). setup-sizes: PR #22 (3cd78c8). S5a passphrase-step: PR #23 (b7dea2e). Weblate conflict fix: PR #25 (091fb02). S5b save-pdf: PR #24 (087d741). Pause state: PR #26 (e367928). S6 test-restore: PR #27 (bc7cf71). Weblate et: PR #29 (8d6be59). S7 restore redesign: PR #31 (1fceba2). Win unzip fix: PR #33. S7b restore polish: PR #32 (8a34c64). S8a per-backup options + app-wide Settings: PR #35 (b60a7ea). S8b card ⋯ menu dialogs, Advanced removed: PR #36 (f5ee1f9).
 
 ## In flight
-- S8b card ⋯ menu dialogs (Folders, Cleanup, Reminders, Checks, Print sheet), Advanced page deleted, Open log files -> Settings footer: claude/slice-backup-menu, builder (opus). Brief .claude/tmp/coord/brief-s8b.md.
+- S9a recovery + change passphrase, agent side (routes, restic keys add→verify→remove, plug-in fallback, e2e, compat): claude/slice-recovery-agent, builder (opus). Brief .claude/tmp/coord/brief-s9a.md. S9b (dialogs, menu entries, sheet heading, texts, USER_GUIDE) follows.
 
 ## Next
-1. S8b (in flight). Open minor from S8a: setup keychain delete (ipc.rs ~1122) has no direct test.
-2. Then S9-S13, S14 MS Store, S15 release 1.1.0. After: distribution slices (winget, Chocolatey, Scoop, SignPath free OSS signing, Flathub, Snap, AUR, landing page w/ demo GIF), then adoption: quiet launch w/ 5-10 non-tech testers, then Show HN/reddit/It's FOSS/OMG Ubuntu/AlternativeTo/sr-sv-et communities.
+1. S9a (in flight), then S9b. Open minor from S8a: setup keychain delete (ipc.rs ~1122) has no direct test.
+2. Then S10-S13, S14 MS Store, S15 release 1.1.0. After: distribution slices (winget, Chocolatey, Scoop, SignPath free OSS signing, Flathub, Snap, AUR, landing page w/ demo GIF), then adoption: quiet launch w/ 5-10 non-tech testers, then Show HN/reddit/It's FOSS/OMG Ubuntu/AlternativeTo/sr-sv-et communities.
 3. Carried over: minors (kit README languages in kit.rs + i18n.rs; 2-partition Windows stick 2nd letter waits 3 s); owner times plug-in on real Mac/Windows.
 
 ## Waiting on owner

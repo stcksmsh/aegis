@@ -581,6 +581,13 @@ Before opening, the address must start with one of those two prefixes and its qu
 percent-encoded `name=value` pairs. Response: `204`. Errors: `400` (plain sentence) when the
 text is too long for a link even without log lines; `500` if nothing could be opened.
 
+## Support Page
+`POST /v1/support-page`
+
+Settings > About > Support Aegis: opens https://github.com/sponsors/stcksmsh, the one exact
+address besides the two above that the report's open accepts. Request `{}`; response as for
+Source Code.
+
 ## Cancel Backup
 `POST /v1/backup/cancel`
 

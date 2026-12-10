@@ -19,6 +19,8 @@ const NO_LOG: &str = "No log file yet.";
 const ATTACH_HINT: &str = "Please attach the full log file if you can (Save full log…).";
 const GITHUB_NEW: &str = "https://github.com/stcksmsh/aegis/issues/new?";
 const MAILTO: &str = "mailto:support.aegis@kostavukicevic.com?";
+/// Settings > About > Support Aegis.
+const SPONSORS_URL: &str = "https://github.com/sponsors/stcksmsh";
 const GITHUB_LIMIT: usize = 6000;
 const MAIL_LIMIT: usize = 1800;
 
@@ -451,6 +453,20 @@ pub async fn open_report(Json(req): Json<OpenRequest>) -> Result<StatusCode, (St
     crate::ipc::open_page(&url)
 }
 
+/// POST /v1/support-page: opens the page where people can support Aegis. Nothing from the
+/// request reaches the address.
+pub async fn open_support_page(
+    Json(crate::ipc::SourceCodeRequest {}): Json<crate::ipc::SourceCodeRequest>,
+) -> Result<StatusCode, (StatusCode, String)> {
+    if !allowed_url(SPONSORS_URL) {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            crate::i18n::t("couldn_t_open_the_web_page"),
+        ));
+    }
+    crate::ipc::open_page(SPONSORS_URL)
+}
+
 /// The address with the text in it, under the length a browser or mail app takes. Log lines
 /// go first, oldest first; the user's own words never. None: too long even without them.
 fn report_url(to: SendTo, text: &str) -> Option<String> {
@@ -509,8 +525,12 @@ fn encode(s: &str) -> String {
 }
 
 /// Only a new issue on Aegis's own GitHub or an email to its support address, written the way
-/// `report_url` writes them: the query is plain `name=value` pairs, percent-encoded.
+/// `report_url` writes them: the query is plain `name=value` pairs, percent-encoded. Or the
+/// support page, exactly.
 fn allowed_url(url: &str) -> bool {
+    if url == SPONSORS_URL {
+        return true;
+    }
     let Some(query) = url
         .strip_prefix(GITHUB_NEW)
         .or_else(|| url.strip_prefix(MAILTO))
@@ -683,6 +703,7 @@ mod tests {
         assert!(allowed_url(
             "mailto:support.aegis@kostavukicevic.com?subject=x&body=y"
         ));
+        assert!(allowed_url("https://github.com/sponsors/stcksmsh"));
         for bad in [
             "javascript:alert(1)",
             "https://evil.example/stcksmsh/aegis/issues/new?body=x",
@@ -697,6 +718,13 @@ mod tests {
             "mailto:support.aegis@kostavukicevic.com.evil.example?body=x",
             "mailto:support.aegis@kostavukicevic.com,other@x.com?body=x",
             "mailto:support.aegis@kostavukicevic.com?body=x&cc=a@b.c",
+            "https://github.com/sponsors/stcksmsh/",
+            "https://github.com/sponsors/stcksmsh?o=esb",
+            "https://github.com/sponsors/stcksmsh#x",
+            "https://github.com/sponsors/stcksmsh.evil.example",
+            "https://github.com/sponsors/someone",
+            "https://github.com/sponsors/",
+            "http://github.com/sponsors/stcksmsh",
         ] {
             assert!(!allowed_url(bad), "{bad}");
         }

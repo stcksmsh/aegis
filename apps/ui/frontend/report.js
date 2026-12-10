@@ -80,6 +80,10 @@ async function saveFullLog() {
 }
 
 document.getElementById("report-problem").addEventListener("click", openReport);
+// The one place Aegis mentions support: a quiet link, opened by the agent.
+document.getElementById("support-aegis").addEventListener("click", () =>
+  postPlain("/support-page", {}, t("couldn_t_open_the_web_page")),
+);
 document.getElementById("report-close").addEventListener("click", closeReport);
 document.getElementById("report-github").addEventListener("click", () => sendReport("github"));
 document.getElementById("report-email").addEventListener("click", () => sendReport("email"));

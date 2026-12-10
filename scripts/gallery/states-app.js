@@ -396,7 +396,28 @@ module.exports = ({ reachSaveStep, savedBoxFits, sheetApi, textIs, i18n, restore
       },
     },
     trayStates(),
-    { name: "settings", inApp, api: homeApi, go: openSettings },
+    {
+      // Support Aegis in the footer asks the agent to open the support page, with nothing in it.
+      name: "settings",
+      inApp,
+      api: (f) => ({ ...homeApi(f), "POST /support-page": (body) => (JSON.stringify(body) === "{}" ? {} : undefined) }),
+      go: async (ui) => {
+        await openSettings(ui);
+        await textIs(ui, "#support-aegis", S.support_aegis);
+        await ui.page.evaluate(() => {
+          const real = window.fetch;
+          window.fetch = (url, opts) => {
+            if (String(url).endsWith("/support-page")) window.supportPageAsked = true;
+            return real(url, opts);
+          };
+        });
+        await ui.click("#support-aegis");
+        await ui.page.waitForFunction(() => window.supportPageAsked, { timeout: 5000 });
+        // The picture shows the link at rest, not hovered or focused.
+        await ui.page.mouse.move(0, 0);
+        await ui.page.evaluate(() => document.activeElement.blur());
+      },
+    },
     {
       name: "settings-sr",
       lang: "sr",
@@ -405,6 +426,7 @@ module.exports = ({ reachSaveStep, savedBoxFits, sheetApi, textIs, i18n, restore
       go: async (ui) => {
         await ui.click("#settings-btn");
         await textIs(ui, "#about-stay-safe", i18n("sr").strings.about_backups_stay_safe);
+        await textIs(ui, "#support-aegis", i18n("sr").strings.support_aegis);
       },
     },
     {

@@ -415,7 +415,7 @@ const SOURCE_CODE_URL: &str = "https://github.com/stcksmsh/aegis";
 /// Empty, but required: a JSON body makes a cross-origin call need a preflight, which the
 /// CORS layer refuses for other sites.
 #[derive(Deserialize)]
-struct SourceCodeRequest {}
+pub(crate) struct SourceCodeRequest {}
 
 /// Where Aegis is downloaded; "Reinstall Aegis" opens it when its backup program is missing.
 const DOWNLOAD_URL: &str = "https://kostavukicevic.com/aegis/";
@@ -646,6 +646,7 @@ pub async fn serve(listener: tokio::net::TcpListener, state: SharedState) -> any
         .route("/v1/report", get(crate::report::get_report))
         .route("/v1/report/save", post(crate::report::save_report))
         .route("/v1/report/open", post(crate::report::open_report))
+        .route("/v1/support-page", post(crate::report::open_support_page))
         .with_state(state)
         .layer(cors)
         .layer(axum::middleware::from_fn(check_host));

@@ -173,7 +173,7 @@ The gear at the top right opens **Settings**. It holds only what is the same for
 
 Aegis never installs an update while a backup or restore is running.
 
-At the bottom: the version of Aegis you have, **Having problems? Open log files** (opens the folder with Aegis's logs, to attach when you ask for help), **Report a problem…** (see [section 8](#report-a-problem)), and **Source code**, which opens the page where anyone can read how Aegis works (Aegis is free and open source).
+At the bottom: the version of Aegis you have, **Having problems? Open log files** (opens the folder with Aegis's logs, to attach when you ask for help), **Report a problem…** (see [section 8](#report-a-problem)), and **Source code**, which opens the page where anyone can read how Aegis works (Aegis is free and open source). **Support Aegis**, next to "free and open source", opens a page where you can give to its development if you like; Aegis never asks anywhere else.
 
 **Options of each backup**
 

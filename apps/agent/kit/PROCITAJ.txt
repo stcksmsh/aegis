@@ -54,3 +54,5 @@ Ne brišite skriveni folder ".aegis" na ovom disku: u njemu su bekapi.
 
 Za stručnjake: bekapi su standardni restic repozitorijumi u .aegis/repo i
 .aegis/instances/<id>/repo. Može ih pročitati bilo koji restic 0.14 ili noviji.
+
+Napravljeno uz Aegis — besplatno na kostavukicevic.com/aegis

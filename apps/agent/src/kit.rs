@@ -9,7 +9,7 @@ use std::fs;
 use std::path::Path;
 
 /// Bump when the scripts or README change, so drives get the new version.
-pub const KIT_VERSION: u32 = 1;
+pub const KIT_VERSION: u32 = 2;
 pub const KIT_DIR: &str = "AEGIS-RESTORE";
 
 /// (file name, content, Windows line endings)
@@ -169,6 +169,27 @@ mod tests {
         // A kit from a newer Aegis is left alone.
         fs::write(kit.join("kit.json"), r#"{"kit_version": 99}"#).unwrap();
         assert!(!refresh(&root, None).unwrap());
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn readmes_end_with_made_with_line_and_reach_old_kits() {
+        let (_, readme, _) = TEXT_FILES[0];
+        assert!(readme.ends_with("\nMade with Aegis — free at kostavukicevic.com/aegis\n"));
+        let (_, procitaj) = LOCAL_READMES[0];
+        assert!(
+            procitaj.ends_with("\nNapravljeno uz Aegis — besplatno na kostavukicevic.com/aegis\n")
+        );
+
+        // Drives carrying the kit before the line was added get the new READMEs.
+        let base = std::env::temp_dir().join(format!("aegis-kit-v1-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let kit = base.join(KIT_DIR);
+        fs::create_dir_all(&kit).unwrap();
+        fs::write(kit.join("kit.json"), r#"{"kit_version": 1}"#).unwrap();
+        assert!(refresh(&base, None).unwrap());
+        let written = fs::read_to_string(kit.join("README.txt")).unwrap();
+        assert!(written.ends_with("Made with Aegis — free at kostavukicevic.com/aegis\r\n"));
         let _ = fs::remove_dir_all(&base);
     }
 }

@@ -276,6 +276,18 @@
   content: "!";
 }
 
+.done-row.pending .done-icon {
+  border: 2px solid var(--border-strong);
+}
+
+.done-row.pending .done-row-title {
+  color: var(--muted);
+}
+
+.done-row-text .btn {
+  align-self: flex-start;
+}
+
 .done-row.busy .done-icon {
   border: 3px solid var(--accent);
   border-right-color: var(--border-strong);

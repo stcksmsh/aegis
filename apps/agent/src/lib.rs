@@ -15,6 +15,7 @@ mod passphrase;
 mod recovery;
 mod restic;
 mod restore_only;
+mod restore_test;
 mod retention;
 mod sheet;
 mod state;
@@ -52,6 +53,8 @@ pub async fn run(kit_dir: Option<std::path::PathBuf>) -> anyhow::Result<()> {
     let listener = tokio::net::TcpListener::bind(API_ADDR)
         .await
         .with_context(|| format!("bind {}", API_ADDR))?;
+    // Only the agent owning the port may sweep: another one (the service) may be mid-check.
+    restore_test::sweep_leftovers(&std::env::temp_dir());
     let watcher = usb::build_watcher().context("init usb watcher")?;
     let usb_state = state.clone();
     tokio::spawn(async move {

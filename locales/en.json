@@ -431,5 +431,19 @@
   "first_backup_percent": "First backup · {{pct}}%",
   "you_can_close_this_window": "You can close this window.",
   "type_this_backup_s_passphrase": "Type the passphrase of the backup on this drive",
-  "continuing_passphrase_lead": "This drive has a backup made on another computer. Type its passphrase to continue that backup here."
+  "continuing_passphrase_lead": "This drive has a backup made on another computer. Type its passphrase to continue that backup here.",
+  "test_restore": "Test restore",
+  "testing_restore_body": "Getting a few files back from the drive to compare them with yours.",
+  "your_backup_works": "Your backup works",
+  "your_backup_works_body": "A few files came back from the drive exactly as they are on this computer.",
+  "restore_test_failed": "Files didn't come back right",
+  "restore_test_failed_body": "Some files didn't come back from the drive the way they were saved. Try again. If it happens again, back up to a different drive.",
+  "restore_check_failed_badge": "Check failed",
+  "check_restore_works": "Check that restore works",
+  "checking_restore": "Checking…",
+  "restore_works_checked": "Restore works · checked {{when}}",
+  "restore_check_nothing": "There are no files in this backup to check yet.",
+  "restore_check_changed": "Your files changed since the last backup, so there was nothing to compare. Back up, then check again.",
+  "restore_check_stopped": "The check stopped before it finished, for example because the drive was unplugged. Plug it in and try again.",
+  "restore_check_local": "This computer has no room to get the files back for the check. Free up some space on this computer, then try again."
 }

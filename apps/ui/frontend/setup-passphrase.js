@@ -148,7 +148,8 @@ function renderSaveStep(status) {
   renderFirstBackup(status);
 }
 
-// ✓ Drive prepared, then the first backup: starting, its progress, finished or failed.
+// ✓ Drive prepared, then the first backup: starting, its progress, finished or failed. Then the
+// check that its files come back: waiting, running, ✓ Your backup works, or a problem.
 function renderFirstBackup(status) {
   const row = (icon, title, ...body) => {
     const li = el("li", `done-row ${icon}`);
@@ -165,8 +166,9 @@ function renderFirstBackup(status) {
   const close = t("you_can_close_this_window");
   const id = pickedInstanceId;
   const run = lastRunOf({ drive_id: id }, status || {});
+  const checking = checkingRestore(id, status);
   let backup;
-  if ((status?.running_drive_ids || []).includes(id)) {
+  if ((status?.running_drive_ids || []).includes(id) && !checking) {
     const prog = status.backup_progress?.[id];
     if (prog?.total_files) {
       const pct = Math.round((prog.percent_done || 0) * 100);
@@ -186,12 +188,32 @@ function renderFirstBackup(status) {
   } else {
     backup = row("busy", t("first_backup"), el("span", "muted", `${t("backing_up_dots")} ${close}`));
   }
+  const rows = [prepared, backup];
+  const result = (status?.trusted_drives || []).find((d) => d.drive_id === id)?.restore_test;
+  if (checking) {
+    rows.push(row("busy", t("test_restore"), el("span", "muted", t("testing_restore_body"))));
+  } else if (result?.ok) {
+    rows.push(row("ok", t("test_restore"), el("span", "muted", t("your_backup_works_body"))), row("ok", t("your_backup_works")));
+  } else if (result) {
+    // Off while its request runs; on again once it settles, even if the row isn't rebuilt.
+    const again = button("btn secondary", t("try_again"), async () => {
+      again.disabled = true;
+      try {
+        await checkRestore(id, { passphrase: savePassphrase, say: false });
+      } finally {
+        again.disabled = false;
+      }
+    });
+    rows.push(row("failed", t("restore_test_failed"), el("span", "muted", t("restore_test_failed_body")), again));
+  } else if (!run && !saveStep.startError) {
+    rows.push(row("pending", t("test_restore")));
+  }
   const list = document.getElementById("done-progress");
   // Rebuilt only when something shown changed, so the refresh every 1.5 s doesn't flicker.
-  const shown = prepared.outerHTML + backup.outerHTML;
+  const shown = rows.map((r) => r.outerHTML).join("");
   if (list.dataset.shown !== shown) {
     list.dataset.shown = shown;
-    list.replaceChildren(prepared, backup);
+    list.replaceChildren(...rows);
   }
 }
 

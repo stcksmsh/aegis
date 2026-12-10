@@ -42,6 +42,8 @@ Setting up a backup takes four steps: **Drive**, **Folders**, **Passphrase**, **
    **Remember it on this computer** is ticked: backups then start by themselves when you plug in the drive. Untick it to type the passphrase every time (no automatic backups). You can change this later in **Settings**. Click **Set up this drive**.
 4. **Done.** Save your passphrase before you finish: click **Print…** to print the passphrase sheet or **Save as PDF…** to keep it as a file, or copy the words into a password manager. Keep it somewhere safe, never with the drive. Then tick **I have saved my passphrase** and click **Finish**. Meanwhile the first backup has already started; you can close the window, it keeps going. The first backup takes longest; later ones only copy what changed. How fast it goes depends mostly on the drive: a cheap USB stick writes about 10 MB per second (roughly 25 minutes for 15 GB), a USB SSD ten times faster.
 
+   When the first backup is done, **Test restore** gets a few of your files back from the drive and compares them with the ones on your computer. **Your backup works** means they came back exactly right. If they didn't, Aegis says so and offers **Try again**; if it happens again, use a different drive.
+
    If you continued a backup that was already on the drive, there is nothing to save: step 4 says what happens next. Click **Run first backup now** (or **Not now**).
 
 ## 3. Everyday use
@@ -55,7 +57,7 @@ Setting up a backup takes four steps: **Drive**, **Folders**, **Passphrase**, **
 - At the top right: **Add backup**, the ◐ button, which switches the look (match your computer, light, or dark), and the gear, which opens **Settings**.
 - Closing the window keeps Aegis running in the tray / menu bar so it can notice your drive. To stop it fully: tray icon → **Quit Aegis**.
 - Wait until the backup is done, then click **Eject drive** before unplugging.
-- The **⋯** button on a card has more: **Folders…** changes what is backed up (adding a folder starts a backup right away), **Rename** changes the name Aegis shows for that backup (the drive itself isn't renamed), **Save drive details** is explained in [section 5](#5-restoring-without-aegis), **Forget on this computer** in [section 6](#6-moving-backups-to-another-computer), **Delete from drive** in [section 4](#several-backups-on-one-drive).
+- The **⋯** button on a card has more: **Folders…** changes what is backed up (adding a folder starts a backup right away), **Rename** changes the name Aegis shows for that backup (the drive itself isn't renamed), **Check that restore works** gets a few files back from the drive and compares them with yours (the card then says when restore last worked, or shows **Check failed** with **Try again**), **Save drive details** is explained in [section 5](#5-restoring-without-aegis), **Forget on this computer** in [section 6](#6-moving-backups-to-another-computer), **Delete from drive** in [section 4](#several-backups-on-one-drive).
 - When an update is ready, a bar at the top offers **Install and restart**. Aegis never updates in the middle of a backup or restore.
 - Unplugged mid-backup? No harm. Older backups stay intact; the next backup picks up again.
 

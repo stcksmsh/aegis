@@ -455,6 +455,9 @@ async fn handle_removed(state: &SharedState, devnode: &Path) -> anyhow::Result<(
         if let Some(cancel) = guard.running_cancel_tokens.remove(id) {
             cancel.cancel();
         }
+        if let Some(cancel) = guard.restore_tests.remove(id) {
+            cancel.cancel();
+        }
         if guard.restore_drive_id.as_deref() == Some(id.as_str()) {
             guard.restore_drive_id = None;
             if let Some(cancel) = guard.restore_cancel_token.take() {

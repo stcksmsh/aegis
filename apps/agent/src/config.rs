@@ -54,9 +54,20 @@ pub struct TrustedDrive {
     /// Files per folder (keyed by source path) at the last backup, to notice folders that shrank.
     #[serde(default)]
     pub file_counts: HashMap<String, u64>,
+    /// Outcome of the last check that files come back from this backup (restore_test.rs).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub restore_test: Option<RestoreTest>,
     /// Fields written by a newer Aegis; kept as-is on save.
     #[serde(flatten)]
     pub extra: Map<String, Value>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RestoreTest {
+    /// When the check finished (epoch seconds).
+    pub epoch: u64,
+    /// True if every file compared came back exactly as it is on this computer.
+    pub ok: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -356,6 +367,26 @@ mod tests {
     }
 
     #[test]
+    fn restore_test_result_is_optional_and_round_trips() {
+        let mut v = serde_json::to_value(AgentConfig::default()).unwrap();
+        // Written before the field existed.
+        v["trusted_drives"]["d1"] = serde_json::json!({
+            "drive_id": "d1", "label": null, "repository_path": ".aegis/repo",
+            "repository_id": null, "last_seen_epoch": null
+        });
+        let mut cfg: AgentConfig = serde_json::from_value(v).unwrap();
+        assert_eq!(cfg.trusted_drives["d1"].restore_test, None);
+        let test = RestoreTest {
+            epoch: 1_796_720_400,
+            ok: false,
+        };
+        cfg.trusted_drives.get_mut("d1").unwrap().restore_test = Some(test);
+        let back: AgentConfig =
+            serde_json::from_value(serde_json::to_value(&cfg).unwrap()).unwrap();
+        assert_eq!(back.trusted_drives["d1"].restore_test, Some(test));
+    }
+
+    #[test]
     fn repository_path_for_unknown_drive() {
         let config = AgentConfig::default();
         assert_eq!(
@@ -379,6 +410,7 @@ mod tests {
                 last_backup_snapshot_id: None,
                 backup_sources: None,
                 file_counts: HashMap::new(),
+                restore_test: None,
                 extra: Map::new(),
             },
         );

@@ -1761,6 +1761,13 @@ async fn restore_snapshot(
         drop_empty();
     }
     result?;
+    // remove_dir only succeeds on an empty folder: the new folder got nothing.
+    if made_new && std::fs::remove_dir(&target).is_ok() {
+        return Err((
+            StatusCode::UNPROCESSABLE_ENTITY,
+            crate::i18n::t("nothing_was_restored"),
+        ));
+    }
     Ok(Json(RestoreResponse {
         status: "completed".to_string(),
         target_path: target.to_string_lossy().into_owned(),

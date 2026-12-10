@@ -269,8 +269,10 @@ everything. Either way, files land relative to the backed-up folders' common par
 are overwritten). Without it, send `new_folder`: the agent makes a new folder of that name on
 the Desktop (the home folder if there is no Desktop), or "name (2)", "name (3)", … if the name
 is taken, so it never restores into a folder that was already there. Characters a folder name
-can't have become `-`. If the restore fails or is stopped, the new folder is removed again
-while still empty. The response's `target_path` says where the files went.
+can't have become `-`, and a name Windows reserves (`CON`, `nul.txt`, `COM1`, …) gets `_`
+after its first part. If the restore fails or is stopped, the new folder is removed again
+while still empty; if it finishes but brought nothing back, the folder is removed and the
+request fails with `422`. The response's `target_path` says where the files went.
 
 Request:
 ```

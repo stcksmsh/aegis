@@ -29,7 +29,20 @@ pub(crate) fn folder_name(name: &str) -> Option<String> {
         .take(100)
         .collect();
     let name = name.trim_matches(|c: char| c == '.' || c.is_whitespace());
-    (!name.is_empty()).then(|| name.to_string())
+    if name.is_empty() {
+        return None;
+    }
+    // Windows refuses device names as the part before the first dot ("CON", "nul.txt", "COM1 .x").
+    let stem_len = name.find('.').unwrap_or(name.len());
+    let stem = name[..stem_len].trim_end().to_ascii_uppercase();
+    let reserved = matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || ((stem.starts_with("COM") || stem.starts_with("LPT"))
+            && stem.len() == 4
+            && matches!(stem.as_bytes()[3], b'1'..=b'9'));
+    Some(match reserved {
+        true => format!("{}_{}", &name[..stem_len], &name[stem_len..]),
+        false => name.to_string(),
+    })
 }
 
 /// Makes a new, empty folder `name` in `parent`, or "name (2)", "name (3)", … when that is
@@ -83,5 +96,11 @@ mod tests {
         assert_eq!(folder_name("../..").as_deref(), Some("-"));
         assert_eq!(folder_name(".."), None);
         assert_eq!(folder_name("   "), None);
+        assert_eq!(folder_name("CON").as_deref(), Some("CON_"));
+        assert_eq!(folder_name("nul.txt").as_deref(), Some("nul_.txt"));
+        assert_eq!(folder_name("Com7 .x").as_deref(), Some("Com7 _.x"));
+        assert_eq!(folder_name("lpt9").as_deref(), Some("lpt9_"));
+        assert_eq!(folder_name("COM0").as_deref(), Some("COM0"));
+        assert_eq!(folder_name("Console").as_deref(), Some("Console"));
     }
 }

@@ -146,7 +146,7 @@ function showView(id) {
   document.getElementById("home-btn").classList.toggle("hidden", ["dashboard", "setup", "drive-found"].includes(id));
   document.body.dataset.view = id;
   currentView = id;
-  if (id !== "restore") restoreOnlyId = restoreOnlyPass = null;
+  if (id !== "restore") [restoreOnlyId, restoreOnlyPass, restoreOpen] = [null, null, false];
   if (id !== "setup") leavePassphraseSteps();
   if (id === "setup") {
     fetchDevices();

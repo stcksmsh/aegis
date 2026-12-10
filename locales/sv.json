@@ -525,5 +525,6 @@
     "restore_n_files_one": "Återställ {{n}} fil",
     "restore_n_files_other": "Återställ {{n}} filer",
     "from_when": "från {{when}}",
-    "couldn_t_make_restore_folder": "Det gick inte att skapa en ny mapp på skrivbordet. Välj en annan mapp."
+    "couldn_t_make_restore_folder": "Det gick inte att skapa en ny mapp på skrivbordet. Välj en annan mapp.",
+    "nothing_was_restored": "Inget återställdes: säkerhetskopian har inga filer i det du valde."
 }

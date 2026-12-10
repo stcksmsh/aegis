@@ -21,6 +21,9 @@ let restorePicked = new Set();
 let restoreAsk = 0;
 // A folder the user chose, or null for a new folder on the Desktop.
 let restoreTarget = null;
+// Set false by showView when the user leaves Restore, so coming back reloads the versions and a
+// backup made meanwhile shows.
+let restoreOpen = false;
 const RESTORE_FIRST = 5;
 
 const restoreEl = (id) => document.getElementById(id);
@@ -58,7 +61,12 @@ function syncRestore(status) {
   restoreEl("restore-title").textContent = name ? t("restore_from", { name }) : t("restore_files");
   if (currentView !== "restore") return;
   const id = here ? want : "";
-  if (id === restoreDrive) return;
+  const reopened = !restoreOpen;
+  restoreOpen = true;
+  if (id === restoreDrive) {
+    if (id && reopened) loadVersions(id);
+    return;
+  }
   const target = restoreTarget;
   resetRestore();
   restoreTarget = target;
@@ -67,9 +75,14 @@ function syncRestore(status) {
   renderRestore();
 }
 
+// Keeps the version picked (and what was picked in it) when it is still there; otherwise the
+// latest. A list already shown stays while the new one loads.
 async function loadVersions(id) {
-  restoreVersions = null;
-  renderVersions();
+  const keep = restoreVersion;
+  if (!restoreVersions) {
+    restoreVersions = null;
+    renderVersions();
+  }
   let result = null;
   try {
     result = await postWithPassphrase("/snapshots", { drive_id: id }, t("enter_your_passphrase_to_see_y"));
@@ -84,8 +97,11 @@ async function loadVersions(id) {
   }
   const { snapshots } = await result.res.json();
   restoreVersions = (snapshots || []).sort((a, b) => (b.time || "").localeCompare(a.time || ""));
-  if (restoreVersions.length) pickVersion(restoreVersions[0].id);
-  else renderVersions();
+  if (restoreVersions.some((s) => s.id === keep)) return renderVersions();
+  if (restoreVersions.length) return pickVersion(restoreVersions[0].id);
+  restoreVersion = null;
+  clearPicked();
+  renderRestore();
 }
 
 function renderRestore() {

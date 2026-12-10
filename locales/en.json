@@ -456,5 +456,6 @@
   "restore_n_files_one": "Restore {{n}} file",
   "restore_n_files_other": "Restore {{n}} files",
   "from_when": "from {{when}}",
-  "couldn_t_make_restore_folder": "Couldn't make a new folder on your Desktop. Choose another folder."
+  "couldn_t_make_restore_folder": "Couldn't make a new folder on your Desktop. Choose another folder.",
+  "nothing_was_restored": "Nothing was restored: the backup has no files in what you picked."
 }

@@ -191,7 +191,12 @@ pub(crate) fn flatten(json: &str) -> HashMap<String, String> {
 
 /// Text for `key` in the current language, with `{{name}}` filled from `args`.
 pub fn tr(key: &str, args: &[(&str, &str)]) -> String {
-    let mut s = catalog(language())
+    tr_in(language(), key, args)
+}
+
+/// `tr` in the language `lang` rather than the current one.
+pub fn tr_in(lang: &str, key: &str, args: &[(&str, &str)]) -> String {
+    let mut s = catalog(lang)
         .get(key)
         .cloned()
         .unwrap_or_else(|| key.to_string());

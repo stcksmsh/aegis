@@ -1,4 +1,4 @@
-# State 2026-12-10 (S11a-S13 merged; 1.1.0-beta.1 for owner tests)
+# State 2026-12-10 night (beta.2 bumped, untagged; #52 merge-ready)
 
 ## Goal
 Aegis 1.1.0: UI/flow redesign + trust features + bug reporting + Microsoft Store build. Plan: docs/PLAN-1.1.md (slices S1-S15). Mockups (owner-approved): .claude/tmp/mockups/*.dc.html in the main checkout (from aegis-mockups.zip).
@@ -8,7 +8,8 @@ Aegis 1.1.0: UI/flow redesign + trust features + bug reporting + Microsoft Store
 - Plan docs: PR #12 (413bada). S2 tokens-light: PR #13 (9ddfcc6). S1 ui-gallery: PR #14 (fedaac2). internal-disks: PR #15 (bb5a9a4), owner Windows check of `internal` still open. lastrun-id: PR #17 (5eb26a9). S3 home-cards: PR #16 (e3eec5b). demo-home: PR #18 (e52abcd). S4a setup-drive-first: PR #19 (9ad7913). demo-setup: PR #20 (4efa91d). S4b drive-found: PR #21 (213e88c). setup-sizes: PR #22 (3cd78c8). S5a passphrase-step: PR #23 (b7dea2e). Weblate conflict fix: PR #25 (091fb02). S5b save-pdf: PR #24 (087d741). Pause state: PR #26 (e367928). S6 test-restore: PR #27 (bc7cf71). Weblate et: PR #29 (8d6be59). S7 restore redesign: PR #31 (1fceba2). Win unzip fix: PR #33. S7b restore polish: PR #32 (8a34c64). S8a per-backup options + app-wide Settings: PR #35 (b60a7ea). S8b card ⋯ menu dialogs, Advanced removed: PR #36 (f5ee1f9). S9a recovery + change passphrase agent routes: PR #38 (f2f48b4). S9b recovery + change passphrase screens: PR #40 (d798fd9). S10 cleanup hold after a mass change: PR #42 (c4aca2c). S9c nicer sheet (logo, QR, English lines): PR #43 (914067c). S11a plain errors, per-backup last result, Stop: PR #45 (b4a3caa). S11b tray states, window only when needed, removal text: PR #46 (e73297d). S12 report a problem: PR #47 (808a02a). S13 "Made with Aegis" kit line, Support Aegis link, FUNDING.yml: PR #48 (8c7977b). 1.1.0-beta.1: PR #49 (97f64dc), tag v1.1.0-beta.1 released (prerelease). S14 Microsoft Store MSIX (store feature, StartupTask, ci.yml Store package job, release.yml msix job; owner-approved gate change): PR #50 (16e3434). 1.1.0-beta.2 bump: this PR.
 
 ## In flight
-- 1.1.0-beta.2 prerelease (tag after this PR merges): adds the Store package. Windows MSI needs a numeric version: tauri.conf.json bundle.windows.wix.version = "1.1.0.2"; remove it for v1.1.0. MSIX version is X.Y.Z.0, so only one of beta/final of a version can go to the Store: upload 1.1.0 final.
+- continue-last-backup: PR #52, claude/slice-continue-last-backup @ae2e9a2, merge-ready (see Waiting on owner).
+- 1.1.0-beta.2 prerelease (version bumped in #51; not tagged: tag after #52 merges): adds the Store package. Windows MSI needs a numeric version: tauri.conf.json bundle.windows.wix.version = "1.1.0.2"; remove it for v1.1.0. MSIX version is X.Y.Z.0, so only one of beta/final of a version can go to the Store: upload 1.1.0 final.
 
 ## Next
 1. Release gate (owner 2026-12-10): beta.1 -> owner installs on this Linux laptop (aegis .deb 1.0.0 installed, not running) and re-adds the USB stick -> owner tests real Windows + Mac -> a non-technical person tries it unaided -> blocking fixes in beta.2 -> owner look-over and "go" -> coordinator bumps version, writes CHANGELOG, tags v1.1.0. S14 (MSIX) runs in parallel. 1.0 users on the "security" policy don't auto-update to 1.1 (by design).
@@ -27,6 +28,7 @@ Aegis 1.1.0: UI/flow redesign + trust features + bug reporting + Microsoft Store
    - Carried over: kit README languages in kit.rs + i18n.rs; 2-partition Windows stick 2nd letter waits 3 s.
 
 ## Waiting on owner
+- ACTION: merge #52 (continued backup keeps last backup time + folders; fixes beta.1 "Never" + lost folders). Merge-ready at ae2e9a2: verify ok, review minor, CI 18/18 green, has master, marked ready. Open minors: upgrading configs with epoch set but snapshot id None get one extra restore check after their next backup (harmless, once); hostname match is exact (macOS `Foo` vs `Foo.local` = other computer); setup_drive wiring of newest_snapshot_epoch tested via helper only. Then tag beta.2.
 - Beta tests: install beta.1 here, re-add the USB stick (S11a builder tests reset ~/.config/aegis/config.json on 2026-12-10; guard now merged), then real Windows + Mac: Save as PDF / Print, plug-in timing, tray icon, Report a problem. Open minor: a save started while the previous hidden window is closing may say "Couldn't save" (sheet_print.rs:210).
 - Find a non-technical tester.
 - Optional: Gmail signature with the logo for support.aegis@; PublisherDisplayName change (tell the coordinator).

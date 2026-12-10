@@ -97,7 +97,7 @@ the state has no fixture for, or the "Can't connect to Aegis" banner is showing.
 | `restore-pick-search.png` | Pick files: two files in Documents ticked and Documents half-ticked, "Restore 2 files", the search "scan" narrowing the list with its note about opened folders only, and a folder the user chose with "Use a new folder on the Desktop" offered |
 | `restore-no-drive.png` | Restore with the drive gone: the hint to plug it in, no versions listed, "Restore everything" disabled |
 | `restore-running.png` | Restore everything, running: the wait screen with its message and Stop |
-| `restore-short-window.png` | Restore with the plug-in hint in a 900×640 window: all three columns at least 300 px tall with full rounded borders, the page scrolls past them, the bar flush with the window bottom |
+| `restore-short-window.png` | Restore with the plug-in hint in a 900×540 window, shorter than the screen needs (fails unless the page scrolls): all three columns at least 300 px tall with full rounded borders, the bar flush with the window bottom |
 | `settings.png` | Settings |
 | `home-sr.png` | Home (up to date) in Serbian |
 | `home-sr-800x600.png` | Home (up to date) in Serbian in an 800×600 window |

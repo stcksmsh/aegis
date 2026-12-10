@@ -50,10 +50,10 @@ module.exports = ({ reachSaveStep, savedBoxFits, sheetApi, textIs, i18n, restore
       },
     },
     {
-      // A short window with the plug-in hint above the columns: the columns keep their height, the
-      // screen scrolls, and the bar stays flush with the window bottom.
+      // A window too short for the screen (the plug-in hint takes room too): the columns keep their
+      // height, the screen scrolls, and the bar stays flush with the window bottom.
       name: "restore-short-window",
-      size: [900, 640],
+      size: [900, 540],
       inApp,
       api: (f) =>
         restoreApi(f, {
@@ -69,7 +69,8 @@ module.exports = ({ reachSaveStep, savedBoxFits, sheetApi, textIs, i18n, restore
           () => {
             const cols = [...document.querySelectorAll(".restore-col")];
             const bar = document.querySelector(".restore-bar").getBoundingClientRect();
-            return cols.length === 3 && cols.every((c) => c.getBoundingClientRect().height >= 299) && Math.round(bar.bottom) === window.innerHeight;
+            const app = document.getElementById("app");
+            return app.scrollHeight > app.clientHeight && cols.length === 3 && cols.every((c) => c.getBoundingClientRect().height >= 299) && Math.round(bar.bottom) === window.innerHeight;
           },
           { timeout: 5000 },
         );

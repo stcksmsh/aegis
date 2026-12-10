@@ -8,7 +8,7 @@ Aegis 1.1.0: UI/flow redesign + trust features + bug reporting + Microsoft Store
 - Plan docs: PR #12 (413bada). S2 tokens-light: PR #13 (9ddfcc6). S1 ui-gallery: PR #14 (fedaac2). internal-disks: PR #15 (bb5a9a4), owner Windows check of `internal` still open. lastrun-id: PR #17 (5eb26a9). S3 home-cards: PR #16 (e3eec5b). demo-home: PR #18 (e52abcd). S4a setup-drive-first: PR #19 (9ad7913). demo-setup: PR #20 (4efa91d). S4b drive-found: PR #21 (213e88c). setup-sizes: PR #22 (3cd78c8). S5a passphrase-step: PR #23 (b7dea2e). Weblate conflict fix: PR #25 (091fb02). S5b save-pdf: PR #24 (087d741). Pause state: PR #26 (e367928). S6 test-restore: PR #27 (bc7cf71). Weblate et: PR #29 (8d6be59). S7 restore redesign: PR #31 (1fceba2).
 
 ## In flight
-- S7b restore polish (demo record.js, gallery README, short-window CSS): claude/slice-restore-polish, builder (sonnet). Brief .claude/tmp/coord/brief-s7b.md.
+- S7b restore polish (demo record.js, gallery README, short-window CSS): claude/slice-restore-polish, builder (sonnet), PR #32 verify ok + review clean at d2e8123; waits for #33. unzip fix: claude/slice-fetch-restic-unzip PR #33, verify ok 29cd4e6, in review.
 
 ## Next
 1. S7b (in flight), then S8 (S8 adds the card-menu entry for the blank-line sheet).
@@ -21,6 +21,7 @@ Aegis 1.1.0: UI/flow redesign + trust features + bug reporting + Microsoft Store
 - Owner made GitHub Sponsors 2026-12-07 (S13). Later: S14 Partner Center identity values.
 
 ## Decisions
+- Owner 2026-12-10: approved gate change to scripts/fetch-restic.sh (PR #33): fall back to Windows System32 tar.exe when a runner lacks unzip (Windows E2E failed on PR #32).
 - Owner 2026-12-10: resume 1.1 now (S7 on); email setup later.
 - Owner 2026-12-10: support email for S12 = support.aegis@kostavukicevic.com (shared domain, so aegis-specific). DNS for kostavukicevic.com is on Cloudflare.
 - Owner 2026-12-08: resume 1.1; don't hog disk/CPU/RAM. Applied: one builder at a time; builders share CARGO_TARGET_DIR=<main>/target, CARGO_BUILD_JOBS=6, nice; no local e2e/cross builds (CI does them); `cargo clean` worktree targets after merge.
@@ -50,7 +51,6 @@ Aegis 1.1.0: UI/flow redesign + trust features + bug reporting + Microsoft Store
 - S11 open (agent has one global last_run): 'Up to date' badge has no age limit; a failed run's problem state is lost when another backup runs; 'running too long' banner measures whichever run wrote last.
 - No API to cancel a running backup (only /restore/cancel). Candidate for S11.
 - Weblate PRs: merge with `gh pr merge --merge`, never squash. Weblate conflict 2026-12-07: our slices edit sv.json/sr.json directly, so Weblate's rebase can conflict. Fix: fetch https://hosted.weblate.org/git/aegis/app/ master, replay its commits on a branch, PR (#25), then Weblate 'Discard local changes' (NOT 'Reset and reapply': rewrites old DB values). Weblate API token in env WEBLATE_TOKEN (.claude/settings.local.json); Weblate set to rebase, push on commit, 1 h. language_name has a translator explanation (2026-12-07). Weblate translates language_name literally: check it.
-- Release: release.yml checks tauri.conf version == tag; [security] from tag message. Feeds are assets on track-* releases.
 - Demo/screens: scripts/demo/make-demo.sh installs puppeteer-core@23 into $DEMO_DIR/node; record.js drives file:// frontend with /usr/bin/google-chrome.
 - Frontend theming today: :root dark default, :root[data-theme="light"] set by app.js; font Fira Sans stack.
 - Gate change in a slice: put the gate path in Scope In AND "## Gate files", else verify fails scope. Apply it via gh api contents PUT on the branch.

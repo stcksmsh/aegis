@@ -38,6 +38,9 @@ Aegis follows SemVer:
   that reads and writes repo version 2 without migrating it.
 - Snapshots record the computer's name as host; cleanup only prunes this computer's snapshots,
   grouped by host + folders. **(tested with two hosts)**
+- A recovery passphrase and a changed passphrase (1.1) are ordinary restic keys inside the
+  repository: the drive format does not change and older versions open the backup with any
+  passphrase that has a key. **(tested on the format 2 fixture)**
 
 ## Agent config
 
@@ -56,6 +59,9 @@ Aegis follows SemVer:
   every backup; the per-backup options stay in the file untouched. Back on 1.1, each backup has
   the options it had before the downgrade: changes made meanwhile in the older version, and
   backups it set up, start from the defaults. **(tested)**
+- `trusted_drives.<id>.recovery_key_id` (1.1, optional): the restic key of the recovery
+  passphrase this computer made, so the next one replaces it and a passphrase change keeps it.
+  Older versions keep it untouched.
 
 ## Restore kit on the drive
 

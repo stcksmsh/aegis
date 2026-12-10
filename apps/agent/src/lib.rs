@@ -8,6 +8,7 @@ mod drive;
 pub mod i18n;
 mod ipc;
 mod keychain;
+mod keys;
 mod kit;
 mod logging;
 mod notifications;

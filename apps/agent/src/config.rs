@@ -60,6 +60,10 @@ pub struct TrustedDrive {
     /// What and how this backup saves (config v2; v1 had one set for the whole computer).
     #[serde(default)]
     pub options: BackupOptions,
+    /// Key of the recovery passphrase made on this computer (1.1), replaced by the next one.
+    /// A recovery passphrase made on another computer has a key unknown here.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recovery_key_id: Option<String>,
     /// Fields written by a newer Aegis; kept as-is on save.
     #[serde(flatten)]
     pub extra: Map<String, Value>,
@@ -542,6 +546,7 @@ mod tests {
                 file_counts: HashMap::new(),
                 restore_test: None,
                 options: BackupOptions::default(),
+                recovery_key_id: None,
                 extra: Map::new(),
             },
         );

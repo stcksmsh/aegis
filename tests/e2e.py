@@ -281,6 +281,51 @@ def main():
     again = call("POST", "/drives/setup", {**other, "label": "E2E again", "passphrase": PASS})
     assert again["drive_id"] == drive_id, again
 
+    def opens(passphrase):
+        assert call("POST", "/snapshots", {"drive_id": drive_id, "passphrase": passphrase})["snapshots"]
+
+    def refused(passphrase):
+        res = call("POST", "/snapshots", {"drive_id": drive_id, "passphrase": passphrase},
+                   expect=400)
+        assert "Wrong passphrase" in str(res), res
+
+    step("recovery passphrase, then get files back with it")
+    rec = call("POST", "/drives/recovery-passphrase", {"drive_id": drive_id, "passphrase": PASS})
+    recovery = rec["passphrase"]
+    assert len(recovery.split(" ")) == 4 and rec["replaced"] is False, rec["replaced"]
+    assert recovery not in json.dumps(call("GET", "/status")), "never stored or shown again"
+    assert next(d for d in call("GET", "/status")["trusted_drives"]
+                if d["drive_id"] == drive_id)["recovery_passphrase"] is True
+    t_rec = os.path.join(work, "WithRecovery")
+    call("POST", "/restore", {"drive_id": drive_id, "snapshot_id": snap, "target_path": t_rec,
+                              "include_paths": [plain["path"]], "passphrase": recovery})
+    with open(os.path.join(t_rec, "Docs", "a.txt"), "rb") as f:
+        assert f.read() == b"hello"
+
+    step("change passphrase")
+    new = PASS + "-changed"
+    same = call("POST", "/drives/change-passphrase",
+                {"drive_id": drive_id, "passphrase": PASS, "new_passphrase": PASS}, expect=400)
+    assert same == "same_passphrase", same
+    wrong = call("POST", "/drives/change-passphrase",
+                 {"drive_id": drive_id, "passphrase": "not-the-passphrase", "new_passphrase": new},
+                 expect=400)
+    assert "Wrong passphrase" in str(wrong), wrong
+    opens(PASS)  # a refused change changes nothing
+    res = call("POST", "/drives/change-passphrase",
+               {"drive_id": drive_id, "passphrase": PASS, "new_passphrase": new})
+    assert res == {"recovery_kept": False}, res
+    refused(PASS)  # the old passphrase no longer opens the backup
+    opens(new)
+    opens(recovery)  # the recovery passphrase survives a change
+
+    step("a new recovery passphrase replaces this computer's earlier one")
+    rec2 = call("POST", "/drives/recovery-passphrase", {"drive_id": drive_id, "passphrase": new})
+    assert rec2["replaced"] is True and rec2["passphrase"] != recovery
+    refused(recovery)
+    opens(rec2["passphrase"])
+    opens(new)
+
     if eject:
         step("eject")
         call("POST", "/drives/eject", {"mount_path": mount})

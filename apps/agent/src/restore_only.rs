@@ -49,6 +49,7 @@ pub(crate) async fn open(
             remember_passphrase: false,
             ..Default::default()
         },
+        recovery_key_id: None,
         extra: Default::default(),
     };
     guard.config.restore_drives.insert(id.clone(), entry);

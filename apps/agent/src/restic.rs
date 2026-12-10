@@ -2,7 +2,7 @@ use anyhow::{anyhow, Context};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use tokio::io::{AsyncBufReadExt, AsyncReadExt, BufReader};
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, error, info};
@@ -84,6 +84,12 @@ pub(crate) struct ResticStatusLine {
     #[serde(default)]
     bytes_done: Option<u64>,
     current_file: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct ResticKey {
+    id: String,
+    current: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -305,6 +311,10 @@ impl Restic {
         if status.code() == Some(3) && summary.snapshot_id.is_some() {
             summary.incomplete = true;
             return Ok(summary);
+        }
+        // Exit code 12: the passphrase opens no key (e.g. it was changed on another computer).
+        if status.code() == Some(12) {
+            return Err(anyhow!(WRONG_PASSPHRASE));
         }
         if !status.success() {
             return Err(anyhow!(
@@ -562,11 +572,120 @@ impl Restic {
         restore_subfolder(paths).unwrap_or_else(|| "/".to_string())
     }
 
+    /// Id of the key `passphrase` opens, and the ids of all keys of the backup.
+    pub async fn keys(
+        &self,
+        repo: &Path,
+        passphrase: &str,
+    ) -> anyhow::Result<(String, Vec<String>)> {
+        let output = self
+            .run_capture(
+                repo,
+                passphrase,
+                &["key".to_string(), "list".to_string(), "--json".to_string()],
+            )
+            .await?;
+        let keys: Vec<ResticKey> =
+            serde_json::from_slice(&output.stdout).context("parse key list")?;
+        let current = keys
+            .iter()
+            .find(|k| k.current)
+            .map(|k| k.id.clone())
+            .context("no current key")?;
+        Ok((current, keys.into_iter().map(|k| k.id).collect()))
+    }
+
+    /// Adds `new_passphrase` as another key of the backup `passphrase` opens. restic reads the
+    /// new one from stdin when stdin is not a terminal: a pipe, so it is never in argv or a file.
+    pub async fn add_key(
+        &self,
+        repo: &Path,
+        passphrase: &str,
+        new_passphrase: &str,
+    ) -> anyhow::Result<()> {
+        self.run_capture_input(
+            repo,
+            passphrase,
+            &["key".to_string(), "add".to_string()],
+            Some(new_passphrase),
+        )
+        .await?;
+        Ok(())
+    }
+
+    pub async fn remove_key(&self, repo: &Path, passphrase: &str, id: &str) -> anyhow::Result<()> {
+        check_snapshot_id(id)?;
+        self.run_capture(
+            repo,
+            passphrase,
+            &["key".to_string(), "remove".to_string(), id.to_string()],
+        )
+        .await?;
+        Ok(())
+    }
+
+    /// Makes `new` open the backup instead of `current`: add `new`, check it opens the backup,
+    /// run `after_verify` (e.g. update the keychain), and only then remove the key `current`
+    /// opened. That key stays if it is `recovery_id`. A failure at any step leaves `current`
+    /// working. Returns true if `current` was the recovery passphrase (kept).
+    pub async fn change_passphrase(
+        &self,
+        repo: &Path,
+        current: &str,
+        new: &str,
+        recovery_id: Option<&str>,
+        after_verify: impl FnOnce() -> anyhow::Result<()>,
+    ) -> anyhow::Result<bool> {
+        let (old_id, _) = self.keys(repo, current).await?;
+        self.add_key(repo, current, new).await?;
+        let (new_id, _) = self.keys(repo, new).await?;
+        if new_id == old_id {
+            return Err(anyhow!("new passphrase opens the old key"));
+        }
+        after_verify()?;
+        let keep = recovery_id == Some(old_id.as_str());
+        if !keep {
+            self.remove_key(repo, new, &old_id).await?;
+        }
+        Ok(keep)
+    }
+
+    /// Adds `recovery` as a key of the backup `passphrase` opens and checks it opens the
+    /// backup; then removes `previous` (this computer's earlier recovery key), if it is still
+    /// there. Returns the new key's id and whether `previous` was removed.
+    pub async fn replace_recovery(
+        &self,
+        repo: &Path,
+        passphrase: &str,
+        recovery: &str,
+        previous: Option<&str>,
+    ) -> anyhow::Result<(String, bool)> {
+        self.add_key(repo, passphrase, recovery).await?;
+        let (new_id, all) = self.keys(repo, recovery).await?;
+        let Some(previous) = previous.filter(|p| *p != new_id && all.iter().any(|id| id == p))
+        else {
+            return Ok((new_id, false));
+        };
+        self.remove_key(repo, recovery, previous).await?;
+        Ok((new_id, true))
+    }
+
     async fn run_capture(
         &self,
         repo: &Path,
         passphrase: &str,
         args: &[String],
+    ) -> anyhow::Result<std::process::Output> {
+        self.run_capture_input(repo, passphrase, args, None).await
+    }
+
+    /// `input` goes to restic's stdin (then closed); without it stdin is empty.
+    async fn run_capture_input(
+        &self,
+        repo: &Path,
+        passphrase: &str,
+        args: &[String],
+        input: Option<&str>,
     ) -> anyhow::Result<std::process::Output> {
         let mut command = crate::command(&self.binary);
         command
@@ -576,10 +695,20 @@ impl Restic {
             // Passphrase is provided via env to avoid CLI args and logs.
             .env("RESTIC_PASSWORD", passphrase)
             .env("RESTIC_PROGRESS_FPS", "0")
-            .stdin(Stdio::null())
+            .stdin(if input.is_some() {
+                Stdio::piped()
+            } else {
+                Stdio::null()
+            })
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
-        let child = command.spawn().context("spawn restic")?;
+        let mut child = command.spawn().context("spawn restic")?;
+        if let (Some(input), Some(mut stdin)) = (input, child.stdin.take()) {
+            stdin
+                .write_all(input.as_bytes())
+                .await
+                .context("write to restic")?;
+        }
         let output = child.wait_with_output().await?;
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr);
@@ -894,5 +1023,157 @@ mod tests {
         assert_eq!(count("laptop"), 1);
         assert_eq!(count("office"), 2);
         let _ = std::fs::remove_dir_all(&work);
+    }
+
+    /// A fresh backup opened by `pass`, in its own folder.
+    async fn key_test_repo(name: &str, pass: &str) -> Option<(Restic, PathBuf)> {
+        let Some(restic) = Restic::for_test("laptop") else {
+            eprintln!("skipping: no restic binary (run scripts/fetch-restic.sh)");
+            return None;
+        };
+        let repo = std::env::temp_dir().join(format!("aegis-keys-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&repo);
+        restic.init_repo(&repo, pass).await.unwrap();
+        Some((restic, repo))
+    }
+
+    async fn opens(restic: &Restic, repo: &Path, pass: &str) -> bool {
+        match restic.keys(repo, pass).await {
+            Ok(_) => true,
+            Err(e) if e.to_string() == WRONG_PASSPHRASE => false,
+            Err(e) => panic!("{e:#}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn change_adds_verifies_then_removes_and_a_failed_check_removes_nothing() {
+        let Some((restic, repo)) = key_test_repo("change", "old everyday").await else {
+            return;
+        };
+        // restic takes only the first line as the new key, so "two\nlines" can't open it.
+        let mut ran = false;
+        let err = restic
+            .change_passphrase(&repo, "old everyday", "two\nlines", None, || {
+                ran = true;
+                Ok(())
+            })
+            .await;
+        assert!(err.is_err());
+        assert!(!ran, "nothing runs after a failed check");
+        assert!(opens(&restic, &repo, "old everyday").await);
+
+        // Failing after the check (the keychain) still removes nothing.
+        let err = restic
+            .change_passphrase(&repo, "old everyday", "new everyday", None, || {
+                Err(anyhow!("keychain"))
+            })
+            .await;
+        assert!(err.is_err());
+        assert!(opens(&restic, &repo, "old everyday").await);
+        assert!(opens(&restic, &repo, "new everyday").await);
+
+        let kept = restic
+            .change_passphrase(&repo, "old everyday", "newer everyday", None, || Ok(()))
+            .await
+            .unwrap();
+        assert!(!kept);
+        assert!(!opens(&restic, &repo, "old everyday").await);
+        assert!(opens(&restic, &repo, "newer everyday").await);
+
+        // Another computer still remembers the old one: its backup says the passphrase is
+        // wrong, so the plug-in backup forgets it and asks (usb.rs).
+        let (tx, rx) = mpsc::channel(1);
+        drop(rx);
+        let src = repo.with_extension("src");
+        std::fs::create_dir_all(&src).unwrap();
+        let err = restic
+            .backup_with_progress(
+                &repo,
+                "old everyday",
+                std::slice::from_ref(&src),
+                &[],
+                &[],
+                tx,
+                CancellationToken::new(),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(err.to_string(), WRONG_PASSPHRASE);
+        let _ = std::fs::remove_dir_all(&src);
+        let _ = std::fs::remove_dir_all(&repo);
+    }
+
+    #[tokio::test]
+    async fn change_never_removes_the_recovery_key() {
+        let Some((restic, repo)) = key_test_repo("keep", "everyday one").await else {
+            return;
+        };
+        let (recovery_id, _) = restic
+            .replace_recovery(&repo, "everyday one", "recovery words", None)
+            .await
+            .unwrap();
+        // The recovery passphrase typed as the current one: kept, the new one added.
+        let kept = restic
+            .change_passphrase(
+                &repo,
+                "recovery words",
+                "everyday two",
+                Some(&recovery_id),
+                || Ok(()),
+            )
+            .await
+            .unwrap();
+        assert!(kept);
+        assert!(opens(&restic, &repo, "recovery words").await);
+        assert!(opens(&restic, &repo, "everyday two").await);
+        // The everyday passphrase changed: the recovery one still opens the backup.
+        restic
+            .change_passphrase(
+                &repo,
+                "everyday two",
+                "everyday three",
+                Some(&recovery_id),
+                || Ok(()),
+            )
+            .await
+            .unwrap();
+        assert!(!opens(&restic, &repo, "everyday two").await);
+        assert!(opens(&restic, &repo, "everyday three").await);
+        assert!(opens(&restic, &repo, "recovery words").await);
+        let _ = std::fs::remove_dir_all(&repo);
+    }
+
+    #[tokio::test]
+    async fn new_recovery_replaces_only_this_computers_recovery_key() {
+        let Some((restic, repo)) = key_test_repo("recovery", "everyday").await else {
+            return;
+        };
+        let (mine, replaced) = restic
+            .replace_recovery(&repo, "everyday", "recovery one", None)
+            .await
+            .unwrap();
+        assert!(!replaced);
+        // Another computer's recovery key: unknown here.
+        restic
+            .replace_recovery(&repo, "everyday", "their recovery", None)
+            .await
+            .unwrap();
+        let (newer, replaced) = restic
+            .replace_recovery(&repo, "everyday", "recovery two", Some(&mine))
+            .await
+            .unwrap();
+        assert!(replaced);
+        assert_ne!(newer, mine);
+        assert!(!opens(&restic, &repo, "recovery one").await);
+        assert!(opens(&restic, &repo, "recovery two").await);
+        assert!(opens(&restic, &repo, "their recovery").await);
+        assert!(opens(&restic, &repo, "everyday").await);
+        // The earlier key is already gone: nothing to replace, no error.
+        let (_, replaced) = restic
+            .replace_recovery(&repo, "everyday", "recovery three", Some(&mine))
+            .await
+            .unwrap();
+        assert!(!replaced);
+        let _ = std::fs::remove_dir_all(&repo);
     }
 }

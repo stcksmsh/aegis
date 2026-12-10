@@ -57,6 +57,8 @@ struct TrustedDriveSummary {
     #[serde(skip_serializing_if = "Option::is_none")]
     restore_test: Option<RestoreTest>,
     options: BackupOptions,
+    /// This computer made a recovery passphrase for it; a new one replaces it.
+    recovery_passphrase: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -371,7 +373,7 @@ impl Drop for BusyGuard {
     }
 }
 
-fn updating() -> (StatusCode, String) {
+pub(crate) fn updating() -> (StatusCode, String) {
     (
         StatusCode::SERVICE_UNAVAILABLE,
         crate::i18n::t("aegis_is_installing_an_update"),
@@ -600,6 +602,14 @@ pub async fn serve(listener: tokio::net::TcpListener, state: SharedState) -> any
         .route("/v1/drives/delete-backup", post(delete_backup))
         .route("/v1/drives/update", post(update_drive))
         .route("/v1/drives/passphrase-sheet", post(passphrase_sheet))
+        .route(
+            "/v1/drives/recovery-passphrase",
+            post(crate::keys::recovery_passphrase),
+        )
+        .route(
+            "/v1/drives/change-passphrase",
+            post(crate::keys::change_passphrase),
+        )
         .route("/v1/passphrase-suggestion", post(suggest_passphrase))
         .route("/v1/maintenance", post(maintenance))
         .route("/v1/source-code", post(open_source_code))
@@ -755,6 +765,7 @@ async fn get_status(State(state): State<SharedState>) -> Json<StatusResponse> {
                 backup_sources,
                 restore_test: d.restore_test,
                 options: d.options.clone(),
+                recovery_passphrase: d.recovery_key_id.is_some(),
             }
         })
         .collect();
@@ -1085,6 +1096,7 @@ async fn setup_drive(
             .unwrap_or_default(),
         restore_test: known.as_ref().and_then(|k| k.restore_test),
         options,
+        recovery_key_id: known.as_ref().and_then(|k| k.recovery_key_id.clone()),
         extra: known.map(|k| k.extra).unwrap_or_default(),
     };
     guard
@@ -1604,7 +1616,7 @@ fn being_checked() -> (StatusCode, String) {
     )
 }
 
-fn in_use() -> (StatusCode, String) {
+pub(crate) fn in_use() -> (StatusCode, String) {
     (
         StatusCode::CONFLICT,
         crate::i18n::t("wait_until_this_backup_s_backu"),
@@ -2128,7 +2140,7 @@ async fn eject_drive(
     }))
 }
 
-async fn ensure_mounted_drive(
+pub(crate) async fn ensure_mounted_drive(
     state: &SharedState,
     drive_id: &str,
 ) -> Result<String, (StatusCode, String)> {
@@ -2181,7 +2193,7 @@ async fn ensure_mounted_drive(
 }
 
 /// User-facing error for a failed restic call: wrong passphrase is surfaced, rest gets `fallback`.
-fn restic_err(err: anyhow::Error, fallback: &str) -> (StatusCode, String) {
+pub(crate) fn restic_err(err: anyhow::Error, fallback: &str) -> (StatusCode, String) {
     error!("restic call failed: {:#}", err);
     let msg = err.to_string();
     if msg == crate::restic::WRONG_PASSPHRASE {
@@ -2191,7 +2203,7 @@ fn restic_err(err: anyhow::Error, fallback: &str) -> (StatusCode, String) {
     }
 }
 
-fn resolve_passphrase(
+pub(crate) fn resolve_passphrase(
     config: &crate::config::AgentConfig,
     drive_id: &str,
     provided: Option<String>,

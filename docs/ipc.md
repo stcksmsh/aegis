@@ -394,6 +394,51 @@ always with the blank line.
 Request: `{"drive_id": "...", "passphrase": "..."}` (`passphrase` optional) → Response:
 `{"html": "<!doctype html>…"}`
 
+## Recovery Passphrase
+`POST /v1/drives/recovery-passphrase`
+
+Adds a second passphrase (four random words, as Passphrase Suggestion) that opens this backup,
+for the user to write down. The words are in this one response only: the agent keeps no copy,
+never logs them and never saves them to the keychain. Asking again on this computer makes a new
+one and removes the one this computer made before (`replaced: true`); one made on another
+computer stays. Nothing new is written to the drive outside the backup itself.
+
+Request: `{"drive_id": "...", "passphrase": "..."}` (`passphrase` = the current one; optional
+when it is remembered) → Response: `{"passphrase": "maple orbit tundra violin", "replaced": false}`
+
+`trusted_drives[].recovery_passphrase` in `GET /v1/status` is true once this computer made one.
+
+## Change Passphrase
+`POST /v1/drives/change-passphrase`
+
+Replaces the passphrase of one backup. Order: the new one is added, checked to open the backup,
+saved to the keychain (if this backup remembers its passphrase), and only then the old one is
+removed. Unplugging or a failure at any step leaves the old or the new one working; a retry
+finishes the job. The new passphrase reaches the backup engine on its standard input, never as a
+command-line argument or a file. A recovery passphrase made on this computer is never removed;
+if it was typed as the current one, `recovery_kept` is true and it keeps working.
+
+Request: `{"drive_id": "...", "passphrase": "...", "new_passphrase": "..."}` (`passphrase`
+optional when remembered) → Response: `{"recovery_kept": false}`
+
+Both routes take the backup like a backup run does: none starts on it until they finish.
+
+Errors (both routes, response body is the text or code):
+- `400` "This drive isn't set up in Aegis on this computer." (also for a Get files back only backup)
+- `400` "Plug in your Aegis drive first." / "A different drive is plugged in. …" / "The drive isn't ready yet. …"
+- `400` "Enter your passphrase." (none sent, none remembered)
+- `500` "Couldn't read the saved passphrase. Enter it instead."
+- `400` "Wrong passphrase. Passphrases are case-sensitive." (nothing changed)
+- `409` "Wait until this backup's backup or restore has finished, then try again."
+- `503` "Aegis is installing an update. Try again in a minute."
+- `500` "Backup engine missing. Please reinstall Aegis."
+- `500` "Something went wrong. Please try again."
+
+Change Passphrase only:
+- `400` "Your passphrase needs to be at least 8 characters. …" (`passphrase_too_short`)
+- `400` `invalid_passphrase`: the new passphrase contains a line break
+- `400` `same_passphrase`: the new passphrase equals the current one
+
 ## Update Backup
 `POST /v1/drives/update`
 

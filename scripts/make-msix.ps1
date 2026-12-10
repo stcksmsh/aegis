@@ -42,8 +42,10 @@ $version = Get-MsixVersion $conf.version
 $stage = Join-Path ([IO.Path]::GetTempPath()) "aegis-msix-$([guid]::NewGuid())"
 New-Item -ItemType Directory -Path "$stage/Assets" | Out-Null
 Copy-Item (Join-Path $ReleaseDir 'aegis-ui.exe') "$stage/Aegis.exe"
-Copy-Item (Join-Path $ReleaseDir 'aegis-restic.exe') "$stage/aegis-restic.exe"
-Copy-Item (Join-Path $ReleaseDir 'restore-kit') "$stage/restore-kit" -Recurse
+# A build without bundling leaves these out of the release dir: take them from where
+# fetch-restic.sh and fetch-restore-kit.sh put them.
+Copy-Item (Join-Path $tauri 'binaries/aegis-restic-x86_64-pc-windows-msvc.exe') "$stage/aegis-restic.exe"
+Copy-Item (Join-Path $tauri 'restore-kit') "$stage/restore-kit" -Recurse
 foreach ($logo in 'Square44x44Logo', 'Square150x150Logo', 'StoreLogo') {
   Copy-Item (Join-Path $tauri "icons/$logo.png") "$stage/Assets/$logo.png"
 }

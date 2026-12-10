@@ -828,9 +828,30 @@ div.checkbox input[type="checkbox"] {
   color: var(--muted);
 }
 
-/* Restore: When, What and Where side by side, the button in a bar along the bottom. */
-#restore {
-  padding-bottom: 96px;
+/* Restore: When, What and Where side by side, the button in a bar along the bottom. The screen
+   is exactly the window's height: the columns take what the bar leaves and scroll inside. */
+body[data-view="restore"] #app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  padding-bottom: 0;
+}
+
+body[data-view="restore"] main,
+#restore:not(.hidden) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* In the column the margins no longer collapse: keep Back its own width and the gaps as before. */
+body[data-view="restore"] #home-btn {
+  align-self: flex-start;
+}
+
+#restore-hint {
+  margin-top: 0;
 }
 
 .restore-head {
@@ -850,8 +871,9 @@ div.checkbox input[type="checkbox"] {
 .restore-columns {
   display: grid;
   grid-template-columns: 240px minmax(0, 1fr) 260px;
+  flex: 1;
   gap: 16px;
-  height: max(360px, calc(100vh - 280px));
+  min-height: 0;
 }
 
 .restore-col {
@@ -1062,12 +1084,14 @@ div.checkbox input[type="checkbox"] {
   font-size: 13px;
 }
 
+/* Full width despite main's side padding; sticky so it stays in view when a narrow window
+   stacks the columns and the page scrolls. */
 .restore-bar {
-  position: fixed;
-  left: 0;
-  right: 0;
+  position: sticky;
   bottom: 0;
   z-index: 5;
+  flex: none;
+  margin: 16px -32px 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1089,9 +1113,13 @@ div.checkbox input[type="checkbox"] {
 }
 
 @media (max-width: 860px) {
+  body[data-view="restore"] #app {
+    height: auto;
+    min-height: 100vh;
+  }
+
   .restore-columns {
     grid-template-columns: minmax(0, 1fr);
-    height: auto;
   }
 }
 

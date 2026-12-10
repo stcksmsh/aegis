@@ -226,36 +226,41 @@
         </section>
 
         <section id="restore" class="view hidden">
-          <div class="panel">
-            <h1 data-i18n="restore"></h1>
-            <p class="lead" data-i18n="choose_a_backup_and_restore_it"></p>
-            <p class="callout hidden" id="restore-hint" data-i18n="plug_in_your_aegis_drive_to_se"></p>
-            <label class="field-row instance-picker-row hidden"><span data-i18n="backup_on_this_drive"></span>
-              <select class="instance-picker"></select>
-            </label>
-            <div class="field-row">
-              <button class="btn secondary" id="load-snapshots" data-i18n="show_backups"></button>
-              <button class="btn ghost hidden" id="restore-check" type="button" data-i18n="check_restore_works"></button>
-              <span class="muted" id="snapshot-info" data-i18n="backups_are_encrypted_passphra"></span>
-            </div>
-            <div class="snapshot-list" id="snapshot-list"></div>
-            <div class="muted" id="snapshot-summary"></div>
-            <div class="browse-section hidden" id="browse-section">
-              <p class="field-title" data-i18n="get_back_just_some_files_optio"></p>
-              <p class="muted" data-i18n="check_the_files_or_folders_you"></p>
-              <ul class="browse-list" id="browse-tree" data-i18n-aria="backup_contents"></ul>
-            </div>
-            <div class="field">
-              <label for="restore-target" data-i18n="restore_to_folder"></label>
-              <div class="field-row">
-                <input id="restore-target" type="text" data-i18n-placeholder="choose_an_empty_folder" />
-                <button class="btn ghost" id="restore-browse" type="button" data-i18n="browse"></button>
+          <div class="restore-head">
+            <h1 id="restore-title" data-i18n="restore_files"></h1>
+            <button class="btn ghost hidden" id="restore-check" type="button" data-i18n="check_restore_works"></button>
+          </div>
+          <p class="callout hidden" id="restore-hint" data-i18n="plug_in_your_aegis_drive_to_se"></p>
+          <div class="restore-columns">
+            <section class="restore-col" aria-labelledby="restore-when-title">
+              <h2 class="restore-step" id="restore-when-title"><span class="step-num" aria-hidden="true">1</span><span data-i18n="restore_when"></span></h2>
+              <div class="restore-versions" id="restore-versions"></div>
+              <button class="link-btn hidden" id="restore-show-older" type="button"></button>
+            </section>
+            <section class="restore-col" aria-labelledby="restore-what-title">
+              <h2 class="restore-step" id="restore-what-title"><span class="step-num" aria-hidden="true">2</span><span data-i18n="restore_what"></span></h2>
+              <div class="restore-what" role="radiogroup" aria-labelledby="restore-what-title">
+                <label><input type="radio" name="restore-what" id="restore-what-all" value="all" checked /><span data-i18n="everything"></span></label>
+                <label><input type="radio" name="restore-what" id="restore-what-pick" value="pick" /><span data-i18n="pick_files"></span></label>
               </div>
-            </div>
-            <div class="field-row">
-              <button class="btn primary" id="restore-run" data-i18n="restore_everything"></button>
-              <button class="btn secondary" id="restore-selected-run" data-i18n="restore_selected"></button>
-            </div>
+              <div class="restore-pick hidden" id="restore-pick">
+                <input type="search" id="restore-search" data-i18n-placeholder="search_in_this_backup" data-i18n-aria="search_in_this_backup" />
+                <p class="muted hidden" id="restore-search-note" role="status"></p>
+                <ul class="browse-list" id="browse-tree" data-i18n-aria="backup_contents"></ul>
+              </div>
+            </section>
+            <section class="restore-col" aria-labelledby="restore-where-title">
+              <h2 class="restore-step" id="restore-where-title"><span class="step-num" aria-hidden="true">3</span><span data-i18n="restore_where"></span></h2>
+              <p class="restore-where-lead" id="restore-where-lead"></p>
+              <p class="restore-where-name" id="restore-where-name"></p>
+              <button class="btn secondary" id="restore-choose" type="button" data-i18n="choose_another_folder"></button>
+              <button class="link-btn hidden" id="restore-desktop" type="button" data-i18n="use_a_new_folder_on_the_desktop"></button>
+              <p class="muted" data-i18n="aegis_never_overwrites_files"></p>
+            </section>
+          </div>
+          <div class="restore-bar">
+            <p class="restore-summary" id="restore-summary" aria-live="polite"></p>
+            <button class="btn primary" id="restore-run" type="button" data-i18n="restore_everything" disabled></button>
           </div>
         </section>
 
@@ -460,6 +465,7 @@
     <script src="setup-sizes.js"></script>
     <script src="setup-passphrase.js"></script>
     <script src="passphrase-sheet.js"></script>
+    <script src="restore.js"></script>
     <script src="app.js"></script>
     <script src="extras.js"></script>
   </body>

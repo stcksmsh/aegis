@@ -63,12 +63,15 @@ Setting up a backup takes four steps: **Drive**, **Folders**, **Passphrase**, **
 
 ## 4. Get files back
 
-1. Plug in the drive, open Aegis, go to **Restore**.
-2. Click **Show backups** (each backup is listed with its date).
-3. Pick one and choose an empty folder: type it, or click **Browse…**.
-4. Click **Restore everything** for the whole backup, or click **Restore selected**.
+Plug in the drive, open Aegis and click **Restore** on the backup's card. The Restore page has three columns, left to right:
 
-Aegis restores into the folder you choose; it never overwrites your current files. Changed your mind? Click **Stop restore**; the files restored so far stay in that folder.
+1. **When**: the times this backup was made, newest first, grouped into Today, Yesterday, This week and Older. The latest is already picked. Click another one to go back further; **Show older** lists the rest.
+2. **What**: **Everything**, or **Pick files** to get back only some of them (see below).
+3. **Where**: a new folder on your Desktop called "Restored" followed by today's date. Click **Choose another folder** to put the files somewhere else.
+
+The bar at the bottom says how many files that is and how big, then click **Restore everything** (or **Restore 15 files**, with the number you picked). When it is done, Aegis opens the folder.
+
+Aegis never overwrites files that are already on your computer, even in a folder you chose. Changed your mind? Click **Stop restore**; the files restored so far stay in that folder.
 
 Deleted a file, or removed a folder from Aegis? Older backups still have it, so you can get it back for up to a year. After that, Aegis cleans it off the drive (see **Clean up old backups** in [section 7](#7-settings-explained)).
 
@@ -76,10 +79,13 @@ Deleted a file, or removed a folder from Aegis? Older backups still have it, so 
 
 If you only lost a few files or one folder, you don't need to restore everything:
 
-1. After picking a backup, a list of its folders appears below it.
+1. Under **What**, choose **Pick files**. The backed-up folders appear.
 2. Click the arrow next to a folder to look inside it.
-3. Check the boxes next to the files or folders you want back.
-4. Choose an empty folder, then click **Restore selected**.
+3. Tick the files or folders you want back. Ticking a folder takes everything in it.
+4. Looking for one file? Type part of its name in **Search in this backup**. The search looks through the folders you have opened.
+5. Click **Restore** in the bar at the bottom.
+
+Picking another time under **When** clears what you ticked.
 
 ### On a new or reinstalled computer
 
@@ -89,7 +95,7 @@ Install Aegis, plug in the drive, choose **Add backup**, pick the drive and type
 
 One drive can hold separate backups, for example one per company. Each has its own passphrase, and each passphrase opens only its own backup.
 
-To add another one, choose **Add backup** on a drive that already has backups and type a **new** passphrase. Aegis asks before it creates a separate backup, so a mistyped passphrase never starts a new one by accident. Each backup needs its own passphrase: typing the passphrase of a backup you already have adds the folders you chose to that backup (Aegis tells you), it doesn't make a new one. Each backup gets its own card under **Your backups**; **Restore** on a card opens the Restore page for that backup (or pick it under **Backup on this drive** there).
+To add another one, choose **Add backup** on a drive that already has backups and type a **new** passphrase. Aegis asks before it creates a separate backup, so a mistyped passphrase never starts a new one by accident. Each backup needs its own passphrase: typing the passphrase of a backup you already have adds the folders you chose to that backup (Aegis tells you), it doesn't make a new one. Each backup gets its own card under **Your backups**; **Restore** on a card opens the Restore page for that backup.
 
 Backups on the same drive run one after another (a card says **Waiting** until its turn, and **Back up now** on that drive's other cards is greyed out until then): a USB drive isn't faster with two at once. You can restore from one backup while another one is backing up.
 

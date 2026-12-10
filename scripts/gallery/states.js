@@ -230,6 +230,40 @@ const threeBackups = (f) => [
   f.backup("b2", "Work documents", { connected: true, last: NOW - 5 * DAY, folders: ["Documents", "Invoices"] }),
   f.backup("b3", "Old desktop computer", { last: NOW - 40 * DAY, folders: ["Pictures"] }),
 ];
+// Restore for Family laptop: eight versions (today, yesterday, this week, older) and a small tree.
+const restoreApi = (f, extra = {}) => ({
+  "GET /status": upToDate(f),
+  "GET /devices": f.usb(),
+  "POST /snapshots": {
+    snapshots: [3600, DAY + 3600, 3 * DAY, 5 * DAY, 9 * DAY, 20 * DAY, 40 * DAY, 90 * DAY].map((ago, i) => ({
+      id: `snap${i}`,
+      time: new Date((NOW - ago) * 1000).toISOString(),
+      hostname: "ana-laptop",
+      tags: null,
+      paths: ["/home/ana/Documents", "/home/ana/Pictures", "/home/ana/Desktop"],
+    })),
+  },
+  "POST /snapshots/stats": { total_size: 2.9e9, total_file_count: 3120 },
+  "POST /snapshots/browse": (body) => {
+    const at = body.path || "/home/ana";
+    const dir = (name) => ({ name, path: `${at}/${name}`, type: "dir", size: null, mtime: null });
+    const file = (name, size) => ({ name, path: `${at}/${name}`, type: "file", size, mtime: null });
+    return {
+      entries: body.path
+        ? [dir("Taxes"), file("Budget 2026.ods", 48200), file("Letter to Ana.txt", 1200), file("Passport scan.pdf", 2.4e6)]
+        : [dir("Documents"), dir("Pictures"), dir("Desktop")],
+    };
+  },
+  ...extra,
+});
+// Restore from Family laptop's card, in the app (Choose another folder shows): the latest
+// version picked by itself.
+async function openRestoreScreen(ui) {
+  await picker(ui, null);
+  await ui.click('.backup-card[data-drive-id="b1"] .card-actions .btn.secondary');
+  await textIs(ui, "#restore-title", "Restore from Family laptop");
+  await ui.see('.restore-version[aria-pressed="true"]');
+}
 // Opens the second card's ⋯ menu from the keyboard.
 async function openMenu(ui) {
   await ui.see('.backup-card[data-drive-id="b2"] .card-more-wrap button');
@@ -701,8 +735,8 @@ const states = [
       await ui.type("#modal-passphrase", PASS);
       await ui.click("#modal-confirm");
       await ui.see("#restore:not(.hidden)");
-      await ui.click("#load-snapshots");
-      await ui.see(".snapshot-item");
+      await ui.see('.restore-version[aria-pressed="true"]');
+      await notShown(ui, "#restore-show-older");
     },
   },
   {
@@ -763,8 +797,7 @@ const states = [
       await ui.click("#found-restore");
       await ui.type("#modal-passphrase", OTHER_PASS);
       await ui.click("#modal-confirm");
-      await ui.click("#load-snapshots");
-      await ui.see(".snapshot-item");
+      await ui.see('.restore-version[aria-pressed="true"]');
       await ui.click("#home-btn");
       await ui.click('.backup-card[data-drive-id="b1"] .card-actions .btn.primary');
       await ui.see('.backup-card.running[data-drive-id="b1"]');
@@ -974,8 +1007,8 @@ const states = [
     }),
     go: async (ui) => {
       await ui.click('.backup-card[data-drive-id="b2"] .card-actions .btn.secondary');
-      await ui.click("#load-snapshots");
-      await ui.see(".snapshot-item");
+      await textIs(ui, "#restore-title", "Restore from Work documents");
+      await ui.see('.restore-version[aria-pressed="true"]');
     },
   },
   {
@@ -1478,37 +1511,77 @@ const states = [
     },
   },
   {
-    name: "restore-tree",
-    api: (f) => ({
-      "GET /status": upToDate(f),
-      "POST /snapshots": {
-        snapshots: [3600, 2 * DAY, 9 * DAY].map((ago, i) => ({
-          id: `snap${i}`,
-          time: new Date((NOW - ago) * 1000).toISOString(),
-          hostname: "ana-laptop",
-          tags: null,
-          paths: ["/home/ana/Documents", "/home/ana/Pictures", "/home/ana/Desktop"],
-        })),
-      },
-      "POST /snapshots/stats": { total_size: 2.9e9, total_file_count: 3120 },
-      "POST /snapshots/browse": (body) => {
-        const at = body.path || "/home/ana";
-        const dir = (name) => ({ name, path: `${at}/${name}`, type: "dir", size: null, mtime: null });
-        const file = (name, size) => ({ name, path: `${at}/${name}`, type: "file", size, mtime: null });
-        return {
-          entries: body.path
-            ? [dir("Taxes"), file("Budget 2026.ods", 48200), file("Letter to Ana.txt", 1200), file("Passport scan.pdf", 2.4e6)]
-            : [dir("Documents"), dir("Pictures"), dir("Desktop")],
-        };
-      },
-    }),
+    // Restore opens on the latest version, picked; the versions group by day, the older ones wait
+    // behind Show older. Everything goes into a new folder on the Desktop.
+    name: "restore-versions",
+    inApp: {},
+    api: (f) => restoreApi(f),
+    go: async (ui) => {
+      await openRestoreScreen(ui);
+      await textIs(ui, "#restore-show-older", "Show older (3 more)");
+      const today = new Date(NOW * 1000).toLocaleDateString("en", { day: "numeric", month: "short", year: "numeric" });
+      await textIs(ui, "#restore-where-name", `Restored ${today}`);
+      await textIs(ui, "#restore-run", "Restore everything");
+      await ui.see("#restore-summary strong");
+    },
+  },
+  {
+    // Pick files: two files in Documents ticked (Documents shows half-ticked), a search that finds
+    // one more, and a folder the user chose.
+    name: "restore-pick-search",
+    inApp: {},
+    api: (f) => restoreApi(f),
+    go: async (ui) => {
+      await openRestoreScreen(ui);
+      await ui.click("#restore-what-pick");
+      await ui.click("#browse-tree > li:first-child .browse-toggle");
+      await ui.click("#browse-tree .browse-children li:nth-child(2) label");
+      await ui.click("#browse-tree .browse-children li:nth-child(3) label");
+      await textIs(ui, "#restore-run", "Restore 2 files");
+      await textIs(ui, "#restore-summary strong", "2 files selected");
+      await ui.page.waitForFunction(() => document.querySelector("#browse-tree > li:first-child input").indeterminate, { timeout: 5000 });
+      await ui.type("#restore-search", "scan");
+      await textIs(ui, "#restore-search-note", i18n("en").strings.search_covers_opened);
+      await notShown(ui, "#browse-tree > li:nth-child(2)");
+      await picker(ui, "/home/ana/Restored files");
+      await ui.click("#restore-choose");
+      await textIs(ui, "#restore-where-name", "/home/ana/Restored files");
+      await ui.see("#restore-desktop");
+    },
+  },
+  {
+    // The drive goes while Restore is open: the hint to plug it in, nothing to pick.
+    name: "restore-no-drive",
+    inApp: {},
+    api: (f) =>
+      restoreApi(f, {
+        "POST /snapshots/stats": (body, api) => {
+          api["GET /status"] = f.status({ backups: [f.backup("b1", "Family laptop", { last: NOW - 3600 })] });
+          return { total_size: 2.9e9, total_file_count: 3120 };
+        },
+      }),
     go: async (ui) => {
       await ui.click('.backup-card[data-drive-id="b1"] .card-actions .btn.secondary');
-      await ui.click("#load-snapshots");
-      await ui.click(".snapshot-item input");
-      await ui.click("#browse-tree > li:first-child .browse-toggle");
-      await ui.click("#browse-tree .browse-children li:nth-child(3) label");
-      await ui.see("#snapshot-summary:not(:empty)");
+      await ui.see("#restore-hint:not(.hidden)");
+      await ui.page.waitForFunction(() => !document.getElementById("restore-versions").childElementCount, { timeout: 5000 });
+      await ui.see("#restore-run:disabled");
+    },
+  },
+  {
+    // Restore everything, running: the wait screen with Stop.
+    name: "restore-running",
+    inApp: {},
+    api: (f) => restoreApi(f),
+    go: async (ui) => {
+      await openRestoreScreen(ui);
+      await ui.see("#restore-summary strong");
+      await ui.page.evaluate(() => {
+        const real = window.fetch;
+        window.fetch = (url, opts) => (String(url).endsWith("/v1/restore") ? new Promise(() => {}) : real(url, opts));
+      });
+      await ui.click("#restore-run");
+      await ui.see("#loading-overlay:not(.hidden)");
+      await ui.see("#loading-cancel:not(.hidden)");
     },
   },
   {

@@ -14,6 +14,7 @@ mod notifications;
 mod passphrase;
 mod recovery;
 mod restic;
+mod restore_folder;
 mod restore_only;
 mod restore_test;
 mod retention;

@@ -211,7 +211,7 @@ async fn check(
     let Some(snap) = found else {
         return Ok(Found::NoFiles);
     };
-    let files = restic.ls_files(repo, passphrase, &snap.id).await?;
+    let files = restic.ls_files(repo, passphrase, &snap.id, &[]).await?;
     if files.is_empty() {
         return Ok(Found::NoFiles);
     }

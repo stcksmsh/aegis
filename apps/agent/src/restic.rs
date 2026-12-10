@@ -504,25 +504,26 @@ impl Restic {
     }
 
     /// Every regular file in a snapshot, at any depth, with the size and modification time
-    /// it was backed up with.
+    /// it was backed up with. Non-empty `dirs` (snapshot paths): only the files under those.
     pub async fn ls_files(
         &self,
         repo: &Path,
         passphrase: &str,
         snapshot_id: &str,
+        dirs: &[String],
     ) -> anyhow::Result<Vec<BrowseEntry>> {
         check_snapshot_id(snapshot_id)?;
-        let output = self
-            .run_capture(
-                repo,
-                passphrase,
-                &[
-                    "ls".to_string(),
-                    "--json".to_string(),
-                    snapshot_id.to_string(),
-                ],
-            )
-            .await?;
+        // Absolute snapshot paths; also stops one being read as a restic flag.
+        if dirs.iter().any(|d| !d.starts_with('/')) {
+            return Err(anyhow!("invalid folder"));
+        }
+        let mut args = vec!["ls".to_string(), "--json".to_string()];
+        if !dirs.is_empty() {
+            args.push("--recursive".to_string());
+        }
+        args.push(snapshot_id.to_string());
+        args.extend_from_slice(dirs);
+        let output = self.run_capture(repo, passphrase, &args).await?;
         Ok(String::from_utf8_lossy(&output.stdout)
             .lines()
             .filter_map(|line| serde_json::from_str::<ResticLsNode>(line.trim()).ok())

@@ -262,6 +262,9 @@ struct SnapshotsResponse {
 struct SnapshotStatsRequest {
     drive_id: String,
     snapshot_id: String,
+    /// Count only the files under these folders (browse `entries[].path`); empty: the whole backup.
+    #[serde(default)]
+    paths: Vec<String>,
     passphrase: Option<String>,
 }
 
@@ -289,7 +292,10 @@ struct BrowseResponse {
 struct RestoreRequest {
     drive_id: String,
     snapshot_id: String,
-    target_path: String,
+    /// Folder the user chose; files go straight into it. Absent: a new folder on the Desktop.
+    target_path: Option<String>,
+    /// Name of the new Desktop folder when `target_path` is absent ("Restored 6 Dec 2026").
+    new_folder: Option<String>,
     include_paths: Vec<String>,
     passphrase: Option<String>,
 }
@@ -297,6 +303,8 @@ struct RestoreRequest {
 #[derive(Debug, Serialize)]
 struct RestoreResponse {
     status: String,
+    /// Where the files went.
+    target_path: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -1572,10 +1580,20 @@ async fn snapshot_stats(
         )
     })?;
     let repo_path = PathBuf::from(mount_path).join(&drive.repository_path);
-    let stats = restic
-        .snapshot_stats(&repo_path, &passphrase, &req.snapshot_id)
-        .await
-        .map_err(|e| restic_err(e, &crate::i18n::t("could_not_read_backup_details")))?;
+    let stats = if req.paths.is_empty() {
+        restic
+            .snapshot_stats(&repo_path, &passphrase, &req.snapshot_id)
+            .await
+    } else {
+        restic
+            .ls_files(&repo_path, &passphrase, &req.snapshot_id, &req.paths)
+            .await
+            .map(|files| crate::restic::SnapshotStats {
+                total_size: files.iter().filter_map(|f| f.size).sum(),
+                total_file_count: files.len() as u64,
+            })
+    }
+    .map_err(|e| restic_err(e, &crate::i18n::t("could_not_read_backup_details")))?;
 
     Ok(Json(SnapshotStatsResponse {
         total_size: stats.total_size,
@@ -1637,12 +1655,27 @@ async fn restore_snapshot(
     State(state): State<SharedState>,
     Json(req): Json<RestoreRequest>,
 ) -> Result<Json<RestoreResponse>, (StatusCode, String)> {
-    if !crate::backup::expand_home(&req.target_path).is_absolute() {
-        return Err((
+    let choose_folder = || {
+        (
             StatusCode::BAD_REQUEST,
             crate::i18n::t("choose_a_folder_to_restore_int"),
-        ));
-    }
+        )
+    };
+    let chosen = req
+        .target_path
+        .as_deref()
+        .map(crate::backup::expand_home)
+        .filter(|p| !p.as_os_str().is_empty());
+    let new_folder = match &chosen {
+        Some(path) if !path.is_absolute() => return Err(choose_folder()),
+        Some(_) => None,
+        None => Some(
+            req.new_folder
+                .as_deref()
+                .and_then(crate::restore_folder::folder_name)
+                .ok_or_else(choose_folder)?,
+        ),
+    };
 
     let config = { state.read().await.config.clone() };
     let drive = config
@@ -1666,10 +1699,35 @@ async fn restore_snapshot(
     })?;
 
     let repo_path = PathBuf::from(mount_path.clone()).join(&drive.repository_path);
+    // The new folder is made only once everything else checked out.
+    let made_new = chosen.is_none();
+    let target = match (chosen, new_folder) {
+        (Some(path), _) => path,
+        (None, name) => crate::restore_folder::desktop_dir()
+            .zip(name)
+            .and_then(|(desktop, name)| {
+                crate::restore_folder::make_new(&desktop, &name)
+                    .map_err(|e| error!("restore: new folder: {e}"))
+                    .ok()
+            })
+            .ok_or_else(|| {
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    crate::i18n::t("couldn_t_make_restore_folder"),
+                )
+            })?,
+    };
+    // An empty new folder goes again when the restore doesn't happen or brings nothing back.
+    let drop_empty = || {
+        if made_new {
+            let _ = std::fs::remove_dir(&target);
+        }
+    };
     let cancel = CancellationToken::new();
     {
         let mut guard = state.write().await;
         if guard.update_hold {
+            drop_empty();
             return Err(updating());
         }
         guard.restore_drive_id = Some(req.drive_id.clone());
@@ -1680,7 +1738,7 @@ async fn restore_snapshot(
             &repo_path,
             &passphrase,
             &req.snapshot_id,
-            &crate::backup::expand_home(&req.target_path),
+            &target,
             &req.include_paths,
             cancel.clone(),
         )
@@ -1699,9 +1757,13 @@ async fn restore_snapshot(
         guard.restore_drive_id = None;
         guard.restore_cancel_token = None;
     }
+    if result.is_err() {
+        drop_empty();
+    }
     result?;
     Ok(Json(RestoreResponse {
         status: "completed".to_string(),
+        target_path: target.to_string_lossy().into_owned(),
     }))
 }
 

@@ -191,25 +191,14 @@ async function withBusy(id, busyText, fn) {
 
 function updateActionState(status) {
   const resticReady = !!status?.restic_available;
-  const driveConnected = !!status?.drive?.connected;
   const trusted = !!status?.drive?.trusted;
-  const runningDriveIds = status?.running_drive_ids || [];
-  const currentDriveRunning = !!(
-    status?.drive?.drive_id &&
-    Array.isArray(runningDriveIds) &&
-    runningDriveIds.includes(status.drive.drive_id)
-  );
   const canOperate = agentOnline && resticReady;
 
-  setDisabled("load-snapshots", !canOperate || !trusted);
-  setDisabled("restore-run", !canOperate || !trusted);
-  setDisabled("restore-selected-run", !canOperate || !trusted);
   // A backup opened with Get files back has no card, so its check is offered here.
   document.getElementById("restore-check").classList.toggle("hidden", !restoreOnlyId);
   setDisabled("restore-check", !canOperate || !trusted || checkingRestore(restoreOnlyId, status));
   setDisabled("eject-drive", !agentOnline || !status?.drive?.mount_path);
   setDisabled("export-recovery", !agentOnline || !trusted);
-  document.getElementById("restore-hint")?.classList.toggle("hidden", !agentOnline || (driveConnected && trusted));
 }
 
 // The app announces an update it won't install by itself (newer version, not a fix for this
@@ -603,35 +592,7 @@ function applyPickedInstance(status) {
     const t = trusted.find((d) => d.drive_id === pickedInstanceId);
     if (t) status.drive.label = t.label;
   }
-  document.querySelectorAll(".instance-picker-row").forEach((row) => {
-    row.classList.toggle("hidden", ids.length < 2);
-  });
-  document.querySelectorAll(".instance-picker").forEach((sel) => {
-    const want = ids.join(",");
-    if (sel.dataset.ids !== want) {
-      sel.dataset.ids = want;
-      sel.replaceChildren(
-        ...ids.map((id) => {
-          const opt = document.createElement("option");
-          opt.value = id;
-          opt.textContent = trusted.find((d) => d.drive_id === id)?.label || id.slice(0, 8);
-          return opt;
-        })
-      );
-    }
-    if (status?.drive?.drive_id) sel.value = status.drive.drive_id;
-  });
 }
-
-document.addEventListener("change", (e) => {
-  if (!e.target.classList?.contains("instance-picker")) return;
-  pickedInstanceId = e.target.value;
-  // The backup list on Restore belongs to the previous backup: clear it.
-  document.getElementById("snapshot-list").innerHTML = "";
-  document.getElementById("snapshot-summary").textContent = "";
-  browseTreeReset();
-  if (currentStatus) renderStatus(currentStatus);
-});
 
 function renderStatus(status) {
   applyPickedInstance(status);
@@ -645,6 +606,7 @@ function renderStatus(status) {
   }
   renderBanner(status);
   updateActionState(status);
+  syncRestore(status);
   renderSetup();
   renderHome(status);
   renderDriveFound(status);
@@ -952,12 +914,7 @@ function backupCard(d, status) {
 }
 
 function openRestore(driveId) {
-  if (pickedInstanceId !== driveId) {
-    pickedInstanceId = driveId;
-    document.getElementById("snapshot-list").innerHTML = "";
-    document.getElementById("snapshot-summary").textContent = "";
-    browseTreeReset();
-  }
+  pickedInstanceId = driveId;
   showView("restore");
   if (currentStatus) renderStatus(currentStatus);
 }
@@ -1975,277 +1932,6 @@ async function checkRestore(driveId, { passphrase = null, say = true } = {}) {
   }
 }
 
-async function loadSnapshots() {
-  if (!currentStatus?.drive?.drive_id) {
-    uiAlert(t("connect_your_aegis_drive_to_se"));
-    return;
-  }
-  if (!currentStatus?.restic_available) {
-    uiAlert(t("aegis_is_missing_a_part_it_nee"));
-    return;
-  }
-  const result = await postWithPassphrase(
-    "/snapshots",
-    { drive_id: currentStatus.drive.drive_id },
-    t("enter_your_passphrase_to_see_y")
-  );
-  if (!result) return;
-  if (!result.res.ok) {
-    uiAlert(result.detail || t("couldn_t_load_your_backups_ple"));
-    return;
-  }
-
-  const data = await result.res.json();
-  const list = document.getElementById("snapshot-list");
-  list.innerHTML = "";
-  browseTreeReset();
-  if (!data.snapshots || data.snapshots.length === 0) {
-    const empty = document.createElement("p");
-    empty.className = "muted";
-    empty.textContent = t("no_backups_on_this_drive_yet");
-    list.appendChild(empty);
-    return;
-  }
-  // Newest first: that's almost always the one people want.
-  data.snapshots.sort((a, b) => (b.time || "").localeCompare(a.time || ""));
-  const severalComputers = new Set(data.snapshots.map((s) => s.hostname)).size > 1;
-  data.snapshots.forEach((snap) => {
-    const item = document.createElement("div");
-    item.className = "snapshot-item";
-    const label = document.createElement("label");
-    const radio = document.createElement("input");
-    radio.type = "radio";
-    radio.name = "snapshot";
-    radio.value = snap.id;
-    radio.addEventListener("change", () => {
-      fetchSnapshotStats(snap.id);
-      loadBrowseTree(snap.id);
-    });
-    label.appendChild(radio);
-    const span = document.createElement("span");
-    span.textContent = t("backup_from", { date: new Date(snap.time).toLocaleString(LANG) }) +
-      (severalComputers && snap.hostname ? ` · ${t("computer_name", { name: snap.hostname })}` : "");
-    label.appendChild(span);
-    item.appendChild(label);
-    list.appendChild(item);
-  });
-}
-
-// Paths (as returned by the browse API) the user has checked for a selective restore.
-let browseSelectedPaths = new Set();
-let browseSnapshotId = null;
-
-function browseTreeReset() {
-  browseSelectedPaths = new Set();
-  browseSnapshotId = null;
-  const tree = document.getElementById("browse-tree");
-  if (tree) tree.innerHTML = "";
-  const section = document.getElementById("browse-section");
-  if (section) section.classList.add("hidden");
-}
-
-async function fetchBrowseEntries(snapshotId, path) {
-  const result = await postWithPassphrase(
-    "/snapshots/browse",
-    { drive_id: currentStatus.drive.drive_id, snapshot_id: snapshotId, path: path || null },
-    t("enter_your_passphrase_to_brows")
-  );
-  if (!result) return null;
-  if (!result.res.ok) {
-    uiAlert(result.detail || t("couldn_t_read_the_contents_of"));
-    return null;
-  }
-  return (await result.res.json()).entries;
-}
-
-async function loadBrowseTree(snapshotId) {
-  browseSelectedPaths = new Set();
-  browseSnapshotId = snapshotId;
-  const tree = document.getElementById("browse-tree");
-  const section = document.getElementById("browse-section");
-  if (!tree || !section) return;
-  section.classList.remove("hidden");
-  await loadBrowseChildren(null, tree);
-}
-
-async function loadBrowseChildren(path, listEl) {
-  listEl.innerHTML = "";
-  const loading = document.createElement("li");
-  loading.className = "muted";
-  loading.textContent = t("loading");
-  listEl.appendChild(loading);
-  const entries = await fetchBrowseEntries(browseSnapshotId, path);
-  listEl.innerHTML = "";
-  if (!entries) return;
-  if (entries.length === 0) {
-    const empty = document.createElement("li");
-    empty.className = "muted";
-    empty.textContent = t("nothing_here");
-    listEl.appendChild(empty);
-    return;
-  }
-  entries.forEach((entry) => listEl.appendChild(buildBrowseNode(entry)));
-}
-
-function buildBrowseNode(entry) {
-  const li = document.createElement("li");
-  li.className = "browse-node";
-  const row = document.createElement("div");
-  row.className = "browse-row";
-  const isDir = entry.type === "dir";
-
-  let toggle = null;
-  if (isDir) {
-    toggle = document.createElement("button");
-    toggle.type = "button";
-    toggle.className = "browse-toggle";
-    toggle.setAttribute("aria-expanded", "false");
-    toggle.textContent = "▸";
-    toggle.setAttribute("aria-label", t("show_contents_of", { name: entry.name }));
-    row.appendChild(toggle);
-  } else {
-    const spacer = document.createElement("span");
-    spacer.className = "browse-toggle-spacer";
-    row.appendChild(spacer);
-  }
-
-  const checkboxId = `browse-cb-${Math.random().toString(36).slice(2)}`;
-  const checkbox = document.createElement("input");
-  checkbox.type = "checkbox";
-  checkbox.id = checkboxId;
-  checkbox.addEventListener("change", () => {
-    if (checkbox.checked) browseSelectedPaths.add(entry.path);
-    else browseSelectedPaths.delete(entry.path);
-  });
-  row.appendChild(checkbox);
-
-  const label = document.createElement("label");
-  label.htmlFor = checkboxId;
-  label.textContent = entry.name;
-  row.appendChild(label);
-
-  if (!isDir && typeof entry.size === "number") {
-    const size = document.createElement("span");
-    size.className = "muted browse-size";
-    size.textContent = formatBytes(entry.size);
-    row.appendChild(size);
-  }
-
-  li.appendChild(row);
-
-  if (isDir) {
-    const childList = document.createElement("ul");
-    childList.className = "browse-list browse-children hidden";
-    li.appendChild(childList);
-    let loaded = false;
-    toggle.addEventListener("click", async () => {
-      const expanded = toggle.getAttribute("aria-expanded") === "true";
-      if (expanded) {
-        toggle.setAttribute("aria-expanded", "false");
-        toggle.textContent = "▸";
-        childList.classList.add("hidden");
-        return;
-      }
-      toggle.setAttribute("aria-expanded", "true");
-      toggle.textContent = "▾";
-      childList.classList.remove("hidden");
-      if (!loaded) {
-        loaded = true;
-        await loadBrowseChildren(entry.path, childList);
-      }
-    });
-  }
-
-  return li;
-}
-
-async function runRestore(includePaths, confirmMessage) {
-  const selected = document.querySelector("input[name='snapshot']:checked");
-  if (!selected) {
-    uiAlert(t("select_a_backup_first"));
-    return;
-  }
-  if (!currentStatus?.restic_available) {
-    uiAlert(t("aegis_is_missing_a_part_it_nee"));
-    return;
-  }
-  const target = document.getElementById("restore-target").value;
-  if (!target) {
-    uiAlert(t("choose_a_restore_folder"));
-    return;
-  }
-  if (!(await uiConfirm(confirmMessage, t("restore_files")))) {
-    return;
-  }
-
-  showLoadingOverlay(t("restoring_your_files_this_can"));
-  const stop = document.getElementById("loading-cancel");
-  stop?.classList.remove("hidden");
-  try {
-    const result = await postWithPassphrase(
-      "/restore",
-      {
-        drive_id: currentStatus.drive.drive_id,
-        snapshot_id: selected.value,
-        target_path: target,
-        include_paths: includePaths,
-      },
-      t("enter_your_passphrase_to_resto")
-    );
-    hideLoadingOverlay();
-    if (!result) return;
-    if (!result.res.ok) {
-      uiAlert(
-        result.detail || t("restore_failed_please_try_agai"),
-        result.res.status === 409 ? t("restore_stopped") : t("restore_failed")
-      );
-      return;
-    }
-  } catch (_) {
-    hideLoadingOverlay();
-    uiAlert(t("agent_offline"), t("restore_failed"));
-    return;
-  } finally {
-    stop?.classList.add("hidden");
-  }
-  await uiAlert(t("restore_done", { folder: target }), t("restore_complete"));
-  openFolderPath(target);
-}
-
-function restoreSnapshot() {
-  return runRestore([], t("restore_all_files_to_a_new_fol"));
-}
-
-function restoreSelected() {
-  if (browseSelectedPaths.size === 0) {
-    uiAlert(t("check_at_least_one_file_or_fol"));
-    return;
-  }
-  return runRestore(
-    Array.from(browseSelectedPaths),
-    t("restore_the_checked_files_to_a")
-  );
-}
-
-async function fetchSnapshotStats(snapshotId) {
-  if (!snapshotId) return;
-  const summary = document.getElementById("snapshot-summary");
-  summary.textContent = t("loading_backup_details");
-
-  const result = await postWithPassphrase(
-    "/snapshots/stats",
-    { drive_id: currentStatus.drive.drive_id, snapshot_id: snapshotId },
-    t("enter_your_passphrase_to_view")
-  );
-  if (!result || !result.res.ok) {
-    summary.textContent = t("couldn_t_load_backup_details");
-    return;
-  }
-
-  const stats = await result.res.json();
-  summary.textContent = t("files_size", { files: stats.total_file_count.toLocaleString(LANG), size: formatBytes(stats.total_size) });
-}
-
 function formatBytes(bytes) {
   if (!bytes) return "0 B";
   const units = ["B", "KB", "MB", "GB", "TB"];
@@ -2348,28 +2034,19 @@ function setupListeners() {
     if (!labelEl.value.trim()) labelEl.value = folderName(path);
     document.getElementById("edit-folders-add-custom").focus();
   });
-  [
-    ["restore-browse", "restore-target"],
-    ["recovery-browse", "recovery-destination"],
-  ].forEach(([buttonId, inputId]) => {
-    document.getElementById(buttonId).addEventListener("click", async () => {
-      const path = await pickFolder();
-      if (path) document.getElementById(inputId).value = path;
-    });
+  document.getElementById("recovery-browse").addEventListener("click", async () => {
+    const path = await pickFolder();
+    if (path) document.getElementById("recovery-destination").value = path;
   });
 
   document.getElementById("eject-drive").addEventListener("click", () =>
     withBusy("eject-drive", t("ejecting"), ejectDrive)
   );
 
-  document.getElementById("load-snapshots").addEventListener("click", () =>
-    withBusy("load-snapshots", t("loading_backups"), loadSnapshots)
-  );
   document.getElementById("restore-check").addEventListener("click", () =>
     withBusy("restore-check", t("checking_restore"), () => checkRestore(restoreOnlyId))
   );
-  document.getElementById("restore-run").addEventListener("click", restoreSnapshot);
-  document.getElementById("restore-selected-run").addEventListener("click", restoreSelected);
+  setupRestore();
 
   document.getElementById("save-settings").addEventListener("click", () =>
     withBusy("save-settings", t("saving"), () => saveConfig(settingsPayload(), "settings-saved"))

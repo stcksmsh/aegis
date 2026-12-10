@@ -7,6 +7,7 @@ Needs the agent listening on 127.0.0.1:7878 with restic available.
 """
 import json
 import os
+import shutil
 import sys
 import tempfile
 import time
@@ -166,6 +167,39 @@ def main():
     assert got == [want], got
     with open(os.path.join(target, want), "rb") as f:
         assert f.read() == files[os.path.join("Taxes", "2025 return [final].pdf")]
+
+    step("restore 2 picked files into a new folder on the Desktop")
+    picked = [plain["path"], next(e for e in inner if e["name"] == "notes.md")["path"]]
+    want_two = {os.path.join("Docs", "a.txt"): b"hello", os.path.join("Docs", "notes.md"): b"# notes"}
+
+    def restored_files(folder):
+        return {os.path.relpath(os.path.join(d, f), folder): open(os.path.join(d, f), "rb").read()
+                for d, _, fs in os.walk(folder) for f in fs}
+
+    name = f"Restored e2e {os.getpid()}"
+    homes = {os.path.normcase(os.path.realpath(os.path.expanduser(p))) for p in ("~", "~/Desktop")}
+    made = []
+    try:
+        for want_name in (name, f"{name} (2)"):
+            res = call("POST", "/restore", {"drive_id": drive_id, "snapshot_id": snap, "new_folder": name,
+                                            "include_paths": picked, "passphrase": PASS})
+            made.append(res["target_path"])
+            assert os.path.basename(res["target_path"]) == want_name, res
+            assert os.path.normcase(os.path.realpath(os.path.dirname(res["target_path"]))) in homes, res
+            assert restored_files(res["target_path"]) == want_two
+    finally:
+        for folder in made:
+            shutil.rmtree(folder, ignore_errors=True)
+
+    step("restore 2 picked files into a chosen folder")
+    chosen = os.path.join(work, "Chosen")
+    os.makedirs(chosen)
+    with open(os.path.join(chosen, "keep.txt"), "wb") as f:
+        f.write(b"KEEP")
+    res = call("POST", "/restore", {"drive_id": drive_id, "snapshot_id": snap, "target_path": chosen,
+                                    "include_paths": picked, "passphrase": PASS})
+    assert res["target_path"] == chosen, res
+    assert restored_files(chosen) == {**want_two, "keep.txt": b"KEEP"}
 
     step("restore everything never overwrites")
     mine = os.path.join(target, want)

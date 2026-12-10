@@ -46,7 +46,9 @@ pub struct TrustedDrive {
     /// When a backup to this drive last completed successfully.
     #[serde(default)]
     pub last_backup_epoch: Option<u64>,
-    /// Snapshot ID of that backup (for display/linking).
+    /// Snapshot ID of the last backup made on this computer. None means none was made here yet
+    /// (a backup continued from the drive has a `last_backup_epoch` but no ID), which is what
+    /// starts the first-backup restore check.
     #[serde(default)]
     pub last_backup_snapshot_id: Option<String>,
     /// If set, backup only these sources to this drive; otherwise use global backup_sources.
@@ -313,7 +315,8 @@ impl AgentConfig {
     pub fn update_last_backup(&mut self, drive_id: &str, epoch: u64, snapshot_id: Option<String>) {
         if let Some(drive) = self.trusted_drives.get_mut(drive_id) {
             drive.last_backup_epoch = Some(epoch);
-            drive.last_backup_snapshot_id = snapshot_id;
+            // A run that made no backup doesn't make the next one count as the first.
+            drive.last_backup_snapshot_id = snapshot_id.or(drive.last_backup_snapshot_id.take());
         }
     }
 

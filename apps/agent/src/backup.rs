@@ -1,4 +1,4 @@
-use crate::config::{BackupOptions, BackupSource};
+use crate::config::{BackupOptions, BackupSource, TrustedDrive};
 use crate::i18n::{t, tr};
 use crate::logging::Redact;
 use crate::notifications;
@@ -419,15 +419,11 @@ pub async fn run_backup(
             }
             notifications::notify_backup_finished(&drive_label, &result.status, result.interrupted);
             let mut guard = state.write().await;
-            // The first backup of a new backup: check that its files come back.
+            // The first backup made on this computer: check that its files come back.
             let test_restore = result.status != RunStatus::Failed
                 && !result.interrupted
                 && result.snapshot_id.is_some()
-                && guard
-                    .config
-                    .trusted_drives
-                    .get(&drive_id)
-                    .is_some_and(|d| d.last_backup_epoch.is_none());
+                && first_backup_here(guard.config.trusted_drives.get(&drive_id));
             if test_restore {
                 // Registered with the result, so the app never sees the backup done but no check.
                 guard
@@ -578,6 +574,12 @@ fn mass_change(previous: Option<u64>, changed: u64, now: u64) -> bool {
     };
     let many = |n: u64| n >= MASS_CHANGE_MIN_FILES && n * 100 > previous * MASS_CHANGE_PERCENT;
     many(changed) || many(previous.saturating_sub(now))
+}
+
+/// No backup was made to it from this computer yet, so the next one gets the restore check. A
+/// backup continued from the drive already has a last-backup time, but no snapshot of ours.
+fn first_backup_here(drive: Option<&TrustedDrive>) -> bool {
+    drive.is_some_and(|d| d.last_backup_snapshot_id.is_none())
 }
 
 /// Records this run's file count and sets the hold on a mass change. True if it set the hold now.
@@ -959,6 +961,28 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn continued_backup_still_gets_its_first_restore_check() {
+        let mut config: crate::config::AgentConfig = Default::default();
+        // As setup stores a backup continued from the drive: when it was last backed up, no ID.
+        let continued: TrustedDrive = serde_json::from_value(serde_json::json!({
+            "drive_id": "d", "label": "Firma", "repository_path": "repo",
+            "repository_id": null, "last_seen_epoch": null,
+            "last_backup_epoch": 1_796_000_000u64,
+        }))
+        .unwrap();
+        config.trusted_drives.insert("d".into(), continued);
+        assert!(first_backup_here(config.trusted_drives.get("d")));
+        // A run that made no backup here leaves the check for the next one.
+        config.update_last_backup("d", 1_796_000_100, None);
+        assert!(first_backup_here(config.trusted_drives.get("d")));
+        config.update_last_backup("d", 1_796_000_200, Some("ab12".into()));
+        assert!(!first_backup_here(config.trusted_drives.get("d")));
+        config.update_last_backup("d", 1_796_000_300, None);
+        assert!(!first_backup_here(config.trusted_drives.get("d")));
+        assert!(!first_backup_here(None));
+    }
 
     #[test]
     fn missing_folders_are_named_not_backed_up() {

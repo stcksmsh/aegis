@@ -168,6 +168,9 @@ The passphrase is tried against every backup on the drive. If one opens, this co
 If the drive has backups but none opens, the response is `409` unless `new_instance` is true
 (then a separate backup is created). If the passphrase opens a backup this computer already
 uses, the two join: it keeps its name and the given folders are added to its own (`joined: true`).
+An existing backup this computer doesn't know yet starts with the time of its newest backup on the
+drive as its last backup. Set up without `backup_sources`, it keeps the folders of its newest backup
+from this computer (else from any computer) that exist here; with none left, the default folders.
 
 `remember_passphrase` is the new backup's own choice (stored in its `options`); every other option
 starts at its default, or keeps its value when this computer already used the backup.

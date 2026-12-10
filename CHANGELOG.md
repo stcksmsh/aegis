@@ -26,6 +26,7 @@
 - Aegis's window opens by itself only when a backup needs you (wrong passphrase, old versions kept after many changes, a drive that can't be written to or is full, folders not found), once per problem. Started at login, it otherwise stays in the tray.
 - Settings and the user guide say that your backups on the drive stay safe if you remove Aegis, and the guide explains how to remove Aegis and its settings.
 - A quiet **Support Aegis** link at the bottom of Settings opens the page where you can support Aegis's development. The instructions on the drive (README.txt) end with where Aegis comes from.
+- Continuing a backup from the drive on this computer keeps its last backup time (instead of "Never") and the folders it was backing up, leaving out folders this computer doesn't have. Its first backup here still checks that files come back.
 - On Windows, Aegis is also in the Microsoft Store as **Aegis Backup**. Installed from the Store, it updates through the Store, so its Settings have no update choices.
 
 ## 1.0.1 (2026-12-06)

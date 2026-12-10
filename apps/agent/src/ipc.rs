@@ -269,6 +269,54 @@ fn previous_computers(snapshots: Vec<crate::restic::SnapshotInfo>) -> Vec<Previo
     out
 }
 
+/// When the newest backup in this list was made, so a continued backup doesn't show "Never".
+fn newest_snapshot_epoch(snapshots: &[crate::restic::SnapshotInfo]) -> Option<u64> {
+    snapshots
+        .iter()
+        .filter_map(|s| crate::restore_test::parse_time(&s.time))
+        .map(|(secs, _)| secs)
+        .max()
+        .and_then(|secs| u64::try_from(secs).ok())
+}
+
+/// Folders a continued backup had: those of its newest backup from this computer (`host`), else
+/// its newest from any. Folders missing here are left out; None if none are left.
+fn continued_folders(
+    snapshots: &[crate::restic::SnapshotInfo],
+    host: &str,
+) -> Option<Vec<BackupSource>> {
+    let newest = |from_host: bool| {
+        snapshots
+            .iter()
+            .filter(|s| !from_host || s.hostname.as_deref() == Some(host))
+            .max_by_key(|s| crate::restore_test::parse_time(&s.time))
+    };
+    let snap = newest(true).or_else(|| newest(false))?;
+    // restic lists a snapshot's folders as this system writes them (`C:\Users\x` on Windows),
+    // not in the `/C/Users/x` form of its file lists.
+    let (here, missing): (Vec<_>, Vec<_>) = snap
+        .paths
+        .iter()
+        .partition(|p| FsPath::new(p.as_str()).exists());
+    if !missing.is_empty() {
+        tracing::info!(
+            "setup drive: {} folder(s) of the continued backup are not on this computer",
+            missing.len()
+        );
+    }
+    let sources: Vec<BackupSource> = here
+        .into_iter()
+        .map(|p| BackupSource {
+            label: FsPath::new(p)
+                .file_name()
+                .and_then(|n| sanitize_label(&n.to_string_lossy()))
+                .unwrap_or_else(|| "Source".to_string()),
+            path: p.clone(),
+        })
+        .collect();
+    (!sources.is_empty()).then_some(sources)
+}
+
 #[derive(Debug, Deserialize)]
 struct BackupRequest {
     drive_id: String,
@@ -1087,16 +1135,16 @@ async fn setup_drive(
         ));
     }
 
-    let previous = if existing {
+    let snapshots = if existing {
         let repo = mount_path.join(&meta.repo_path);
         restic
             .snapshots(&repo, &req.passphrase)
             .await
-            .map(previous_computers)
             .unwrap_or_default()
     } else {
         Vec::new()
     };
+    let previous = previous_computers(snapshots.clone());
 
     let mut added_folders = Vec::new();
     let mut guard = state.write().await;
@@ -1109,7 +1157,11 @@ async fn setup_drive(
         repository_path: meta.repo_path,
         repository_id: Some(repo_id.clone()),
         last_seen_epoch: known.as_ref().and_then(|k| k.last_seen_epoch),
-        last_backup_epoch: known.as_ref().and_then(|k| k.last_backup_epoch),
+        // A backup continued here shows when it was last backed up, from any computer.
+        last_backup_epoch: known
+            .as_ref()
+            .and_then(|k| k.last_backup_epoch)
+            .or_else(|| newest_snapshot_epoch(&snapshots)),
         last_backup_snapshot_id: known
             .as_ref()
             .and_then(|k| k.last_backup_snapshot_id.clone()),
@@ -1124,7 +1176,11 @@ async fn setup_drive(
                 }
                 Some(all)
             }
-            (_, new) => new.or_else(|| known.as_ref().and_then(|k| k.backup_sources.clone())),
+            (Some(k), None) => k.backup_sources.clone(),
+            // Continued after this computer forgot it: keep the folders it was backing up.
+            (None, new) => {
+                new.or_else(|| continued_folders(&snapshots, &crate::restic::host_name()))
+            }
         },
         file_counts: known
             .as_ref()
@@ -2563,6 +2619,50 @@ mod tests {
         assert_eq!(out.len(), 2);
         assert_eq!(out[0].host, "office");
         assert_eq!(out[1].folders, vec!["/home/k/Firma".to_string()]);
+    }
+
+    #[test]
+    fn continued_backup_keeps_last_backup_time_and_folders() {
+        let here = std::env::temp_dir().to_string_lossy().to_string();
+        let gone = std::env::temp_dir()
+            .join(format!("aegis-gone-{}", std::process::id()))
+            .to_string_lossy()
+            .to_string();
+        let snap = |host: &str, time: &str, paths: &[&str]| crate::restic::SnapshotInfo {
+            id: "ab".into(),
+            time: time.into(),
+            hostname: Some(host.into()),
+            tags: None,
+            paths: paths.iter().map(|p| p.to_string()).collect(),
+        };
+        let snaps = vec![
+            snap("this-pc", "2026-12-06T10:00:00+01:00", &[&here, &gone]),
+            snap("this-pc", "2026-12-01T10:00:00Z", &["/old"]),
+            snap("other-pc", "2026-12-07T10:00:00Z", &["/other"]),
+        ];
+        // The card shows the newest backup on the drive, from any computer.
+        assert_eq!(super::newest_snapshot_epoch(&snaps), Some(1_796_637_600));
+        // A new, empty backup was never backed up.
+        assert_eq!(super::newest_snapshot_epoch(&[]), None);
+
+        // Folders come from this computer's newest backup; the one not here is left out.
+        let folders = super::continued_folders(&snaps, "this-pc").unwrap();
+        assert_eq!(
+            folders.iter().map(|f| f.path.as_str()).collect::<Vec<_>>(),
+            vec![here.as_str()]
+        );
+        // Nothing from this computer: the newest from any.
+        let ours_gone = vec![snap("old-name", "2026-12-06T10:00:00Z", &[&here])];
+        assert_eq!(
+            super::continued_folders(&ours_gone, "this-pc")
+                .unwrap()
+                .len(),
+            1
+        );
+        // No folder left: None, so the backup uses the default folders.
+        let none_here = vec![snap("this-pc", "2026-12-06T10:00:00Z", &[&gone])];
+        assert!(super::continued_folders(&none_here, "this-pc").is_none());
+        assert!(super::continued_folders(&[], "this-pc").is_none());
     }
 
     use super::host_allowed;

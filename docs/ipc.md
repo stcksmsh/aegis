@@ -88,7 +88,8 @@ Response fields:
     `kept_old_versions_drive_full`. Backups still run and add new versions. Cleared only by
     Confirm Changes.
   - `last_file_count`: files in this backup's last finished run; absent before its first run in
-    1.1. Never set by a cancelled or failed run.
+    1.1. Never set by a cancelled or failed run, or one with a folder not found (that run never
+    sets the hold either).
 - `restic_available`: boolean
 - `config`: the app-wide settings: `backup_sources` (folders offered for a new backup),
   `paranoid_mode`, `update_policy` (`"security" | "all" | "off"`) and `language` (`null` = the

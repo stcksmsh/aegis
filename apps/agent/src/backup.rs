@@ -202,13 +202,8 @@ pub async fn run_backup(
             match guard.config.trusted_drives.get_mut(&drive_id) {
                 Some(drive) => {
                     let o = &mut drive.options;
-                    if let Some(now) = summary.files_processed {
-                        let changed = summary.files_changed.unwrap_or(0);
-                        if !o.cleanup_hold && mass_change(o.last_file_count, changed, now) {
-                            warn!("many files changed or disappeared: old versions are kept");
-                            o.cleanup_hold = true;
-                        }
-                        o.last_file_count = Some(now);
+                    if note_run(o, &summary, !missing.is_empty()) {
+                        warn!("many files changed or disappeared: old versions are kept");
                     }
                     o.cleanup_hold
                 }
@@ -494,6 +489,24 @@ fn mass_change(previous: Option<u64>, changed: u64, now: u64) -> bool {
     };
     let many = |n: u64| n >= MASS_CHANGE_MIN_FILES && n * 100 > previous * MASS_CHANGE_PERCENT;
     many(changed) || many(previous.saturating_sub(now))
+}
+
+/// Records this run's file count and sets the hold on a mass change. True if it set the hold now.
+/// A run with a folder not found (e.g. a disk not plugged in) is skipped: it would look like mass
+/// deletion and lower the count the next run is compared with.
+fn note_run(
+    o: &mut BackupOptions,
+    summary: &crate::restic::BackupSummary,
+    folders_missing: bool,
+) -> bool {
+    let Some(now) = summary.files_processed.filter(|_| !folders_missing) else {
+        return false;
+    };
+    let changed = summary.files_changed.unwrap_or(0);
+    let hold_now = !o.cleanup_hold && mass_change(o.last_file_count, changed, now);
+    o.cleanup_hold |= hold_now;
+    o.last_file_count = Some(now);
+    hold_now
 }
 
 /// Before a backup: make room on an almost full drive if this backup does that. During a hold
@@ -972,6 +985,29 @@ mod tests {
         assert!(!mass_change(None, 0, 0));
         assert!(!mass_change(None, 1_000_000, 0));
         assert!(!mass_change(Some(0), 0, 1_000_000));
+    }
+
+    #[test]
+    fn missing_folder_neither_holds_nor_lowers_the_count() {
+        let summary = |files, changed| crate::restic::BackupSummary {
+            snapshot_id: None,
+            data_added: None,
+            files_processed: Some(files),
+            files_changed: Some(changed),
+            incomplete: false,
+        };
+        let mut o = BackupOptions {
+            last_file_count: Some(1000),
+            ..BackupOptions::default()
+        };
+        // A disk with most of the files isn't plugged in: 1000 -> 100 files.
+        assert!(!note_run(&mut o, &summary(100, 0), true));
+        assert!(!o.cleanup_hold);
+        assert_eq!(o.last_file_count, Some(1000));
+        // The same drop with every folder found is a mass change.
+        assert!(note_run(&mut o, &summary(100, 0), false));
+        assert!(o.cleanup_hold);
+        assert_eq!(o.last_file_count, Some(100));
     }
 
     #[test]

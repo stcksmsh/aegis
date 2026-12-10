@@ -278,11 +278,18 @@ impl AgentConfig {
         if let Some(dir) = std::env::var_os("AEGIS_CONFIG_DIR") {
             return Ok(PathBuf::from(dir).join("config.json"));
         }
-        let proj = ProjectDirs::from("com", "aegis", "Aegis").context("resolve config dir")?;
-        Ok(proj.config_dir().join("config.json"))
+        // Unit tests never read or write the real config of whoever runs them.
+        #[cfg(test)]
+        return Ok(std::env::temp_dir()
+            .join(format!("aegis-test-{}", std::process::id()))
+            .join("config.json"));
+        #[cfg(not(test))]
+        {
+            let proj = ProjectDirs::from("com", "aegis", "Aegis").context("resolve config dir")?;
+            Ok(proj.config_dir().join("config.json"))
+        }
     }
 
-    /// Saves `run` as its backup's last finished run; runs of forgotten backups go.
     /// Keeps `run` as its backup's last result. False when no backup set up here made it.
     pub fn update_last_run(&mut self, run: &RunResult) -> bool {
         let known = &self.trusted_drives;
@@ -468,6 +475,17 @@ mod tests {
             "nothing to keep, nothing to save"
         );
         assert_eq!(cfg.last_runs.keys().collect::<Vec<_>>(), ["c"]);
+    }
+
+    #[test]
+    fn tests_never_use_the_real_config() {
+        if std::env::var_os("AEGIS_CONFIG_DIR").is_some() {
+            return;
+        }
+        let path = AgentConfig::config_path().unwrap();
+        let real = ProjectDirs::from("com", "aegis", "Aegis").unwrap();
+        assert!(!path.starts_with(real.config_dir()), "{}", path.display());
+        assert!(path.starts_with(std::env::temp_dir()));
     }
 
     #[test]

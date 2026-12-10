@@ -21,6 +21,7 @@ Aegis 1.1.0: UI/flow redesign + trust features + bug reporting + Microsoft Store
 - Owner made GitHub Sponsors 2026-12-07 (S13). Later: S14 Partner Center identity values.
 
 ## Decisions
+- Owner 2026-12-10: no analytics/telemetry; usage = release download counts + update-feed (track-*) asset download counts. Coordinator: S8a keeps downgrade promise via frozen write-only legacy global fields.
 - Owner 2026-12-10: S8 = A: options are per backup (TrustedDrive), config v1->v2 migration copies old global values into each backup. App-wide Settings: language, autostart, look, updates, about. Split S8a (agent + Settings) / S8b (⋯ menu screens).
 - Owner 2026-12-10: approved gate change to scripts/fetch-restic.sh (PR #33): fall back to Windows System32 tar.exe when a runner lacks unzip (Windows E2E failed on PR #32).
 - Owner 2026-12-10: resume 1.1 now (S7 on); email setup later.
@@ -36,7 +37,6 @@ Aegis 1.1.0: UI/flow redesign + trust features + bug reporting + Microsoft Store
 - Owner 2026-12-06: Windows keeps internal second disks in the setup list, marked as internal (agent flag `internal` + "Internal disk" badge in S4).
 - Owner 2026-12-06: S1 may change .github/workflows/ci.yml (gallery job; coordinator applies via GitHub API). Local builds allowed again (lifts the earlier ban).
 - Owner 2026-12-06: 1.1 plan approved, all mockups "all ok". Name stays Aegis; no hardcoded product name in new code.
-- Owner 2026-12-06: 1.0.1 waited for both speedups and Swedish; empty languages stay empty.
 - Owner 2026-12-06: macOS/Windows detection = OS drive-arrival events.
 - Coordinator 2026-12-06: a language is offered when >=95% of English texts are filled.
 - Owner 2026-11-21: prune when <10% free, keep 3 newest; shrink threshold >30% and >=50 files, warn only.
@@ -54,7 +54,7 @@ Aegis 1.1.0: UI/flow redesign + trust features + bug reporting + Microsoft Store
 - Demo/screens: scripts/demo/make-demo.sh installs puppeteer-core@23 into $DEMO_DIR/node; record.js drives file:// frontend with /usr/bin/google-chrome.
 - Frontend theming today: :root dark default, :root[data-theme="light"] set by app.js; font Fira Sans stack.
 - Gate change in a slice: put the gate path in Scope In AND "## Gate files", else verify fails scope. Apply it via gh api contents PUT on the branch.
-- `gh pr edit` broken: use gh api. Each push cancels the previous CI run: watch run ids.
+- `gh pr edit` broken: use gh api.
 - Merge: owner delegated merging 2026-12-06, but the auto-mode classifier blocks `gh pr merge` without the owner's word in the session: ask for "merge <n>".
 - Builders delete target/gallery on finish: take captures from the CI "ui-gallery" artifact (`gh run download <run> -D ...`).
 - Project lint skips test code: clippy on tests only shows in `nonslop slice verify`. config.rs:300 items_after_test_module pre-exists (all-targets).

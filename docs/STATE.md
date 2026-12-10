@@ -12,7 +12,7 @@ Aegis 1.1.0: UI/flow redesign + trust features + bug reporting + Microsoft Store
 
 ## Next
 1. S8a (in flight), then S8b: card ⋯ menu screens (Folders… incl. include/skip, Cleanup of old versions…, Check thoroughly, reminders, Save drive details), delete Advanced page; adds card-menu entry for the blank-line sheet.
-2. Then C, D, E, S15 per plan.
+2. Then S9-S13, S14 MS Store, S15 release 1.1.0. After: distribution slices (winget, Chocolatey, Scoop, SignPath free OSS signing, Flathub, Snap, AUR, landing page w/ demo GIF), then adoption: quiet launch w/ 5-10 non-tech testers, then Show HN/reddit/It's FOSS/OMG Ubuntu/AlternativeTo/sr-sv-et communities.
 3. Carried over: minors (kit README languages in kit.rs + i18n.rs; 2-partition Windows stick 2nd letter waits 3 s); owner times plug-in on real Mac/Windows.
 
 ## Waiting on owner
@@ -21,6 +21,7 @@ Aegis 1.1.0: UI/flow redesign + trust features + bug reporting + Microsoft Store
 - Owner made GitHub Sponsors 2026-12-07 (S13). Later: S14 Partner Center identity values.
 
 ## Decisions
+- Owner 2026-12-10: max distribution coverage + adoption plan. No Apple Developer ($99/yr) until Aegis + Kabl V1/V2 are polished and users justify it: Mac stays unsigned ("Open Anyway"), no Homebrew cask, no Mac App Store. Linux apt/PPA skipped (Flathub covers it).
 - Owner 2026-12-10: no analytics/telemetry; usage = release download counts + update-feed (track-*) asset download counts. Coordinator: S8a keeps downgrade promise via frozen write-only legacy global fields.
 - Owner 2026-12-10: S8 = A: options are per backup (TrustedDrive), config v1->v2 migration copies old global values into each backup. App-wide Settings: language, autostart, look, updates, about. Split S8a (agent + Settings) / S8b (⋯ menu screens).
 - Owner 2026-12-10: approved gate change to scripts/fetch-restic.sh (PR #33): fall back to Windows System32 tar.exe when a runner lacks unzip (Windows E2E failed on PR #32).
@@ -37,7 +38,6 @@ Aegis 1.1.0: UI/flow redesign + trust features + bug reporting + Microsoft Store
 - Owner 2026-12-06: Windows keeps internal second disks in the setup list, marked as internal (agent flag `internal` + "Internal disk" badge in S4).
 - Owner 2026-12-06: S1 may change .github/workflows/ci.yml (gallery job; coordinator applies via GitHub API). Local builds allowed again (lifts the earlier ban).
 - Owner 2026-12-06: 1.1 plan approved, all mockups "all ok". Name stays Aegis; no hardcoded product name in new code.
-- Owner 2026-12-06: macOS/Windows detection = OS drive-arrival events.
 - Coordinator 2026-12-06: a language is offered when >=95% of English texts are filled.
 - Owner 2026-11-21: prune when <10% free, keep 3 newest; shrink threshold >30% and >=50 files, warn only.
 

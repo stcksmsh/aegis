@@ -1,26 +1,38 @@
-# State 2026-12-10 (S10 + S9c merged; S11a in flight)
+# State 2026-12-10 (S11a-S13 merged; 1.1.0-beta.1 for owner tests)
 
 ## Goal
 Aegis 1.1.0: UI/flow redesign + trust features + bug reporting + Microsoft Store build. Plan: docs/PLAN-1.1.md (slices S1-S15). Mockups (owner-approved): .claude/tmp/mockups/*.dc.html in the main checkout (from aegis-mockups.zip).
 
 ## Done
 - v1.0.0 released (5a0c6c0). v1.0.1 released 2026-12-06 (tag on 0b9b0c0) = plan S0.
-- Plan docs: PR #12 (413bada). S2 tokens-light: PR #13 (9ddfcc6). S1 ui-gallery: PR #14 (fedaac2). internal-disks: PR #15 (bb5a9a4), owner Windows check of `internal` still open. lastrun-id: PR #17 (5eb26a9). S3 home-cards: PR #16 (e3eec5b). demo-home: PR #18 (e52abcd). S4a setup-drive-first: PR #19 (9ad7913). demo-setup: PR #20 (4efa91d). S4b drive-found: PR #21 (213e88c). setup-sizes: PR #22 (3cd78c8). S5a passphrase-step: PR #23 (b7dea2e). Weblate conflict fix: PR #25 (091fb02). S5b save-pdf: PR #24 (087d741). Pause state: PR #26 (e367928). S6 test-restore: PR #27 (bc7cf71). Weblate et: PR #29 (8d6be59). S7 restore redesign: PR #31 (1fceba2). Win unzip fix: PR #33. S7b restore polish: PR #32 (8a34c64). S8a per-backup options + app-wide Settings: PR #35 (b60a7ea). S8b card ⋯ menu dialogs, Advanced removed: PR #36 (f5ee1f9). S9a recovery + change passphrase agent routes: PR #38 (f2f48b4). S9b recovery + change passphrase screens: PR #40 (d798fd9). S10 cleanup hold after a mass change: PR #42 (c4aca2c). S9c nicer sheet (logo, QR, English lines): PR #43 (914067c).
+- Plan docs: PR #12 (413bada). S2 tokens-light: PR #13 (9ddfcc6). S1 ui-gallery: PR #14 (fedaac2). internal-disks: PR #15 (bb5a9a4), owner Windows check of `internal` still open. lastrun-id: PR #17 (5eb26a9). S3 home-cards: PR #16 (e3eec5b). demo-home: PR #18 (e52abcd). S4a setup-drive-first: PR #19 (9ad7913). demo-setup: PR #20 (4efa91d). S4b drive-found: PR #21 (213e88c). setup-sizes: PR #22 (3cd78c8). S5a passphrase-step: PR #23 (b7dea2e). Weblate conflict fix: PR #25 (091fb02). S5b save-pdf: PR #24 (087d741). Pause state: PR #26 (e367928). S6 test-restore: PR #27 (bc7cf71). Weblate et: PR #29 (8d6be59). S7 restore redesign: PR #31 (1fceba2). Win unzip fix: PR #33. S7b restore polish: PR #32 (8a34c64). S8a per-backup options + app-wide Settings: PR #35 (b60a7ea). S8b card ⋯ menu dialogs, Advanced removed: PR #36 (f5ee1f9). S9a recovery + change passphrase agent routes: PR #38 (f2f48b4). S9b recovery + change passphrase screens: PR #40 (d798fd9). S10 cleanup hold after a mass change: PR #42 (c4aca2c). S9c nicer sheet (logo, QR, English lines): PR #43 (914067c). S11a plain errors, per-backup last result, Stop: PR #45 (b4a3caa). S11b tray states, window only when needed, removal text: PR #46 (e73297d). S12 report a problem: PR #47 (808a02a). S13 "Made with Aegis" kit line, Support Aegis link, FUNDING.yml: PR #48 (8c7977b). 1.1.0-beta.1 version bump: this PR.
 
 ## In flight
-- S11a plain errors (one sentence + one fix button per problem, error codes, per-backup last result, Stop backup route): claude/slice-plain-errors, builder. Brief .claude/tmp/coord/brief-s11a.md.
+- 1.1.0-beta.1 prerelease (tag after this PR merges). Windows MSI needs a numeric version: tauri.conf.json bundle.windows.wix.version = "1.1.0.1"; remove it (or set "1.1.0") for v1.1.0.
 
 ## Next
-1. S11a (in flight), then S11b (tray states, start minimized at login, uninstall/About text). Open minors: S9b change errors are matched by translated text (degrades if agent and UI languages differ); S8a setup keychain delete (ipc.rs ~1122) has no direct test; S9a recovery_key_id in-memory rollback on config.save failure (keys.rs ~221) has no unit test; a recovery passphrase made on another computer typed as 'current' in Change is removed (documented, UI warns); S10 hold wiring in run_backup covered only by e2e, hold/count saved only at run end, removing a folder on purpose still triggers the hold (by choice); S9c blank non-English sheet has no English line under 'write it by hand', escaping test covers the warning only.
-2. Then S12, S13, S14 MS Store, S15 release 1.1.0. After: distribution slices (winget, Chocolatey, Scoop, SignPath free OSS signing, Flathub, Snap, AUR, landing page w/ demo GIF), then adoption: quiet launch w/ 5-10 non-tech testers, then Show HN/reddit/It's FOSS/OMG Ubuntu/AlternativeTo/sr-sv-et communities.
-3. Carried over: minors (kit README languages in kit.rs + i18n.rs; 2-partition Windows stick 2nd letter waits 3 s); owner times plug-in on real Mac/Windows.
+1. Release gate (owner 2026-12-10): beta.1 -> owner installs on this Linux laptop (aegis .deb 1.0.0 installed, not running) and re-adds the USB stick -> owner tests real Windows + Mac -> a non-technical person tries it unaided -> blocking fixes in beta.2 -> owner look-over and "go" -> coordinator bumps version, writes CHANGELOG, tags v1.1.0. S14 (MSIX) runs in parallel. 1.0 users on the "security" policy don't auto-update to 1.1 (by design).
+2. S14 MS Store MSIX (identity below), S15 release 1.1.0. After: distribution slices (winget, Chocolatey, Scoop, SignPath free OSS signing, Flathub, Snap, AUR, landing page w/ demo GIF), then adoption: quiet launch w/ 5-10 non-tech testers, then Show HN/reddit/It's FOSS/OMG Ubuntu/AlternativeTo/sr-sv-et communities.
+3. Open minors:
+   - S8a setup keychain delete (ipc.rs ~1122) has no direct test.
+   - S9a recovery_key_id in-memory rollback on config.save failure (keys.rs ~221) has no unit test.
+   - S9b change errors are matched by translated text (degrades if agent and UI languages differ). A recovery passphrase made on another computer typed as 'current' in Change is removed (documented, UI warns).
+   - S9c blank non-English sheet has no English line under 'write it by hand'; escaping test covers the warning only.
+   - S10 hold wiring in run_backup covered only by e2e; hold/count saved only at run end; removing a folder on purpose still triggers the hold (by choice).
+   - S11a identical problem text doesn't re-announce; two problems in one render: only the last is spoken; stopped-flag cleanup on a real failure has no unit test; undo_stopped leaves legacy last_run None; unknown fields inside a saved RunResult are dropped on rewrite.
+   - S11b window not raised when visible but buried/unfocused; a persisting problem opens the window on every launch (in-memory seen set); unplugged = red tray without opening the window. NSIS uninstall text skipped (outside scope).
+   - S12 scrub roots come from the current config only (a removed folder's paths in old logs get only <home> replaced); a short username/computer name is replaced whole-word everywhere; a backed-up folder's own name stays in reports (by design).
+   - S13 PROCITAJ.txt is UTF-8 without BOM (č, ž; pre-existing): old Notepad garbles it. ipc.rs is 2594 lines (slopstop advisory).
+   - Carried over: kit README languages in kit.rs + i18n.rs; 2-partition Windows stick 2nd letter waits 3 s.
 
 ## Waiting on owner
-- Owner setting up support.aegis@kostavukicevic.com: Cloudflare Email Routing -> Gmail, Gmail "Send mail as" via smtp.gmail.com + app password, SPF include:_spf.google.com. Coordinator to check MX/SPF when owner says done.
-- Owner to try Save as PDF and Print on a real Mac and Windows machine (only compiled in CI there). Open minor: a save started while the previous hidden window is closing may say "Couldn't save" (sheet_print.rs:210).
-- Owner made GitHub Sponsors 2026-12-07 (S13). Later: S14 Partner Center identity values.
+- Beta tests: install beta.1 here, re-add the USB stick (S11a builder tests reset ~/.config/aegis/config.json on 2026-12-10; guard now merged), then real Windows + Mac: Save as PDF / Print, plug-in timing, tray icon, Report a problem. Open minor: a save started while the previous hidden window is closing may say "Couldn't save" (sheet_print.rs:210).
+- Find a non-technical tester.
+- Optional: Gmail signature with the logo for support.aegis@; PublisherDisplayName change (tell the coordinator).
 
 ## Decisions
+- Owner 2026-12-10: Microsoft Store identity (S14): name "Aegis Backup" ("Aegis" taken), Package/Identity/Name stcksmsh.AegisBackup, Publisher CN=055D339A-E7FC-4D9E-A433-6DE91082B0F0, PublisherDisplayName stcksmsh, PFN stcksmsh.AegisBackup_7heyjfhdwbq50, Store ID 9P7TS7GHV94X.
+- Owner 2026-12-10: support.aegis@kostavukicevic.com live (Cloudflare Email Routing -> Gmail, Send mail as via smtp.gmail.com; SPF includes _spf.google.com; DMARC p=none). GitHub Discussions on (Report a problem's "Ask a question").
 - Owner 2026-12-10: passphrase sheet QR points to https://kostavukicevic.com/aegis/; sheet in the app language with small grey English lines under it (English only when the app is English).
 - Owner 2026-12-10: max distribution coverage + adoption plan. No Apple Developer ($99/yr) until Aegis + Kabl V1/V2 are polished and users justify it: Mac stays unsigned ("Open Anyway"), no Homebrew cask, no Mac App Store. Linux apt/PPA skipped (Flathub covers it).
 - Owner 2026-12-10: no analytics/telemetry; usage = release download counts + update-feed (track-*) asset download counts. Coordinator: S8a keeps downgrade promise via frozen write-only legacy global fields.
@@ -49,8 +61,6 @@ Aegis 1.1.0: UI/flow redesign + trust features + bug reporting + Microsoft Store
 - Swedish sits at the 95% offer line after S4a: any new en key needs sv text or Swedish stops being offered.
 - POST /drives/setup writes remember/ask into config but does not delete saved passphrases; only POST /config does (ipc.rs ~674, ~915).
 - i18n test serbian_matches_english (apps/agent/src/i18n.rs) needs sr.json keys == en.json keys, and flatten() drops "" values: new en keys need real Serbian text in sr.json (empty fails). Any slice changing en keys must include locales/sr.json in scope.
-- S11 open (agent has one global last_run): 'Up to date' badge has no age limit; a failed run's problem state is lost when another backup runs; 'running too long' banner measures whichever run wrote last.
-- No API to cancel a running backup (only /restore/cancel). Candidate for S11.
 - Weblate PRs: merge with `gh pr merge --merge`, never squash. Weblate conflict 2026-12-07: our slices edit sv.json/sr.json directly, so Weblate's rebase can conflict. Fix: fetch https://hosted.weblate.org/git/aegis/app/ master, replay its commits on a branch, PR (#25), then Weblate 'Discard local changes' (NOT 'Reset and reapply': rewrites old DB values). Weblate API token in env WEBLATE_TOKEN (.claude/settings.local.json); Weblate set to rebase, push on commit, 1 h. language_name has a translator explanation (2026-12-07). Weblate translates language_name literally: check it.
 - Demo/screens: scripts/demo/make-demo.sh installs puppeteer-core@23 into $DEMO_DIR/node; record.js drives file:// frontend with /usr/bin/google-chrome.
 - Frontend theming today: :root dark default, :root[data-theme="light"] set by app.js; font Fira Sans stack.

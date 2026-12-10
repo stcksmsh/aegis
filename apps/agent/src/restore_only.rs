@@ -59,22 +59,28 @@ pub(crate) async fn open(
 /// The drive was unplugged: forget every backup opened only to get files back, and stop a
 /// restore from one of them.
 pub(crate) fn forget(state: &mut AgentRuntimeState) {
-    let restoring = state
-        .restore_drive_id
-        .as_ref()
-        .is_some_and(|id| state.config.restore_drives.contains_key(id));
-    if restoring {
+    let ids: Vec<String> = state.config.restore_drives.keys().cloned().collect();
+    for id in ids {
+        forget_one(state, &id);
+    }
+}
+
+/// Forgets the backup `id` opened only to get files back and stops its restore or restore
+/// check. False if no such backup is open.
+pub(crate) fn forget_one(state: &mut AgentRuntimeState, id: &str) -> bool {
+    if state.config.restore_drives.remove(id).is_none() {
+        return false;
+    }
+    if state.restore_drive_id.as_deref() == Some(id) {
         state.restore_drive_id = None;
         if let Some(cancel) = state.restore_cancel_token.take() {
             cancel.cancel();
         }
     }
-    for id in state.config.restore_drives.keys() {
-        if let Some(cancel) = state.restore_tests.remove(id) {
-            cancel.cancel();
-        }
+    if let Some(cancel) = state.restore_tests.remove(id) {
+        cancel.cancel();
     }
-    state.config.restore_drives.clear();
+    true
 }
 
 #[cfg(test)]
@@ -99,6 +105,19 @@ mod tests {
         super::forget(&mut state);
         assert!(state.config.restore_drives.is_empty());
         assert!(cancel.is_cancelled() && state.restore_drive_id.is_none());
+    }
+
+    #[test]
+    fn forgetting_one_leaves_the_others() {
+        let mut state = crate::state::AgentRuntimeState::new(AgentConfig::default(), None);
+        state.config.restore_drives.insert("a1".into(), entry());
+        state.config.restore_drives.insert("a2".into(), entry());
+        let check = tokio_util::sync::CancellationToken::new();
+        state.restore_tests.insert("a1".into(), check.clone());
+        assert!(super::forget_one(&mut state, "a1"));
+        assert!(check.is_cancelled() && state.restore_tests.is_empty());
+        assert!(state.config.restore_drives.contains_key("a2"));
+        assert!(!super::forget_one(&mut state, "a1"), "already gone");
     }
 
     #[test]

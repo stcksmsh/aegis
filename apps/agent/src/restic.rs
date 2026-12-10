@@ -374,6 +374,19 @@ impl Restic {
         Ok(())
     }
 
+    /// `check_deep` that stops when `cancel` fires (the drive was unplugged).
+    pub async fn check_deep_cancellable(
+        &self,
+        repo: &Path,
+        passphrase: &str,
+        cancel: CancellationToken,
+    ) -> anyhow::Result<()> {
+        let args = ["check".to_string(), "--read-data".to_string()];
+        self.run_capture_cancellable(repo, passphrase, &args, cancel)
+            .await?;
+        Ok(())
+    }
+
     pub async fn forget_prune(
         &self,
         repo: &Path,

@@ -80,6 +80,8 @@ struct StatusResponse {
     running_drive_ids: Vec<String>,
     /// Backups whose restore check is running.
     restore_test_drive_ids: Vec<String>,
+    /// Backups whose thorough check (POST /v1/drives/check-thoroughly) is running.
+    thorough_check_drive_ids: Vec<String>,
     restic_available: bool,
     config: ConfigSummary,
     trusted_drives: Vec<TrustedDriveSummary>,
@@ -466,8 +468,7 @@ async fn passphrase_sheet(
         let guard = state.read().await;
         let drive = guard
             .config
-            .trusted_drives
-            .get(&req.drive_id)
+            .restorable(&req.drive_id)
             .ok_or((StatusCode::NOT_FOUND, crate::i18n::t("drive_not_found")))?;
         let marker_label = guard
             .drive_status
@@ -592,6 +593,7 @@ pub async fn serve(listener: tokio::net::TcpListener, state: SharedState) -> any
         .route("/v1/restore", post(restore_snapshot))
         .route("/v1/restore/cancel", post(cancel_restore))
         .route("/v1/restore/test", post(test_restore))
+        .route("/v1/drives/check-thoroughly", post(check_thoroughly))
         .route("/v1/recovery-kit", post(export_recovery))
         .route("/v1/drives/eject", post(eject_drive))
         .route("/v1/drives/discontinue", post(discontinue_drive))
@@ -772,6 +774,7 @@ async fn get_status(State(state): State<SharedState>) -> Json<StatusResponse> {
         running: !guard.running_drive_ids.is_empty(),
         running_drive_ids: guard.running_drive_ids.iter().cloned().collect(),
         restore_test_drive_ids: guard.restore_tests.keys().cloned().collect(),
+        thorough_check_drive_ids: guard.thorough_checks.keys().cloned().collect(),
         restic_available,
         config: summary,
         trusted_drives,
@@ -1210,6 +1213,21 @@ async fn discontinue_drive(
         req.drive_id, req.wipe
     );
     let mut guard = state.write().await;
+    // A backup opened only to get files back has no name to type and nothing saved here:
+    // forgetting it closes it, and the drive offers Get files back again.
+    if crate::restore_only::forget_one(&mut guard, &req.drive_id) {
+        let marker = guard
+            .drive_status
+            .mount_path
+            .as_ref()
+            .and_then(|m| read_marker(FsPath::new(m)).ok().flatten());
+        if let Some(marker) = marker {
+            guard.drive_status.unknown_backups =
+                crate::usb::unknown_backups(&guard.config, &marker);
+        }
+        drop(guard);
+        return Ok(get_status(State(state)).await);
+    }
     let drive = guard
         .config
         .trusted_drives
@@ -1533,14 +1551,8 @@ async fn test_restore(
         if guard.update_hold {
             return Err(updating());
         }
-        if guard.running_drive_ids.contains(&req.drive_id)
-            || guard.restore_tests.contains_key(&req.drive_id)
-            || guard.restore_drive_id.as_deref() == Some(req.drive_id.as_str())
-        {
-            return Err((
-                StatusCode::CONFLICT,
-                crate::i18n::t("wait_until_this_backup_s_backu"),
-            ));
+        if guard.backup_in_use(&req.drive_id) {
+            return Err(in_use());
         }
         guard
             .restore_tests
@@ -1583,6 +1595,79 @@ async fn test_restore(
         Checked::Stopped => (None, Some("stopped")),
     };
     Ok(Json(RestoreTestResponse { result, skipped }))
+}
+
+fn in_use() -> (StatusCode, String) {
+    (
+        StatusCode::CONFLICT,
+        crate::i18n::t("wait_until_this_backup_s_backu"),
+    )
+}
+
+#[derive(Debug, Serialize)]
+struct ThoroughCheckResponse {
+    /// "ok", "problem" (some of the backup can't be read back) or "stopped" (unplugged).
+    outcome: &'static str,
+}
+
+/// Reads every file of one backup now. Refused while that backup backs up, restores or is
+/// checked. Nothing is stored: the answer is the result.
+async fn check_thoroughly(
+    State(state): State<SharedState>,
+    Json(req): Json<BackupRequest>,
+) -> Result<Json<ThoroughCheckResponse>, (StatusCode, String)> {
+    let config = {
+        let guard = state.read().await;
+        if guard.backup_in_use(&req.drive_id) {
+            return Err(in_use());
+        }
+        guard.config.clone()
+    };
+    if !config.trusted_drives.contains_key(&req.drive_id) {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            crate::i18n::t("this_drive_isn_t_set_up_in_aeg"),
+        ));
+    }
+    let mount = PathBuf::from(ensure_mounted_drive(&state, &req.drive_id).await?);
+    let passphrase = resolve_passphrase(&config, &req.drive_id, req.passphrase)?;
+    {
+        let mut guard = state.write().await;
+        if guard.update_hold {
+            return Err(updating());
+        }
+        if guard.backup_in_use(&req.drive_id) {
+            return Err(in_use());
+        }
+        guard
+            .thorough_checks
+            .insert(req.drive_id.clone(), CancellationToken::new());
+    }
+    // In its own task, so the check still cleans up if the app stops waiting.
+    let check = tokio::spawn(crate::verify::thorough(
+        state.clone(),
+        req.drive_id.clone(),
+        mount,
+        passphrase,
+    ));
+    let outcome = match check.await {
+        Ok(Ok(Some(true))) => "ok",
+        Ok(Ok(Some(false))) => "problem",
+        Ok(Ok(None)) => "stopped",
+        Ok(Err(err)) => {
+            return Err(restic_err(
+                err,
+                &crate::i18n::t("could_not_read_backups_from_th"),
+            ))
+        }
+        Err(_) => {
+            return Err((
+                StatusCode::INTERNAL_SERVER_ERROR,
+                crate::i18n::t("could_not_read_backups_from_th"),
+            ))
+        }
+    };
+    Ok(Json(ThoroughCheckResponse { outcome }))
 }
 
 async fn list_snapshots(
@@ -2273,6 +2358,34 @@ mod tests {
         assert!(state.read().await.running_drive_ids.is_empty());
         assert!(hold(false).await.is_ok());
         assert!(!state.read().await.update_hold);
+    }
+
+    #[tokio::test]
+    async fn thorough_check_is_refused_while_its_backup_is_busy() {
+        use super::*;
+        let state: SharedState = std::sync::Arc::new(tokio::sync::RwLock::new(
+            crate::state::AgentRuntimeState::new(two_backups(), None),
+        ));
+        let ask = |id: &str| {
+            check_thoroughly(
+                State(state.clone()),
+                Json(BackupRequest {
+                    drive_id: id.into(),
+                    passphrase: Some("x".into()),
+                }),
+            )
+        };
+        state.write().await.running_drive_ids.insert("d1".into());
+        assert_eq!(ask("d1").await.unwrap_err(), in_use(), "backing up");
+        state.write().await.running_drive_ids.clear();
+        state
+            .write()
+            .await
+            .thorough_checks
+            .insert("d1".into(), CancellationToken::new());
+        assert_eq!(ask("d1").await.unwrap_err(), in_use(), "already checking");
+        // The other backup isn't held up: it gets as far as needing its drive.
+        assert_ne!(ask("d2").await.unwrap_err(), in_use());
     }
 
     #[tokio::test]

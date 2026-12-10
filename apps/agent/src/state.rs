@@ -102,6 +102,9 @@ pub struct AgentRuntimeState {
     /// unplugging the drive stops it).
     #[serde(skip)]
     pub restore_tests: HashMap<String, CancellationToken>,
+    /// Backups whose thorough check (verify.rs) is running, with its cancel token.
+    #[serde(skip)]
+    pub thorough_checks: HashMap<String, CancellationToken>,
     /// Epoch seconds a reminder notification was last sent for a drive (key = drive_id); avoids spamming.
     #[serde(skip)]
     pub reminder_last_sent: HashMap<String, u64>,
@@ -139,6 +142,7 @@ impl AgentRuntimeState {
             restore_drive_id: None,
             restore_cancel_token: None,
             restore_tests: HashMap::new(),
+            thorough_checks: HashMap::new(),
             reminder_last_sent: HashMap::new(),
             kit_dir,
             update_hold: false,
@@ -146,12 +150,21 @@ impl AgentRuntimeState {
         }
     }
 
-    /// A backup, restore, restore check or drive setup is running (an update must wait).
+    /// A backup, restore, check or drive setup is running (an update must wait).
     pub fn is_busy(&self) -> bool {
         !self.running_drive_ids.is_empty()
             || self.restore_drive_id.is_some()
             || !self.restore_tests.is_empty()
+            || !self.thorough_checks.is_empty()
             || self.drive_setups > 0
+    }
+
+    /// Backup `drive_id` is backing up, restoring or being checked: never two at once.
+    pub fn backup_in_use(&self, drive_id: &str) -> bool {
+        self.running_drive_ids.contains(drive_id)
+            || self.restore_tests.contains_key(drive_id)
+            || self.thorough_checks.contains_key(drive_id)
+            || self.restore_drive_id.as_deref() == Some(drive_id)
     }
 }
 

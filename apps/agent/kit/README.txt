@@ -53,4 +53,4 @@ Do not delete the hidden ".aegis" folder on this drive: it holds the backups.
 For experts: the backups are standard restic repositories in .aegis/repo and
 .aegis/instances/<id>/repo. Any restic 0.14 or newer can read them.
 
-Made with Aegis — free at kostavukicevic.com/aegis
+Made with Aegis - free at kostavukicevic.com/aegis

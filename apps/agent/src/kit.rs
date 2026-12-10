@@ -175,10 +175,12 @@ mod tests {
     #[test]
     fn readmes_end_with_made_with_line_and_reach_old_kits() {
         let (_, readme, _) = TEXT_FILES[0];
-        assert!(readme.ends_with("\nMade with Aegis — free at kostavukicevic.com/aegis\n"));
+        assert!(readme.ends_with("\nMade with Aegis - free at kostavukicevic.com/aegis\n"));
+        // Old Windows Notepad shows anything else in a file without a BOM as garbage.
+        assert!(readme.is_ascii());
         let (_, procitaj) = LOCAL_READMES[0];
         assert!(
-            procitaj.ends_with("\nNapravljeno uz Aegis — besplatno na kostavukicevic.com/aegis\n")
+            procitaj.ends_with("\nNapravljeno uz Aegis - besplatno na kostavukicevic.com/aegis\n")
         );
 
         // Drives carrying the kit before the line was added get the new READMEs.
@@ -189,7 +191,7 @@ mod tests {
         fs::write(kit.join("kit.json"), r#"{"kit_version": 1}"#).unwrap();
         assert!(refresh(&base, None).unwrap());
         let written = fs::read_to_string(kit.join("README.txt")).unwrap();
-        assert!(written.ends_with("Made with Aegis — free at kostavukicevic.com/aegis\r\n"));
+        assert!(written.ends_with("Made with Aegis - free at kostavukicevic.com/aegis\r\n"));
         let _ = fs::remove_dir_all(&base);
     }
 }

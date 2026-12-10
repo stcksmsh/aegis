@@ -47,6 +47,15 @@ Aegis follows SemVer:
 - Unknown fields at the top level and in each trusted-drive entry are kept on save, so an older
   1.x can run after a newer one (downgrade within a major still starts). **(tested)**
   New settings must go in one of those two places.
+- **Config 2 (1.1):** the backup options (folders to skip, cleanup, checks, plug-in backups,
+  remembering the passphrase, reminders) belong to each backup: `trusted_drives.<id>.options`.
+  Loading a config 1 copies its computer-wide options into every backup once and sets
+  `config_version` to 2. Config 2 still writes the old computer-wide fields at the top level as a
+  frozen copy: set from the config 1 values (defaults on a new config), never read and never
+  changed by later edits. An older 1.x after a downgrade starts and uses that frozen copy for
+  every backup; the per-backup options stay in the file untouched. Back on 1.1, each backup has
+  the options it had before the downgrade: changes made meanwhile in the older version, and
+  backups it set up, start from the defaults. **(tested)**
 
 ## Restore kit on the drive
 

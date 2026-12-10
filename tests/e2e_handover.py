@@ -72,14 +72,8 @@ class Computer:
             except Exception:
                 assert time.time() < deadline, "agent did not start"
                 time.sleep(0.5)
-        call("POST", "/config", {
-            "backup_sources": [{"label": "Firma", "path": self.src}],
-            "include_patterns": [], "exclude_patterns": [],
-            "retention": {"enabled": True, "keep_last": 1, "keep_daily": 0, "keep_weekly": 0,
-                          "keep_monthly": 0, "keep_yearly": 0, "min_snapshots": 1},
-            "quick_verify": False, "deep_verify": False, "auto_backup_on_insert": False,
-            "remember_passphrase": False, "paranoid_mode": False,
-        })
+        call("POST", "/config", {"backup_sources": [{"label": "Firma", "path": self.src}],
+                                 "paranoid_mode": False})
         return self
 
     def __exit__(self, *exc):
@@ -98,7 +92,17 @@ class Computer:
         assert last["status"] == "Success", last
 
 
+# Each computer keeps 1 snapshot of its own and never backs up by itself.
+OPTIONS = {
+    "include_patterns": [], "exclude_patterns": [],
+    "retention": {"enabled": True, "keep_last": 1, "keep_daily": 0, "keep_weekly": 0,
+                  "keep_monthly": 0, "keep_yearly": 0, "min_snapshots": 1},
+    "quick_verify": False, "deep_verify": False, "auto_backup_on_insert": False,
+}
+
+
 def setup(mount, label):
+    """Sets up (or joins) a backup on the drive, then sets its options on this computer."""
     body = {"mount_path": mount, "label": label, "passphrase": PASS,
             "remember_passphrase": False, "paranoid_mode": False}
     req = urllib.request.Request(API + "/drives/setup", method="POST",
@@ -106,11 +110,13 @@ def setup(mount, label):
                                  headers={"Content-Type": "application/json"})
     try:
         with urllib.request.urlopen(req, timeout=300) as res:
-            return json.loads(res.read())
+            out = json.loads(res.read())
     except urllib.error.HTTPError as err:
         assert err.code == 409, err.read()
         # Drive already holds other backups (e.g. from e2e.py): make a separate one.
-        return call("POST", "/drives/setup", {**body, "new_instance": True})
+        out = call("POST", "/drives/setup", {**body, "new_instance": True})
+    call("POST", "/drives/update", {"drive_id": out["drive_id"], "options": OPTIONS})
+    return out
 
 
 def drive_instances(mount):

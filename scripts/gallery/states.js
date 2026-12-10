@@ -69,6 +69,18 @@ function fixtures(lang) {
       backup_source_labels: sources.map((s) => s.label),
       backup_sources: sources,
       ...(test ? { restore_test: test } : {}),
+      options: {
+        include_patterns: [],
+        exclude_patterns: ["node_modules", "*.tmp"],
+        retention: { enabled: true, keep_last: 0, keep_daily: 7, keep_weekly: 4, keep_monthly: 12, keep_yearly: 0, min_snapshots: 3 },
+        quick_verify: true,
+        deep_verify: false,
+        delete_oldest_when_full: true,
+        auto_backup_on_insert: true,
+        remember_passphrase: true,
+        reminder_days: 7,
+        backup_interval_hours: 0,
+      },
     };
   };
 
@@ -138,17 +150,7 @@ function fixtures(lang) {
       restic_available: true,
       config: {
         backup_sources: DEFAULT_FOLDERS.map((f) => t(f.toLowerCase())),
-        include_patterns: [],
-        exclude_patterns: ["node_modules", "*.tmp"],
-        retention: { enabled: true, keep_last: 0, keep_daily: 7, keep_weekly: 4, keep_monthly: 12, keep_yearly: 0, min_snapshots: 3 },
-        quick_verify: true,
-        deep_verify: false,
-        delete_oldest_when_full: true,
-        auto_backup_on_insert: true,
-        remember_passphrase: true,
         paranoid_mode: false,
-        reminder_days: 7,
-        backup_interval_hours: 0,
         update_policy: "security",
         language,
       },
@@ -1341,16 +1343,15 @@ const states = [
   },
   {
     // A second backup set to type the passphrase every time while the first one remembers it:
-    // settings are saved too, which is what deletes the remembered passphrase.
+    // the choice is this backup's own, so setup carries it and nothing app-wide is saved.
     name: "add-backup-ask-every-time",
     api: (f) => ({
       ...oneBackup(f),
-      "POST /drives/setup": (body, api) => firstRun(f)["POST /drives/setup"](body, api),
-      "POST /backup/run": firstBackup(f, SUGGESTED[0]),
-      "POST /config": (body) =>
-        JSON.stringify(body) === JSON.stringify({ remember_passphrase: false, paranoid_mode: true })
-          ? f.status({ backups: [f.backup("b1", "Family laptop", { connected: true, last: null })] })
+      "POST /drives/setup": (body, api) =>
+        body.remember_passphrase === false && body.paranoid_mode === false
+          ? firstRun(f)["POST /drives/setup"](body, api)
           : undefined,
+      "POST /backup/run": firstBackup(f, SUGGESTED[0]),
     }),
     go: async (ui) => {
       await ui.click("#add-backup-btn");
@@ -1359,10 +1360,11 @@ const states = [
       await ui.click("#setup-next");
       await textIs(ui, "#pass-words", SUGGESTED[0]);
       await ui.click("#remember-passphrase");
-      const saved = ui.page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/config"), { timeout: 5000 });
+      const config = [];
+      ui.page.on("request", (r) => r.method() === "POST" && r.url().endsWith("/config") && config.push(r));
       await ui.click("#setup-next");
-      await saved;
       await ui.see("#setup-save:not(.hidden) #passphrase-saved");
+      if (config.length) throw new Error("setup saved app-wide settings");
     },
   },
   {
@@ -1582,14 +1584,6 @@ const states = [
       await ui.click("#restore-run");
       await ui.see("#loading-overlay:not(.hidden)");
       await ui.see("#loading-cancel:not(.hidden)");
-    },
-  },
-  {
-    name: "settings",
-    api: homeUpToDate,
-    go: async (ui) => {
-      await ui.click("#settings-btn");
-      await ui.see("#save-settings");
     },
   },
   {

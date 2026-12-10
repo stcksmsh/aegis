@@ -66,6 +66,8 @@ async function applyTheme() {
     dark = fromApp ?? window.matchMedia("(prefers-color-scheme: dark)").matches;
   }
   document.documentElement.dataset.theme = dark ? "dark" : "light";
+  const look = document.querySelector(`input[name="look"][value="${mode}"]`);
+  if (look) look.checked = true;
   const button = document.getElementById("theme-toggle");
   if (button) {
     const [icon, key] = THEME_LABELS[mode] || THEME_LABELS.system;
@@ -380,6 +382,11 @@ async function postWithPassphrase(path, payload, promptMessage, { verifies = tru
   // Another computer's backup opened with Get files back has its own passphrase, used for it
   // alone and never sent anywhere else.
   const scoped = !!restoreOnlyId && payload.drive_id === restoreOnlyId;
+  // A backup set to "ask every time" gets no passphrase kept from earlier, its own or another's.
+  const askEveryTime =
+    !scoped &&
+    (currentStatus?.trusted_drives || []).find((d) => d.drive_id === payload.drive_id)?.options
+      ?.remember_passphrase === false;
   const remember = (value) => (scoped ? (restoreOnlyPass = value) : (sessionPassphrase = value));
   const post = (passphrase) =>
     fetch(`${API}${path}`, {
@@ -387,7 +394,7 @@ async function postWithPassphrase(path, payload, promptMessage, { verifies = tru
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ...payload, passphrase }),
     });
-  let res = await post(scoped ? restoreOnlyPass : sessionPassphrase);
+  let res = await post(scoped ? restoreOnlyPass : askEveryTime ? null : sessionPassphrase);
   let detail = res.ok ? "" : await res.text();
   let message = promptMessage;
   while (!res.ok && /passphrase/i.test(detail)) {
@@ -399,7 +406,7 @@ async function postWithPassphrase(path, payload, promptMessage, { verifies = tru
     if (!passphrase) return null;
     res = await post(passphrase);
     detail = res.ok ? "" : await res.text();
-    if (res.ok && verifies && !currentStatus?.config?.paranoid_mode) {
+    if (res.ok && verifies && !askEveryTime && !currentStatus?.config?.paranoid_mode) {
       remember(passphrase);
     }
   }
@@ -664,7 +671,7 @@ async function continueBackupHere(restoreOnly = false) {
           label: null,
           backup_sources: null,
           passphrase,
-          remember_passphrase: !!config.remember_passphrase,
+          remember_passphrase: !config.paranoid_mode,
           paranoid_mode: !!config.paranoid_mode,
           ...(restoreOnly ? { restore_only: true } : {}),
         }),
@@ -806,7 +813,7 @@ function renderHome(status) {
   if (list.querySelector(".card-menu:not(.hidden)")) return;
   const backups = status.trusted_drives || [];
   // Rebuild only when something shown changed, so keyboard focus isn't lost every refresh.
-  const shown = JSON.stringify([backups, running, progress, status.last_run, status.restic_available, status.config?.reminder_days, status.restore_test_drive_ids]);
+  const shown = JSON.stringify([backups, running, progress, status.last_run, status.restic_available, status.restore_test_drive_ids]);
   if (list.dataset.shown === shown) return;
   list.dataset.shown = shown;
   document.getElementById("home-empty").classList.toggle("hidden", backups.length > 0);
@@ -889,7 +896,7 @@ function backupCard(d, status) {
       button("btn secondary", t("restore"), () => openRestore(d.drive_id), !canRun)
     );
   } else {
-    const reminder = status.config?.reminder_days || 0;
+    const reminder = d.options?.reminder_days || 0;
     const overdue = reminder > 0 && (!last || Date.now() / 1000 - last >= reminder * 86400);
     badge.classList.add(overdue ? "warn" : "muted");
     // Badge: how long ago ("9 days ago"); sentence: the date itself.
@@ -1275,7 +1282,7 @@ function openSetup() {
   erasePhrase.value = "";
   clearPassphraseFields("passphrase", "passphrase-confirm");
   showView("setup");
-  resetPassphraseStep(!!(currentStatus?.first_run || currentStatus?.config?.remember_passphrase));
+  resetPassphraseStep(!!currentStatus?.first_run || !currentStatus?.config?.paranoid_mode);
   renderSetup();
 }
 
@@ -1319,7 +1326,7 @@ function renderSetup() {
     : false;
   if (setupStep === 3) {
     renderSaveStep(currentStatus);
-    if (!saving) updateSetupSummary(currentStatus);
+    if (!saving) updateSetupSummary();
   }
 }
 
@@ -1414,8 +1421,8 @@ async function finishSetup(sel) {
     return;
   const label = document.getElementById("setup-name").value.trim() || null;
   const remember_passphrase = document.getElementById("remember-passphrase").checked;
-  const paranoid_mode = !remember_passphrase;
-  const before = currentStatus?.config || {};
+  // "Ask every time" applies to this backup only; remembering it ends "never remember" here.
+  const paranoid_mode = !!currentStatus?.config?.paranoid_mode && !remember_passphrase;
   const post = (path, body) =>
     fetch(`${API}${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   let mountPath = erase ? null : sel.mountpoint || null;
@@ -1452,10 +1459,6 @@ async function finishSetup(sel) {
     clearPassphraseFields("passphrase", "passphrase-confirm");
     pickedInstanceId = data.drive_id;
     setupStep = 3;
-    // Drive setup stores the choice but only saving settings deletes the passphrases other
-    // backups kept, so "Ask every time" really applies to all of them.
-    if (before.remember_passphrase !== remember_passphrase || before.paranoid_mode !== paranoid_mode)
-      await saveConfig({ remember_passphrase, paranoid_mode });
     await fetchStatus();
     if (!data.existing && !data.joined)
       openSaveStep(passphrase, { drive: driveName(sel.device), erased: erase, label });
@@ -1469,45 +1472,15 @@ async function finishSetup(sel) {
   }
 }
 
-// Settings forms are filled from the saved config once, and again after each save, never
-// on the regular status refresh (that would throw away what the user is typing).
+// The update choice is filled from the saved config once, and again after each save, never
+// on the regular status refresh (that would undo a click whose save is still on its way).
 let configFormsFilled = false;
 
 function syncConfigUI(status) {
   if (!status?.config || configFormsFilled) return;
   configFormsFilled = true;
-  const config = status.config;
-  const excludeField = document.getElementById("exclude-patterns");
-  const includeField = document.getElementById("include-patterns");
-  if (excludeField && Array.isArray(config.exclude_patterns)) {
-    excludeField.value = config.exclude_patterns.join(", ");
-  }
-  if (includeField && Array.isArray(config.include_patterns)) {
-    includeField.value = config.include_patterns.join(", ");
-  }
-  const quickVerify = document.getElementById("quick-verify");
-  const autoBackup = document.getElementById("auto-backup");
-  const deepVerify = document.getElementById("deep-verify");
-  const reminderDays = document.getElementById("reminder-days");
-  const backupIntervalHours = document.getElementById("backup-interval-hours");
-  if (quickVerify) quickVerify.checked = !!config.quick_verify;
-  const deleteOldest = document.getElementById("delete-oldest-when-full");
-  if (deleteOldest) deleteOldest.checked = config.delete_oldest_when_full !== false;
-  if (autoBackup) autoBackup.checked = !!config.auto_backup_on_insert;
-  if (deepVerify) deepVerify.checked = !!config.deep_verify;
-  if (reminderDays) reminderDays.value = config.reminder_days ?? 7;
-  if (backupIntervalHours) backupIntervalHours.value = config.backup_interval_hours ?? 0;
-  const settingsRemember = document.getElementById("settings-remember");
-  const settingsAsk = document.getElementById("settings-ask");
-  if (settingsRemember) settingsRemember.checked = !!config.remember_passphrase;
-  if (settingsAsk) settingsAsk.checked = !config.remember_passphrase;
-  const retention = config.retention || {};
-  const retentionEnabled = document.getElementById("retention-enabled");
-  if (retentionEnabled) retentionEnabled.checked = !!retention.enabled;
-  ["keep_last", "keep_daily", "keep_weekly", "keep_monthly", "keep_yearly"].forEach((key) => {
-    const input = document.getElementById(key.replace("_", "-"));
-    if (input) input.value = retention[key] ?? 0;
-  });
+  const policy = document.querySelector(`input[name="update-policy"][value="${status.config.update_policy}"]`);
+  if (policy) policy.checked = true;
 }
 
 const MIN_PASSPHRASE_LENGTH = 8;
@@ -1621,15 +1594,15 @@ function checkNewPassphrase(passphrase, confirm) {
   return null;
 }
 
-function updateSetupSummary(status) {
+function updateSetupSummary() {
   const summary = document.getElementById("setup-summary");
   summary.innerHTML = "";
   const sources = setupSources();
   const remember = !!document.getElementById("remember-passphrase")?.checked;
-  const auto = !!status?.config?.auto_backup_on_insert && remember;
   const summaryItems = [
     t("aegis_backs_up", { folders: sources.map(shownLabel).join(", ") || t("nothing_yet_add_folders") }),
-    auto
+    // A new backup starts on plug-in unless it asks for the passphrase.
+    remember
       ? t("backups_start_by_themselves_wh")
       : t("plug_in_the_drive_and_click_ba"),
     remember
@@ -1723,54 +1696,17 @@ function folderClash(list, label, path, skip) {
   return null;
 }
 
-function splitList(id) {
-  return (document.getElementById(id)?.value || "")
-    .split(",")
-    .map((v) => v.trim())
-    .filter(Boolean);
-}
-
-// Blank or invalid number field: leave the saved value as it is.
-function numberField(id) {
-  const raw = document.getElementById(id)?.value ?? "";
-  const n = parseInt(raw, 10);
-  return raw.trim() === "" || Number.isNaN(n) || n < 0 ? undefined : n;
-}
-
-function settingsPayload() {
-  const remember = !!document.getElementById("settings-remember")?.checked;
-  return {
-    exclude_patterns: splitList("exclude-patterns"),
-    quick_verify: document.getElementById("quick-verify").checked,
-    delete_oldest_when_full: document.getElementById("delete-oldest-when-full").checked,
-    auto_backup_on_insert: document.getElementById("auto-backup").checked,
-    remember_passphrase: remember,
-    paranoid_mode: !remember,
-    reminder_days: numberField("reminder-days"),
-    backup_interval_hours: numberField("backup-interval-hours"),
-  };
-}
-
-function advancedPayload() {
-  const saved = currentStatus?.config?.retention || {};
-  const keep = (id, key) => numberField(id) ?? saved[key] ?? 0;
-  return {
-    include_patterns: splitList("include-patterns"),
-    deep_verify: document.getElementById("deep-verify").checked,
-    retention: {
-      enabled: document.getElementById("retention-enabled").checked,
-      keep_last: keep("keep-last", "keep_last"),
-      keep_daily: keep("keep-daily", "keep_daily"),
-      keep_weekly: keep("keep-weekly", "keep_weekly"),
-      keep_monthly: keep("keep-monthly", "keep_monthly"),
-      keep_yearly: keep("keep-yearly", "keep_yearly"),
-      min_snapshots: saved.min_snapshots ?? 3,
-    },
-  };
+// "✓ Saved" next to the Settings title, shown after the agent (or the app) confirmed a change.
+let settingsSavedTimer;
+function showSettingsSaved() {
+  const note = document.getElementById("settings-saved");
+  note.textContent = t("settings_saved");
+  clearTimeout(settingsSavedTimer);
+  settingsSavedTimer = setTimeout(() => (note.textContent = ""), 4000);
 }
 
 // Saves only the given settings; the agent keeps everything else. Returns true on success.
-async function saveConfig(payload, savedNoteId) {
+async function saveConfig(payload) {
   try {
     const res = await fetch(`${API}/config`, {
       method: "POST",
@@ -1785,11 +1721,6 @@ async function saveConfig(payload, savedNoteId) {
     if (currentStatus.config?.paranoid_mode) sessionPassphrase = restoreOnlyPass = null;
     configFormsFilled = false;
     renderStatus(currentStatus);
-    const note = savedNoteId && document.getElementById(savedNoteId);
-    if (note) {
-      note.textContent = t("saved");
-      setTimeout(() => { note.textContent = ""; }, 4000);
-    }
     return true;
   } catch (_) {
     uiAlert(t("agent_offline"));
@@ -2001,7 +1932,6 @@ function setupListeners() {
   console.info("[init] setupListeners called");
   [
     ["settings-btn", "settings"],
-    ["open-advanced", "advanced"],
     ["home-btn", "dashboard"],
   ].forEach(([id, view]) => document.getElementById(id).addEventListener("click", () => showView(view)));
   ["add-backup-btn", "home-empty-add"].forEach((id) => document.getElementById(id).addEventListener("click", openSetup));
@@ -2048,12 +1978,32 @@ function setupListeners() {
   );
   setupRestore();
 
-  document.getElementById("save-settings").addEventListener("click", () =>
-    withBusy("save-settings", t("saving"), () => saveConfig(settingsPayload(), "settings-saved"))
-  );
   initAutostartToggle();
-  document.getElementById("save-advanced").addEventListener("click", () =>
-    withBusy("save-advanced", t("saving"), () => saveConfig(advancedPayload(), "advanced-saved"))
+  // Each update choice saves at once; a failed save puts the saved choice back.
+  document.querySelectorAll('input[name="update-policy"]').forEach((radio) =>
+    radio.addEventListener("change", async () => {
+      const before = currentStatus?.config?.update_policy;
+      if (await saveConfig({ update_policy: radio.value })) return showSettingsSaved();
+      const saved = document.querySelector(`input[name="update-policy"][value="${before}"]`);
+      if (saved) saved.checked = true;
+    })
+  );
+  // Look is kept by this window, like the theme button in the top bar.
+  document.querySelectorAll('input[name="look"]').forEach((radio) =>
+    radio.addEventListener("change", () => {
+      localStorage.setItem("aegis-theme", radio.value);
+      applyTheme();
+      showSettingsSaved();
+    })
+  );
+  document.getElementById("source-code").addEventListener("click", () =>
+    fetch(`${API}/source-code`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    })
+      .then((res) => (res.ok ? null : res.text().then((msg) => uiAlert(msg.trim() || t("couldn_t_open_the_web_page")))))
+      .catch(() => uiAlert(t("agent_offline")))
   );
   document.getElementById("export-recovery").addEventListener("click", () =>
     withBusy("export-recovery", t("saving"), () =>
@@ -2224,7 +2174,7 @@ function initAutostartToggle() {
   if (!box || !invoke) return;
   invoke("get_autostart").then((on) => (box.checked = !!on)).catch(() => {});
   box.addEventListener("change", () => {
-    invoke("set_autostart", { enabled: box.checked }).catch(() => {
+    invoke("set_autostart", { enabled: box.checked }).then(showSettingsSaved, () => {
       box.checked = !box.checked;
       uiAlert(t("couldn_t_change_the_login_sett"));
     });

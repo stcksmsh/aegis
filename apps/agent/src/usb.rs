@@ -486,8 +486,15 @@ async fn handle_removed(state: &SharedState, devnode: &Path) -> anyhow::Result<(
 }
 
 pub(crate) async fn attempt_auto_backup(state: &SharedState, drive_id: &str, mount_path: &Path) {
-    let config = { state.read().await.config.clone() };
-    if !config.auto_backup_on_insert {
+    let auto = {
+        let guard = state.read().await;
+        guard
+            .config
+            .trusted_drives
+            .get(drive_id)
+            .is_some_and(|d| d.options.auto_backup_on_insert)
+    };
+    if !auto {
         return;
     }
     start_backup_if_eligible(state, drive_id, mount_path).await;
@@ -508,7 +515,11 @@ async fn start_backup_if_eligible(state: &SharedState, drive_id: &str, mount_pat
         return;
     }
 
-    let passphrase = if config.remember_passphrase {
+    let remember = config
+        .trusted_drives
+        .get(drive_id)
+        .is_some_and(|d| d.options.remember_passphrase);
+    let passphrase = if remember {
         match keychain::get_passphrase(drive_id) {
             Ok(Some(value)) => Some(value),
             Ok(None) => None,
@@ -826,7 +837,11 @@ async fn check_reminders_and_intervals(state: &SharedState) {
         let is_connected = drive_status.has_instance(drive_id) && mount_path.is_some();
         if is_connected {
             if let Some(mount) = &mount_path {
-                if interval_due(now, drive.last_backup_epoch, config.backup_interval_hours) {
+                if interval_due(
+                    now,
+                    drive.last_backup_epoch,
+                    drive.options.backup_interval_hours,
+                ) {
                     start_backup_if_eligible(state, drive_id, Path::new(mount)).await;
                 }
             }
@@ -836,7 +851,7 @@ async fn check_reminders_and_intervals(state: &SharedState) {
         if reminder_due(
             now,
             drive.last_backup_epoch,
-            config.reminder_days,
+            drive.options.reminder_days,
             last_reminded,
         ) {
             let label = drive.label.clone().unwrap_or_else(|| "drive".to_string());

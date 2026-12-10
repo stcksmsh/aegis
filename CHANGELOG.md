@@ -12,6 +12,7 @@
 - The passphrase sheet can be saved as a PDF file: Save as PDF… next to Print… suggests your Documents folder and a file name, and says where it saved it. On Mac, Print… opens the system print panel.
 
 - After the first backup, Aegis gets a few files back from the drive and compares them with yours, then says **Your backup works** (or that something is wrong). Run the check again anytime from the backup's ⋯ menu: **Check that restore works**.
+- Settings now hold only what is the same for the whole computer: language, start at login, light or dark look, and how updates install. Each change is saved at once. Folders to skip, cleanup, reminders and the passphrase choice belong to each backup, so "Ask for my passphrase every time" on a new backup no longer forgets the passphrases of your other backups. Your earlier settings are copied to every backup.
 
 ## 1.0.1 (2026-12-06)
 

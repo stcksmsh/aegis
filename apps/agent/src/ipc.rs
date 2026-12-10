@@ -1,6 +1,6 @@
 use crate::backup::run_backup;
 use crate::config::sanitize_label;
-use crate::config::{AgentConfig, BackupSource, RestoreTest, TrustedDrive};
+use crate::config::{AgentConfig, BackupOptions, BackupSource, RestoreTest, TrustedDrive};
 use crate::devices;
 use crate::drive::{
     create_instance, ensure_writable_format, read_instance, read_marker, register_instance,
@@ -56,6 +56,7 @@ struct TrustedDriveSummary {
     /// Result of its last restore check; None if never checked.
     #[serde(skip_serializing_if = "Option::is_none")]
     restore_test: Option<RestoreTest>,
+    options: BackupOptions,
 }
 
 #[derive(Debug, Deserialize)]
@@ -104,17 +105,7 @@ struct PreflightResponse {
 #[derive(Debug, Serialize)]
 struct ConfigSummary {
     backup_sources: Vec<String>,
-    include_patterns: Vec<String>,
-    exclude_patterns: Vec<String>,
-    retention: crate::retention::RetentionPolicy,
-    quick_verify: bool,
-    deep_verify: bool,
-    delete_oldest_when_full: bool,
-    auto_backup_on_insert: bool,
-    remember_passphrase: bool,
     paranoid_mode: bool,
-    reminder_days: u32,
-    backup_interval_hours: u32,
     update_policy: crate::config::UpdatePolicy,
     /// Saved choice (None = the computer's language).
     language: Option<String>,
@@ -125,19 +116,10 @@ struct ConfigSummary {
 #[serde(default)]
 struct ConfigUpdateRequest {
     backup_sources: Option<Vec<BackupSource>>,
-    include_patterns: Option<Vec<String>>,
-    exclude_patterns: Option<Vec<String>>,
-    retention: Option<crate::retention::RetentionPolicy>,
-    quick_verify: Option<bool>,
-    deep_verify: Option<bool>,
-    delete_oldest_when_full: Option<bool>,
-    auto_backup_on_insert: Option<bool>,
-    remember_passphrase: Option<bool>,
     paranoid_mode: Option<bool>,
-    reminder_days: Option<u32>,
-    backup_interval_hours: Option<u32>,
     /// "system" or a language from `i18n::languages()`.
     language: Option<String>,
+    update_policy: Option<crate::config::UpdatePolicy>,
 }
 
 impl ConfigUpdateRequest {
@@ -155,24 +137,65 @@ impl ConfigUpdateRequest {
                 })
                 .collect();
         }
-        macro_rules! set {
-            ($($field:ident),*) => { $(if let Some(v) = self.$field { config.$field = v; })* };
+        if let Some(paranoid) = self.paranoid_mode {
+            config.paranoid_mode = paranoid;
         }
-        set!(
-            include_patterns,
-            exclude_patterns,
-            retention,
-            quick_verify,
-            deep_verify,
-            delete_oldest_when_full,
-            auto_backup_on_insert,
-            remember_passphrase,
-            paranoid_mode,
-            reminder_days,
-            backup_interval_hours
-        );
+        if let Some(policy) = self.update_policy {
+            config.update_policy = policy;
+        }
         config.enforce_security_invariants();
     }
+}
+
+/// Partial update of one backup's options: missing fields are kept.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct OptionsUpdate {
+    include_patterns: Option<Vec<String>>,
+    exclude_patterns: Option<Vec<String>>,
+    retention: Option<crate::retention::RetentionPolicy>,
+    quick_verify: Option<bool>,
+    deep_verify: Option<bool>,
+    delete_oldest_when_full: Option<bool>,
+    auto_backup_on_insert: Option<bool>,
+    remember_passphrase: Option<bool>,
+    reminder_days: Option<u32>,
+    backup_interval_hours: Option<u32>,
+}
+
+/// Applies `update` to the backup `drive_id` only. Returns true if that backup's saved
+/// passphrase must be deleted (remember was turned off).
+fn apply_options(config: &mut AgentConfig, drive_id: &str, update: OptionsUpdate) -> bool {
+    let Some(drive) = config.trusted_drives.get_mut(drive_id) else {
+        return false;
+    };
+    let options = &mut drive.options;
+    macro_rules! set {
+        ($($field:ident),*) => { $(if let Some(v) = update.$field { options.$field = v; })* };
+    }
+    let touched_remember = update.remember_passphrase.is_some();
+    set!(
+        include_patterns,
+        exclude_patterns,
+        retention,
+        quick_verify,
+        deep_verify,
+        delete_oldest_when_full,
+        auto_backup_on_insert,
+        remember_passphrase,
+        reminder_days,
+        backup_interval_hours
+    );
+    config.enforce_security_invariants();
+    touched_remember && !config.trusted_drives[drive_id].options.remember_passphrase
+}
+
+/// A new backup starts with today's defaults; one set up again keeps its own, except for
+/// the remember choice made in this setup.
+fn setup_options(known: Option<&TrustedDrive>, remember: bool) -> BackupOptions {
+    let mut options = known.map(|k| k.options.clone()).unwrap_or_default();
+    options.remember_passphrase = remember;
+    options
 }
 
 #[derive(Debug, Deserialize)]
@@ -376,6 +399,37 @@ async fn maintenance(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Where Aegis's source code lives; Settings > About opens it.
+const SOURCE_CODE_URL: &str = "https://github.com/stcksmsh/aegis";
+
+/// Empty, but required: a JSON body makes a cross-origin call need a preflight, which the
+/// CORS layer refuses for other sites.
+#[derive(Deserialize)]
+struct SourceCodeRequest {}
+
+/// Opens the source code page in the default browser. The address is fixed: nothing from the
+/// request reaches the command.
+async fn open_source_code(
+    Json(SourceCodeRequest {}): Json<SourceCodeRequest>,
+) -> Result<StatusCode, (StatusCode, String)> {
+    #[cfg(target_os = "linux")]
+    let program = "xdg-open";
+    #[cfg(target_os = "macos")]
+    let program = "open";
+    #[cfg(windows)]
+    let program = "explorer";
+    crate::command(program)
+        .arg(SOURCE_CODE_URL)
+        .spawn()
+        .map(|_| StatusCode::NO_CONTENT)
+        .map_err(|_| {
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                crate::i18n::t("couldn_t_open_the_web_page"),
+            )
+        })
+}
+
 // No Debug: the request may carry the passphrase.
 #[derive(Deserialize)]
 struct SheetRequest {
@@ -465,6 +519,9 @@ struct UpdateDriveRequest {
     label: Option<String>,
     /// New backup sources for this drive only; if absent, leave unchanged.
     backup_sources: Option<Vec<BackupSource>>,
+    /// Options to change for this backup only; fields left out are kept.
+    #[serde(default)]
+    options: Option<OptionsUpdate>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -543,6 +600,7 @@ pub async fn serve(listener: tokio::net::TcpListener, state: SharedState) -> any
         .route("/v1/drives/passphrase-sheet", post(passphrase_sheet))
         .route("/v1/passphrase-suggestion", post(suggest_passphrase))
         .route("/v1/maintenance", post(maintenance))
+        .route("/v1/source-code", post(open_source_code))
         .with_state(state)
         .layer(cors)
         .layer(axum::middleware::from_fn(check_host));
@@ -665,17 +723,7 @@ async fn get_status(State(state): State<SharedState>) -> Json<StatusResponse> {
     let restic_available = Restic::resolve(config.restic_path.as_deref()).is_ok();
     let summary = ConfigSummary {
         backup_sources: config.backup_sources.iter().map(display_label).collect(),
-        include_patterns: config.include_patterns.clone(),
-        exclude_patterns: config.exclude_patterns.clone(),
-        retention: config.retention.clone(),
-        quick_verify: config.quick_verify,
-        deep_verify: config.deep_verify,
-        delete_oldest_when_full: config.delete_oldest_when_full,
-        auto_backup_on_insert: config.auto_backup_on_insert,
-        remember_passphrase: config.remember_passphrase,
         paranoid_mode: config.paranoid_mode,
-        reminder_days: config.reminder_days,
-        backup_interval_hours: config.backup_interval_hours,
         update_policy: config.update_policy,
         language: config.language.clone(),
     };
@@ -704,6 +752,7 @@ async fn get_status(State(state): State<SharedState>) -> Json<StatusResponse> {
                 backup_source_labels,
                 backup_sources,
                 restore_test: d.restore_test,
+                options: d.options.clone(),
             }
         })
         .collect();
@@ -1001,9 +1050,8 @@ async fn setup_drive(
 
     let mut added_folders = Vec::new();
     let mut guard = state.write().await;
-    guard.config.remember_passphrase = req.remember_passphrase;
     guard.config.paranoid_mode = req.paranoid_mode;
-    guard.config.enforce_security_invariants();
+    let options = setup_options(known.as_ref(), req.remember_passphrase);
 
     let trusted = TrustedDrive {
         drive_id: marker.drive_id.clone(),
@@ -1033,12 +1081,14 @@ async fn setup_drive(
             .map(|k| k.file_counts.clone())
             .unwrap_or_default(),
         restore_test: known.as_ref().and_then(|k| k.restore_test),
+        options,
         extra: known.map(|k| k.extra).unwrap_or_default(),
     };
     guard
         .config
         .trusted_drives
         .insert(instance_id.clone(), trusted);
+    guard.config.enforce_security_invariants();
     guard.config.restore_drives.remove(&instance_id);
     guard.config.save().map_err(|_| {
         (
@@ -1062,10 +1112,16 @@ async fn setup_drive(
         guard.drive_status.devnode = Some(device.to_string_lossy().to_string());
     }
 
-    if guard.config.remember_passphrase {
+    if guard.config.trusted_drives[&instance_id]
+        .options
+        .remember_passphrase
+    {
         if let Err(err) = keychain::store_passphrase(&instance_id, &req.passphrase) {
             error!("Keychain store failed: {}", Redact::new(err));
         }
+    } else {
+        // Set up again with "ask every time": forget what an earlier setup saved.
+        let _ = keychain::delete_passphrase(&instance_id);
     }
 
     drop(guard);
@@ -1248,10 +1304,11 @@ async fn update_drive(
     Json(req): Json<UpdateDriveRequest>,
 ) -> Result<Json<StatusResponse>, (StatusCode, String)> {
     debug!(
-        "update drive: drive_id={} label_set={} backup_sources_set={}",
+        "update drive: drive_id={} label_set={} backup_sources_set={} options_set={}",
         req.drive_id,
         req.label.is_some(),
-        req.backup_sources.is_some()
+        req.backup_sources.is_some(),
+        req.options.is_some()
     );
     let mut guard = state.write().await;
     if !guard.config.trusted_drives.contains_key(&req.drive_id) {
@@ -1294,6 +1351,12 @@ async fn update_drive(
                 }
                 guard = state.write().await;
             }
+        }
+    }
+
+    if let Some(update) = req.options {
+        if apply_options(&mut guard.config, &req.drive_id, update) {
+            let _ = keychain::delete_passphrase(&req.drive_id);
         }
     }
 
@@ -2037,7 +2100,11 @@ fn resolve_passphrase(
         }
         return Ok(pass);
     }
-    if config.remember_passphrase && !config.paranoid_mode {
+    let remember = config
+        .trusted_drives
+        .get(drive_id)
+        .is_some_and(|d| d.options.remember_passphrase);
+    if remember && !config.paranoid_mode {
         return keychain::get_passphrase(drive_id)
             .map_err(|_| {
                 (
@@ -2082,23 +2149,84 @@ mod tests {
         );
     }
 
+    fn two_backups() -> crate::config::AgentConfig {
+        let mut config = crate::config::AgentConfig::default();
+        for id in ["d1", "d2"] {
+            let drive = serde_json::from_value(serde_json::json!({
+                "drive_id": id, "label": id, "repository_path": ".aegis/repo",
+                "repository_id": null, "last_seen_epoch": null
+            }))
+            .unwrap();
+            config.trusted_drives.insert(id.to_string(), drive);
+        }
+        config
+    }
+
     #[test]
     fn config_update_keeps_fields_it_does_not_send() {
-        let mut config = crate::config::AgentConfig::default();
-        config.retention.enabled = true;
-        config.retention.keep_last = 5;
-        config.remember_passphrase = true;
-        let req: super::ConfigUpdateRequest = serde_json::from_value(
-            serde_json::json!({"quick_verify": false, "paranoid_mode": true}),
-        )
-        .unwrap();
+        let mut config = two_backups();
+        config.language = Some("sv".into());
+        let req: super::ConfigUpdateRequest =
+            serde_json::from_value(serde_json::json!({"paranoid_mode": true})).unwrap();
         req.apply(&mut config);
-        assert!(!config.quick_verify);
-        assert!(config.retention.enabled && config.retention.keep_last == 5);
+        assert_eq!(config.language.as_deref(), Some("sv"));
+        let req: super::ConfigUpdateRequest =
+            serde_json::from_value(serde_json::json!({"update_policy": "off"})).unwrap();
+        req.apply(&mut config);
+        assert_eq!(config.update_policy, crate::config::UpdatePolicy::Off);
         assert!(
-            config.paranoid_mode && !config.remember_passphrase,
+            config.paranoid_mode
+                && config
+                    .trusted_drives
+                    .values()
+                    .all(|d| !d.options.remember_passphrase),
             "invariants still enforced"
         );
+    }
+
+    #[test]
+    fn options_change_only_their_backup() {
+        let mut config = two_backups();
+        let update: super::OptionsUpdate = serde_json::from_value(serde_json::json!({
+            "exclude_patterns": ["*.iso"], "reminder_days": 2
+        }))
+        .unwrap();
+        assert!(!super::apply_options(&mut config, "d1", update));
+        let d1 = &config.trusted_drives["d1"].options;
+        assert_eq!(d1.exclude_patterns, vec!["*.iso".to_string()]);
+        assert_eq!(d1.reminder_days, 2);
+        assert!(d1.quick_verify, "fields not sent are kept");
+        assert_eq!(
+            config.trusted_drives["d2"].options,
+            crate::config::BackupOptions::default()
+        );
+    }
+
+    #[test]
+    fn remember_off_forgets_only_that_backups_passphrase() {
+        let mut config = two_backups();
+        let off = || serde_json::from_value(serde_json::json!({"remember_passphrase": false}));
+        assert!(super::apply_options(&mut config, "d1", off().unwrap()));
+        assert!(!config.trusted_drives["d1"].options.remember_passphrase);
+        assert!(config.trusted_drives["d2"].options.remember_passphrase);
+        assert!(!super::apply_options(
+            &mut config,
+            "missing",
+            off().unwrap()
+        ));
+    }
+
+    #[test]
+    fn setup_again_without_remember_keeps_options_but_not_the_passphrase() {
+        let mut config = two_backups();
+        let known = config.trusted_drives.get_mut("d1").unwrap();
+        known.options.exclude_patterns = vec!["*.iso".into()];
+        let options = super::setup_options(Some(known), false);
+        assert!(!options.remember_passphrase);
+        assert_eq!(options.exclude_patterns, vec!["*.iso".to_string()]);
+        let fresh = super::setup_options(None, true);
+        assert!(fresh.remember_passphrase);
+        assert_eq!(fresh, crate::config::BackupOptions::default());
     }
 
     #[tokio::test]

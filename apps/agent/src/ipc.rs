@@ -443,6 +443,9 @@ struct SheetRequest {
     /// it on by hand.
     #[serde(default)]
     passphrase: Option<String>,
+    /// "recovery": the passphrase sent is the recovery one, and the sheet is titled so.
+    #[serde(default)]
+    kind: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -489,6 +492,7 @@ async fn passphrase_sheet(
         drive_label: drive_label.as_deref(),
         created: &created,
         passphrase: req.passphrase.as_deref(),
+        recovery: req.kind.as_deref() == Some("recovery"),
     });
     Ok(Json(SheetResponse { html }))
 }

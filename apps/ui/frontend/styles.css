@@ -426,8 +426,9 @@ main {
   border-top: 1px solid var(--border);
 }
 
-/* Under the passphrase prompt, which a thorough check may need. */
-#options-overlay {
+/* Under the passphrase prompt, which a thorough check may need, and the sheet dialog. */
+#options-overlay,
+#key-overlay {
   z-index: 9;
 }
 
@@ -445,7 +446,8 @@ main {
   color: var(--ink);
 }
 
-.options-card input[aria-invalid="true"] {
+.options-card input[aria-invalid="true"],
+#key-overlay input[aria-invalid="true"] {
   border-color: var(--danger);
 }
 
@@ -1308,7 +1310,8 @@ body[data-view="restore"] #home-btn {
 
 #modal-error,
 #edit-folders-error,
-#options-error {
+#options-error,
+#key-error {
   color: var(--danger);
 }
 

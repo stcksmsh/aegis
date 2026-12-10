@@ -1,5 +1,6 @@
 // States of the page as the desktop app shows it (`inApp`): what only the app offers, such as
-// Save as PDF. Built from states.js's helpers, which it passes in.
+// Save as PDF; and a backup's Save recovery passphrase and Change passphrase dialogs. Built
+// from states.js's helpers, which it passes in.
 
 // The file name the desktop app answers Save as PDF with.
 const SAVED_PDF = "Family laptop passphrase.pdf";
@@ -9,8 +10,48 @@ const inApp = { savedPdf: SAVED_PDF };
 const spots = (ui, sels) =>
   ui.page.evaluate((list) => list.map((s) => JSON.stringify(document.querySelector(s).getBoundingClientRect())), sels);
 
+// The recovery passphrase the agent makes, the current passphrase typed, and the first
+// suggestion (states.js SUGGESTED[0]).
+const WORDS = "harbor lantern quiet meadow";
+const CURRENT = "maple-orbit-candle-river";
+const SUGGESTION = "maple orbit tundra violin";
+const MENU_BUTTON = '.backup-card[data-drive-id="b1"] .card-more-wrap > button';
+
+// Throws if `sel` is showing.
+async function hidden(ui, sel) {
+  if (await (await ui.page.$(sel))?.isVisible()) throw new Error(`${sel} is showing`);
+}
+// The agent refusing `path` with `status` and `text`: the gallery's stub only answers 200, so
+// the page's fetch answers that route itself.
+const refuse = (ui, path, status, text) =>
+  ui.page.evaluate(
+    (p, s, body) => {
+      const real = window.fetch;
+      window.fetch = (url, opts) => (String(url).endsWith(p) ? Promise.resolve(new Response(body, { status: s })) : real(url, opts));
+    },
+    path,
+    status,
+    text
+  );
+// Opens item `n` of the backup's ⋯ menu: 7 is Save recovery passphrase…, 8 Change passphrase….
+async function openKeyItem(ui, n) {
+  await ui.click(MENU_BUTTON);
+  await ui.click(`.card-menu:not(.hidden) .card-menu-item:nth-child(${n})`);
+  await ui.see("#key-overlay:not(.hidden) #key-title");
+}
+
 module.exports = ({ reachSaveStep, savedBoxFits, sheetApi, textIs, i18n, restoreApi, NOW }) => {
   const saved = (lang) => i18n(lang).strings.saved_to_file.replace("{{file}}", SAVED_PDF);
+  const S = i18n("en").strings;
+  // One backup, its drive plugged in. `recovery`: this computer made a recovery passphrase
+  // for it; `remember`: its passphrase is remembered; `routes`: more answers.
+  const keyApi = (f, { recovery = false, remember = true, routes = {} } = {}) => {
+    const b = f.backup("b1", "Family laptop", { connected: true, last: NOW - 3600 });
+    const backup = { ...b, recovery_passphrase: recovery, options: { ...b.options, remember_passphrase: remember } };
+    return { "GET /status": f.status({ backups: [backup] }), ...routes };
+  };
+  // Answers `answer` only to a request of exactly `want`.
+  const exactly = (want, answer) => (body) => (JSON.stringify(body) === JSON.stringify(want) ? answer : undefined);
   // Step 4: Save as PDF next to Print, clicked: it says where it saved, and the hint to keep the
   // passphrase safe stays. `fits` checks the saved box shows whole before and after.
   const saveStep = (lang, fits = async () => {}) => async (ui) => {
@@ -124,6 +165,167 @@ module.exports = ({ reachSaveStep, savedBoxFits, sheetApi, textIs, i18n, restore
           },
           { timeout: 5000 },
         );
+      },
+    },
+    {
+      // A backup's ⋯ menu: Save recovery passphrase… and Change passphrase… right after Print
+      // passphrase sheet….
+      name: "home-menu-passphrase",
+      api: (f) => keyApi(f),
+      go: async (ui) => {
+        await ui.click(MENU_BUTTON);
+        await ui.see(".card-menu:not(.hidden)");
+        const got = await ui.page.$$eval(".card-menu:not(.hidden) .card-menu-item", (els) => els.slice(5, 8).map((e) => e.textContent));
+        const want = ["print_passphrase_sheet_dots", "save_recovery_passphrase_dots", "change_passphrase_dots"].map((k) => S[k]);
+        if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`menu shows ${JSON.stringify(got)}, not ${JSON.stringify(want)}`);
+      },
+    },
+    {
+      // Save recovery passphrase…, remembered, none made before: what it is for, nothing to type.
+      name: "recovery-first",
+      api: (f) => keyApi(f),
+      go: async (ui) => {
+        await openKeyItem(ui, 7);
+        await ui.see("#key-recovery-lead");
+        await hidden(ui, "#key-recovery-replaces");
+        await hidden(ui, "#key-current");
+      },
+    },
+    {
+      // The same with one made before and the passphrase not remembered: the earlier sheet stops
+      // working, and the passphrase is asked for.
+      name: "recovery-first-again",
+      api: (f) => keyApi(f, { recovery: true, remember: false }),
+      go: async (ui) => {
+        await openKeyItem(ui, 7);
+        await ui.see("#key-recovery-replaces");
+        await ui.see("#key-current");
+      },
+    },
+    {
+      // The words, shown once; fails unless the request carries no passphrase (remembered).
+      name: "recovery-words",
+      api: (f) => keyApi(f, { routes: { "POST /drives/recovery-passphrase": exactly({ drive_id: "b1" }, { passphrase: WORDS, replaced: false }) } }),
+      go: async (ui) => {
+        await openKeyItem(ui, 7);
+        await ui.click("#key-go");
+        await textIs(ui, "#key-words", WORDS);
+        const lines = await ui.page.$eval("#key-result-lines", (el) => el.textContent);
+        if (lines) throw new Error(`the dialog says "${lines}" under the words`);
+      },
+    },
+    {
+      // Dark, one made before that couldn't be removed: the quiet line says it still works.
+      name: "recovery-words-dark",
+      dark: true,
+      api: (f) =>
+        keyApi(f, { recovery: true, routes: { "POST /drives/recovery-passphrase": exactly({ drive_id: "b1" }, { passphrase: WORDS, replaced: false }) } }),
+      go: async (ui) => {
+        await openKeyItem(ui, 7);
+        await ui.click("#key-go");
+        await textIs(ui, "#key-words", WORDS);
+        await textIs(ui, "#key-result-lines", S.earlier_recovery_still_works);
+        await ui.see('html[data-theme="dark"] #key-words');
+      },
+    },
+    {
+      // Its sheet: fails unless asked for with the words and `kind: "recovery"`.
+      name: "recovery-sheet",
+      inApp,
+      api: (f) =>
+        keyApi(f, {
+          routes: {
+            "POST /drives/recovery-passphrase": exactly({ drive_id: "b1" }, { passphrase: WORDS, replaced: true }),
+            "POST /drives/passphrase-sheet": exactly(
+              { drive_id: "b1", passphrase: WORDS, kind: "recovery" },
+              { html: `<!doctype html><html><body><h1>${S.sheet_title_recovery}</h1><b>${S.recovery_passphrase}</b><div class="pass">${WORDS}</div></body></html>` }
+            ),
+          },
+        }),
+      go: async (ui) => {
+        await openKeyItem(ui, 7);
+        await ui.click("#key-go");
+        await ui.click("#key-sheet");
+        await ui.see("#sheet-overlay:not(.hidden) #sheet-print");
+      },
+    },
+    {
+      // Change passphrase…, not remembered: the current passphrase, the new one filled with a
+      // suggestion (no second field for it), and the quiet warning.
+      name: "change-form",
+      api: (f) => keyApi(f, { remember: false }),
+      go: async (ui) => {
+        await openKeyItem(ui, 8);
+        await ui.see("#key-current");
+        await ui.page.waitForFunction((want) => document.getElementById("key-new").value === want, { timeout: 5000 }, SUGGESTION);
+        await hidden(ui, "#key-confirm");
+        await ui.see("#key-change-warning");
+      },
+    },
+    {
+      // A wrong current passphrase: said on that field, the dialog stays.
+      name: "change-wrong-passphrase",
+      api: (f) => keyApi(f, { remember: false }),
+      go: async (ui) => {
+        await openKeyItem(ui, 8);
+        await refuse(ui, "/drives/change-passphrase", 400, S.wrong_passphrase);
+        await ui.type("#key-current", "maple-orbit-candle-rivers");
+        await ui.page.waitForFunction(() => document.getElementById("key-new").value !== "", { timeout: 5000 });
+        await ui.click("#key-go");
+        await textIs(ui, "#key-error", S.wrong_passphrase);
+        await ui.see('#key-current[aria-invalid="true"]');
+      },
+    },
+    {
+      // The new passphrase equals the current one: the agent's code in plain words, on that field.
+      name: "change-same-passphrase",
+      api: (f) => keyApi(f, { remember: false }),
+      go: async (ui) => {
+        await openKeyItem(ui, 8);
+        await refuse(ui, "/drives/change-passphrase", 400, "same_passphrase");
+        await ui.type("#key-current", CURRENT);
+        await ui.type("#key-new", CURRENT);
+        await ui.type("#key-confirm", CURRENT);
+        await ui.click("#key-go");
+        await textIs(ui, "#key-error", S.same_passphrase_error);
+        await ui.see('#key-new[aria-invalid="true"]');
+      },
+    },
+    {
+      // Changed, typed current passphrase, the recovery one kept: the new passphrase, the
+      // recovery line and the line about other computers; fails unless the request carries both.
+      name: "change-done-recovery-kept",
+      api: (f) =>
+        keyApi(f, {
+          recovery: true,
+          remember: false,
+          routes: { "POST /drives/change-passphrase": exactly({ drive_id: "b1", passphrase: CURRENT, new_passphrase: SUGGESTION }, { recovery_kept: true }) },
+        }),
+      go: async (ui) => {
+        await openKeyItem(ui, 8);
+        await ui.type("#key-current", CURRENT);
+        await ui.page.waitForFunction((want) => document.getElementById("key-new").value === want, { timeout: 5000 }, SUGGESTION);
+        await ui.click("#key-go");
+        await textIs(ui, "#key-result-lead", S.passphrase_changed);
+        await textIs(ui, "#key-words", SUGGESTION);
+        await textIs(ui, "#key-result-lines", S.recovery_still_works + S.other_computers_ask_new);
+        await ui.see("#key-sheet");
+      },
+    },
+    {
+      // Changed on a remembered backup: a confirm step instead of typing, no recovery line, and
+      // this computer remembers the new one; fails if the request carries a current passphrase.
+      name: "change-done-remembered",
+      api: (f) =>
+        keyApi(f, { routes: { "POST /drives/change-passphrase": exactly({ drive_id: "b1", new_passphrase: SUGGESTION }, { recovery_kept: false }) } }),
+      go: async (ui) => {
+        await openKeyItem(ui, 8);
+        await hidden(ui, "#key-current");
+        await ui.page.waitForFunction((want) => document.getElementById("key-new").value === want, { timeout: 5000 }, SUGGESTION);
+        await ui.click("#key-go");
+        await ui.see("#key-confirm-text");
+        await ui.click("#key-go");
+        await textIs(ui, "#key-result-lines", S.computer_remembers_new + S.other_computers_ask_new);
       },
     },
   ];

@@ -64,6 +64,7 @@ Setting up a backup takes four steps: **Drive**, **Folders**, **Passphrase**, **
   - **Checks…**: a quick check after each backup, or a thorough one that reads back everything (much slower). **Check this backup thoroughly** runs the thorough check once, now; it needs the drive plugged in.
   - **Check that restore works** gets a few files back from the drive and compares them with yours (the card then says when restore last worked, or shows **Check failed** with **Try again**).
   - **Print passphrase sheet…** opens the sheet with the restore steps and a blank line to write the passphrase on (Aegis never prints a passphrase it has saved).
+  - **Save recovery passphrase…** and **Change passphrase…** are explained in [section 6](#recovery-passphrase).
   - **Save drive details…** is explained in [section 5](#5-restoring-without-aegis), **Rename** changes the name Aegis shows for that backup (the drive itself isn't renamed), **Forget on this computer** is in [section 6](#6-moving-backups-to-another-computer), and **Delete from drive** in [section 4](#several-backups-on-one-drive).
 - When an update is ready, a bar at the top offers **Install and restart**. Aegis never updates in the middle of a backup or restore.
 - Unplugged mid-backup? No harm. Older backups stay intact; the next backup picks up again.
@@ -138,6 +139,14 @@ Only need some files from another computer's backup (for example, after that com
 ### Passphrase sheet
 
 The last step of setting up a new backup shows the passphrase sheet: the backup's name, the passphrase, the drive and how to get your files back, in the language Aegis is set to. Click **Print…** to print it, or **Save as PDF…** to save it as a file: Aegis suggests your Documents folder and a file name, and says where it saved it. Keep the paper or the file in a safe place, never together with the drive.
+
+### Recovery passphrase
+
+A recovery passphrase is a second passphrase that also opens a backup, in case the everyday one is ever lost. With the drive plugged in, click **⋯** on the backup's card and choose **Save recovery passphrase…**. If this computer doesn't remember the passphrase, type it first. Aegis shows four words once: click **Print passphrase sheet…** to print them or save them as a PDF, or write them down, and keep them somewhere safe, away from the drive. Aegis doesn't keep them. Making a new recovery passphrase on the same computer stops the earlier recovery sheet from working.
+
+### Changing your passphrase
+
+With the drive plugged in, click **⋯** on the backup's card and choose **Change passphrase…**. Type the current passphrase (if this computer remembers it, you only confirm instead). Aegis suggests a new one; you can type your own, the same way as when setting up. Then print or save the new passphrase sheet. A recovery passphrase made on this computer keeps working. If you typed a recovery passphrase from another computer as the current one, that one stops working. Other computers that use the drive ask for the new passphrase the next time.
 
 ## 7. Settings explained
 

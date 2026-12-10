@@ -126,7 +126,7 @@ const loadingMessage = document.getElementById("loading-message");
 // While a dialog or the loading overlay is up, the page behind can't be focused or clicked.
 // A prompt closing over a backup's dialog leaves the page behind that dialog inert.
 function setBackgroundInert(on) {
-  if (!document.getElementById("options-overlay").classList.contains("hidden")) on = true;
+  if (document.querySelector("#options-overlay:not(.hidden), #key-overlay:not(.hidden)")) on = true;
   document.querySelectorAll("#app > :not(#modal-overlay)").forEach((el) => {
     el.toggleAttribute("inert", on);
   });
@@ -973,7 +973,7 @@ function cardMenu(d, restoreOnly = false) {
       options("reminders_and_automatic_backups", "reminders"),
       options("checks", "checks"),
       check,
-      sheet,
+      sheet, ...passphraseMenuItems(d, item),
       item(t("save_drive_details_dots"), false, async () => {
         const dir = await pickFolder();
         if (dir) exportRecoveryKit(d.drive_id, dir);

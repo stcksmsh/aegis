@@ -391,8 +391,11 @@ shows the sheet on the last setup step; opened later, without it, the sheet has 
 The page is never logged or written anywhere. A backup opened with Get files back gets the sheet too,
 always with the blank line.
 
-Request: `{"drive_id": "...", "passphrase": "..."}` (`passphrase` optional) → Response:
-`{"html": "<!doctype html>…"}`
+Request: `{"drive_id": "...", "passphrase": "...", "kind": "recovery"}` (`passphrase` and `kind`
+optional) → Response: `{"html": "<!doctype html>…"}`
+
+`kind: "recovery"`: the passphrase sent is the recovery one (Recovery Passphrase), and the sheet
+titles it so. Any other value, or none, is the everyday sheet.
 
 ## Recovery Passphrase
 `POST /v1/drives/recovery-passphrase`

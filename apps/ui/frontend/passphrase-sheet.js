@@ -1,12 +1,14 @@
 // The passphrase sheet: shown in a dialog, printed, or saved as a PDF (desktop app only).
 // Loaded before app.js, whose functions these use when called.
 
-// The sheet's HTML with the passphrase on it, or with a line to write it on.
-async function fetchPassphraseSheet(driveId, passphrase) {
+// The sheet's HTML with the passphrase on it, or with a line to write it on. `kind` "recovery"
+// titles the passphrase on it as the recovery one.
+async function fetchPassphraseSheet(driveId, passphrase, kind = null) {
+  const body = passphrase ? { drive_id: driveId, passphrase } : { drive_id: driveId };
   const res = await fetch(`${API}/drives/passphrase-sheet`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(passphrase ? { drive_id: driveId, passphrase } : { drive_id: driveId }),
+    body: JSON.stringify(kind ? { ...body, kind } : body),
   });
   if (!res.ok) throw new Error(`passphrase sheet: ${res.status}`);
   return (await res.json()).html;
@@ -22,12 +24,14 @@ for (const id of ["sheet-preview-pdf", "sheet-pdf"]) {
 
 // The backup's name, for the file name the sheet dialog suggests for the PDF.
 let sheetName = "";
+let sheetOpener = null;
 
-// The sheet with the passphrase on it (`passphrase`, right after setup) or a line to write it
-// on; `print` opens the print dialog as soon as it is shown.
-async function openPassphraseSheet(driveId, { passphrase = null, print = false, name = null } = {}) {
+// The sheet with the passphrase on it (`passphrase`: right after setup or a change, or the
+// recovery one with `kind` "recovery") or a line to write it on; `print` opens the print dialog
+// as soon as it is shown.
+async function openPassphraseSheet(driveId, { passphrase = null, print = false, name = null, kind = null } = {}) {
   try {
-    const html = await fetchPassphraseSheet(driveId, passphrase);
+    const html = await fetchPassphraseSheet(driveId, passphrase, kind);
     // Shown and printed inside Aegis: opening an .html file depends on whatever app the
     // desktop has picked for it.
     const frame = document.getElementById("sheet-frame");
@@ -40,6 +44,7 @@ async function openPassphraseSheet(driveId, { passphrase = null, print = false, 
     frame.srcdoc = html;
     sheetName = name ?? ((currentStatus?.trusted_drives || []).find((d) => d.drive_id === driveId)?.label || "");
     document.getElementById("sheet-pdf-status").classList.add("hidden");
+    sheetOpener = document.activeElement;
     document.getElementById("sheet-overlay").classList.remove("hidden");
     setBackgroundInert(true);
     document.getElementById("sheet-print").focus();
@@ -53,6 +58,9 @@ function closePassphraseSheet() {
   document.getElementById("sheet-overlay").classList.add("hidden");
   document.getElementById("sheet-frame").srcdoc = "";
   setBackgroundInert(false);
+  // Back where it was opened from, such as the passphrase dialog under it.
+  sheetOpener?.focus?.();
+  sheetOpener = null;
 }
 
 // The sheet in the dialog to the printer. macOS prints it through the system's print panel:

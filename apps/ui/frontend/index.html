@@ -353,6 +353,55 @@
       </div>
     </div>
 
+    <!-- Save recovery passphrase / Change passphrase. Before the sheet dialog, which opens over
+         it; under the passphrase prompt like a backup's options. -->
+    <div id="key-overlay" class="modal hidden">
+      <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="key-title">
+        <h2 id="key-title"></h2>
+        <p class="muted" id="key-recovery-lead" data-i18n="recovery_passphrase_lead"></p>
+        <p class="muted" id="key-recovery-replaces" data-i18n="recovery_replaces_earlier"></p>
+        <p id="key-confirm-text" data-i18n="change_remembered_confirm"></p>
+        <div id="key-result">
+          <p id="key-result-lead"></p>
+          <p class="pass-words" id="key-words"></p>
+          <ul class="muted" id="key-result-lines"></ul>
+        </div>
+        <div class="field" id="key-current-field">
+          <label for="key-current" data-i18n="current_passphrase"></label>
+          <div class="password-field">
+            <input id="key-current" type="password" autocomplete="current-password" aria-describedby="key-error" />
+            <button type="button" class="password-toggle" data-toggle-for="key-current" data-i18n-aria="show_passphrase" data-i18n="show"></button>
+          </div>
+        </div>
+        <div id="key-new-fields">
+          <div class="field">
+            <label for="key-new" data-i18n="new_passphrase"></label>
+            <input id="key-new" type="text" autocomplete="new-password" spellcheck="false" autocapitalize="off" aria-describedby="key-new-meter-label key-error" />
+            <p class="muted passphrase-hint" data-i18n="use_4_random_words_e_g_maple_o"></p>
+            <div class="passphrase-meter" aria-live="polite">
+              <div class="passphrase-meter-track"><div class="passphrase-meter-bar" id="key-new-meter-bar"></div></div>
+              <span class="passphrase-meter-label" id="key-new-meter-label"></span>
+            </div>
+            <button class="btn secondary" id="key-another" type="button" data-i18n="suggest_another"></button>
+          </div>
+          <div class="field" id="key-confirm-field">
+            <label for="key-confirm" data-i18n="confirm_passphrase"></label>
+            <div class="password-field">
+              <input id="key-confirm" type="password" data-i18n-placeholder="re_enter_passphrase" autocomplete="new-password" />
+              <button type="button" class="password-toggle" data-toggle-for="key-confirm" data-i18n-aria="show_passphrase" data-i18n="show"></button>
+            </div>
+          </div>
+        </div>
+        <p class="settings-note" id="key-change-warning" data-i18n="change_recovery_warning"></p>
+        <div id="key-error" role="alert"></div>
+        <div class="actions">
+          <button type="button" class="btn secondary" id="key-cancel" data-i18n="cancel"></button>
+          <button type="button" class="btn secondary" id="key-sheet" data-i18n="print_passphrase_sheet_dots"></button>
+          <button type="button" class="btn primary" id="key-go"></button>
+        </div>
+      </div>
+    </div>
+
     <div id="sheet-overlay" class="modal hidden">
       <div class="modal-card sheet-card" role="dialog" aria-modal="true" data-i18n-aria="passphrase_sheet">
         <iframe id="sheet-frame" data-i18n-title="passphrase_sheet"></iframe>
@@ -500,6 +549,7 @@
     <script src="restore.js"></script>
     <script src="app.js"></script>
     <script src="backup-options.js"></script>
+    <script src="passphrase-change.js"></script>
     <script src="extras.js"></script>
   </body>
 </html>

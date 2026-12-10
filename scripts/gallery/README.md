@@ -51,6 +51,17 @@ the state has no fixture for, or the "Can't connect to Aegis" banner is showing.
 | `drive-found-new-backup.png` | Start a new backup: setup step 1 with the drive picked |
 | `drive-found-new-backup-done.png` | Start a new backup with your own passphrase, the whole walk-through; fails unless the setup request carries `new_instance: true`. Ends on step 4 |
 | `home-menu-open.png` | Home, a card's ⋯ menu opened with the keyboard; fails unless it lists Folders, Cleanup of old versions, Reminders and automatic backups, Checks, Check that restore works, Print passphrase sheet, Save drive details, Rename, a line, Forget on this computer, Delete from drive, in that order |
+| `home-menu-passphrase.png` | Home, a card's ⋯ menu: Save recovery passphrase… and Change passphrase… right after Print passphrase sheet… |
+| `recovery-first.png` | Save recovery passphrase…, remembered backup, none made before: what it is for, no passphrase asked |
+| `recovery-first-again.png` | The same, one made before and the passphrase not remembered: the earlier sheet stops working; the passphrase is asked for |
+| `recovery-words.png` | The recovery passphrase, shown once; fails unless the request carries no passphrase |
+| `recovery-words-dark.png` | The same in dark mode, the earlier one kept: the quiet line says it still works |
+| `recovery-sheet.png` | Its sheet: fails unless asked for with the words and `kind: "recovery"` |
+| `change-form.png` | Change passphrase…: current passphrase, the new one filled with a suggestion, the quiet warning |
+| `change-wrong-passphrase.png` | A wrong current passphrase: said on that field, the dialog stays |
+| `change-same-passphrase.png` | The new passphrase equals the current one: said in plain words on that field |
+| `change-done-recovery-kept.png` | Changed: the new passphrase, the recovery one still works, other computers ask for the new one |
+| `change-done-remembered.png` | Changed on a remembered backup: a confirm step first; this computer remembers the new one |
 | `home-menu-escape.png` | Same menu closed with Escape; fails unless focus is back on ⋯ |
 | `home-menu-rename.png` | Rename from the second card's ⋯ menu, saved |
 | `home-menu-mouse-folders.png` | Folders… from the second card's ⋯ menu with the mouse, as Safari handles focus; Documents unticked, saved |

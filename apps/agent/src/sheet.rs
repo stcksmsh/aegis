@@ -10,6 +10,8 @@ pub struct SheetInfo<'a> {
     pub drive_label: Option<&'a str>,
     pub created: &'a str,
     pub passphrase: Option<&'a str>,
+    /// The passphrase is the recovery one: the sheet says so in its title and over the words.
+    pub recovery: bool,
 }
 
 fn esc(s: &str) -> String {
@@ -27,18 +29,18 @@ pub fn render(info: &SheetInfo) -> String {
     // Translations come from volunteers: escaped like any other untrusted text.
     let t = |key: &str| esc(&crate::i18n::t(key));
     let lang = crate::i18n::language();
-    let (title, name, drive_h, id_h, printed) = (
-        t("sheet_title"),
+    let (title, pass) = if info.recovery {
+        (t("sheet_title_recovery"), t("recovery_passphrase"))
+    } else {
+        (t("sheet_title"), t("passphrase"))
+    };
+    let (name, drive_h, id_h, printed) = (
         t("name"),
         t("drive"),
         t("sheet_backup_id"),
         t("sheet_printed"),
     );
-    let (pass, by_hand, warning) = (
-        t("passphrase"),
-        t("sheet_write_by_hand"),
-        t("sheet_warning"),
-    );
+    let (by_hand, warning) = (t("sheet_write_by_hand"), t("sheet_warning"));
     let pass_box = match info.passphrase {
         Some(p) => format!("<b>{pass}</b>\n<div class=\"pass\">{}</div>", esc(p)),
         None => format!(
@@ -97,14 +99,19 @@ ol {{ padding-left: 20px; }}
 mod tests {
     use super::*;
 
-    fn sheet(passphrase: Option<&str>) -> String {
+    fn sheet_of(passphrase: Option<&str>, recovery: bool) -> String {
         render(&SheetInfo {
             instance_id: "ab12",
             label: "<script>x</script> & Co",
             drive_label: None,
             created: "2026-11-20",
             passphrase,
+            recovery,
         })
+    }
+
+    fn sheet(passphrase: Option<&str>) -> String {
+        sheet_of(passphrase, false)
     }
 
     #[test]
@@ -126,5 +133,22 @@ mod tests {
         let html = sheet(None);
         assert!(html.contains(r#"<div class="blank"></div>"#));
         assert!(!html.contains(r#"class="pass""#));
+    }
+
+    #[test]
+    fn recovery_sheet_names_the_recovery_passphrase() {
+        let html = sheet_of(Some("maple orbit tundra violin"), true);
+        assert!(html.contains("<h1>Aegis backup – recovery passphrase sheet</h1>"));
+        assert!(html.contains(
+            "<b>Recovery passphrase</b>\n<div class=\"pass\">maple orbit tundra violin</div>"
+        ));
+    }
+
+    #[test]
+    fn everyday_sheet_keeps_its_titles() {
+        let html = sheet(Some("maple orbit tundra violin"));
+        assert!(html.contains("<h1>Aegis backup – passphrase sheet</h1>"));
+        assert!(html.contains("<b>Passphrase</b>"));
+        assert!(!html.contains("ecovery"));
     }
 }

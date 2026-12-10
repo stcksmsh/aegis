@@ -4,14 +4,14 @@ labels: [bug]
 body:
   - type: markdown
     attributes:
-      value: Thanks for helping! Please never paste your passphrase here.
+      value: >-
+        Thanks for helping! Please never paste your passphrase here. Sent from Aegis? The report
+        at the bottom is already filled in: you can submit as it is.
   - type: textarea
     id: what
     attributes:
       label: What happened?
-      description: What did you do, and what went wrong?
-    validations:
-      required: true
+      description: What did you do, and what went wrong? Skip this if the report from Aegis below already says it.
   - type: textarea
     id: expected
     attributes:
@@ -22,8 +22,6 @@ body:
     attributes:
       label: Your computer
       options: [Windows, Mac (Apple chip), Mac (Intel), Linux]
-    validations:
-      required: true
   - type: input
     id: version
     attributes:

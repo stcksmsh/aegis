@@ -118,7 +118,8 @@ impl Scrubber {
     }
 
     pub fn line(&self, line: &str) -> String {
-        let mut s = cut(line);
+        // Cut last: a cut through a path or name would stop it being recognised.
+        let mut s = line.to_string();
         for root in &self.roots {
             s = hide_below(&s, root);
         }
@@ -131,7 +132,7 @@ impl Scrubber {
         for (word, with) in &self.words {
             s = replace_word(&s, word, with);
         }
-        shorten_ids(&s)
+        cut(&shorten_ids(&s))
     }
 }
 
@@ -623,6 +624,16 @@ mod tests {
     fn huge_lines_are_cut() {
         let line = scrubber().line(&"x".repeat(10_000));
         assert_eq!(line.chars().count(), MAX_LINE + 1);
+    }
+
+    #[test]
+    fn cut_through_a_drive_path_leaks_no_name() {
+        let path = "/media/ana/ANA STICK/.aegis/repo";
+        let prefix = "x".repeat(MAX_LINE - "/media/ana/ANA ST".len());
+        let line = scrubber().line(&format!("{prefix}{path} ok"));
+        for leak in ["ANA", "STI", "ana"] {
+            assert!(!line.contains(leak), "{leak:?} left in: {line}");
+        }
     }
 
     fn report(user: &str, logs: usize) -> String {

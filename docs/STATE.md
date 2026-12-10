@@ -1,18 +1,18 @@
-# State 2026-12-10 (S9 merged; S10 in flight)
+# State 2026-12-10 (S10 + S9c merged; S11a in flight)
 
 ## Goal
 Aegis 1.1.0: UI/flow redesign + trust features + bug reporting + Microsoft Store build. Plan: docs/PLAN-1.1.md (slices S1-S15). Mockups (owner-approved): .claude/tmp/mockups/*.dc.html in the main checkout (from aegis-mockups.zip).
 
 ## Done
 - v1.0.0 released (5a0c6c0). v1.0.1 released 2026-12-06 (tag on 0b9b0c0) = plan S0.
-- Plan docs: PR #12 (413bada). S2 tokens-light: PR #13 (9ddfcc6). S1 ui-gallery: PR #14 (fedaac2). internal-disks: PR #15 (bb5a9a4), owner Windows check of `internal` still open. lastrun-id: PR #17 (5eb26a9). S3 home-cards: PR #16 (e3eec5b). demo-home: PR #18 (e52abcd). S4a setup-drive-first: PR #19 (9ad7913). demo-setup: PR #20 (4efa91d). S4b drive-found: PR #21 (213e88c). setup-sizes: PR #22 (3cd78c8). S5a passphrase-step: PR #23 (b7dea2e). Weblate conflict fix: PR #25 (091fb02). S5b save-pdf: PR #24 (087d741). Pause state: PR #26 (e367928). S6 test-restore: PR #27 (bc7cf71). Weblate et: PR #29 (8d6be59). S7 restore redesign: PR #31 (1fceba2). Win unzip fix: PR #33. S7b restore polish: PR #32 (8a34c64). S8a per-backup options + app-wide Settings: PR #35 (b60a7ea). S8b card ⋯ menu dialogs, Advanced removed: PR #36 (f5ee1f9). S9a recovery + change passphrase agent routes: PR #38 (f2f48b4). S9b recovery + change passphrase screens: PR #40 (d798fd9).
+- Plan docs: PR #12 (413bada). S2 tokens-light: PR #13 (9ddfcc6). S1 ui-gallery: PR #14 (fedaac2). internal-disks: PR #15 (bb5a9a4), owner Windows check of `internal` still open. lastrun-id: PR #17 (5eb26a9). S3 home-cards: PR #16 (e3eec5b). demo-home: PR #18 (e52abcd). S4a setup-drive-first: PR #19 (9ad7913). demo-setup: PR #20 (4efa91d). S4b drive-found: PR #21 (213e88c). setup-sizes: PR #22 (3cd78c8). S5a passphrase-step: PR #23 (b7dea2e). Weblate conflict fix: PR #25 (091fb02). S5b save-pdf: PR #24 (087d741). Pause state: PR #26 (e367928). S6 test-restore: PR #27 (bc7cf71). Weblate et: PR #29 (8d6be59). S7 restore redesign: PR #31 (1fceba2). Win unzip fix: PR #33. S7b restore polish: PR #32 (8a34c64). S8a per-backup options + app-wide Settings: PR #35 (b60a7ea). S8b card ⋯ menu dialogs, Advanced removed: PR #36 (f5ee1f9). S9a recovery + change passphrase agent routes: PR #38 (f2f48b4). S9b recovery + change passphrase screens: PR #40 (d798fd9). S10 cleanup hold after a mass change: PR #42 (c4aca2c). S9c nicer sheet (logo, QR, English lines): PR #43 (914067c).
 
 ## In flight
-- S10 cleanup hold after a mass change (no thinning / no delete-oldest until the user confirms on the card): claude/slice-cleanup-hold, builder (opus). Brief .claude/tmp/coord/brief-s10.md.
+- S11a plain errors (one sentence + one fix button per problem, error codes, per-backup last result, Stop backup route): claude/slice-plain-errors, builder. Brief .claude/tmp/coord/brief-s11a.md.
 
 ## Next
-1. S10 (in flight). Open minors: S9b change errors are matched by translated text (degrades if agent and UI languages differ); S8a setup keychain delete (ipc.rs ~1122) has no direct test; S9a recovery_key_id in-memory rollback on config.save failure (keys.rs ~221) has no unit test; a recovery passphrase made on another computer typed as 'current' in Change is removed (documented, UI warns).
-2. Then S11 (split in two: errors + tray/startup), S12, S13, S14 MS Store, S15 release 1.1.0. After: distribution slices (winget, Chocolatey, Scoop, SignPath free OSS signing, Flathub, Snap, AUR, landing page w/ demo GIF), then adoption: quiet launch w/ 5-10 non-tech testers, then Show HN/reddit/It's FOSS/OMG Ubuntu/AlternativeTo/sr-sv-et communities.
+1. S11a (in flight), then S11b (tray states, start minimized at login, uninstall/About text). Open minors: S9b change errors are matched by translated text (degrades if agent and UI languages differ); S8a setup keychain delete (ipc.rs ~1122) has no direct test; S9a recovery_key_id in-memory rollback on config.save failure (keys.rs ~221) has no unit test; a recovery passphrase made on another computer typed as 'current' in Change is removed (documented, UI warns); S10 hold wiring in run_backup covered only by e2e, hold/count saved only at run end, removing a folder on purpose still triggers the hold (by choice); S9c blank non-English sheet has no English line under 'write it by hand', escaping test covers the warning only.
+2. Then S12, S13, S14 MS Store, S15 release 1.1.0. After: distribution slices (winget, Chocolatey, Scoop, SignPath free OSS signing, Flathub, Snap, AUR, landing page w/ demo GIF), then adoption: quiet launch w/ 5-10 non-tech testers, then Show HN/reddit/It's FOSS/OMG Ubuntu/AlternativeTo/sr-sv-et communities.
 3. Carried over: minors (kit README languages in kit.rs + i18n.rs; 2-partition Windows stick 2nd letter waits 3 s); owner times plug-in on real Mac/Windows.
 
 ## Waiting on owner
@@ -21,6 +21,7 @@ Aegis 1.1.0: UI/flow redesign + trust features + bug reporting + Microsoft Store
 - Owner made GitHub Sponsors 2026-12-07 (S13). Later: S14 Partner Center identity values.
 
 ## Decisions
+- Owner 2026-12-10: passphrase sheet QR points to https://kostavukicevic.com/aegis/; sheet in the app language with small grey English lines under it (English only when the app is English).
 - Owner 2026-12-10: max distribution coverage + adoption plan. No Apple Developer ($99/yr) until Aegis + Kabl V1/V2 are polished and users justify it: Mac stays unsigned ("Open Anyway"), no Homebrew cask, no Mac App Store. Linux apt/PPA skipped (Flathub covers it).
 - Owner 2026-12-10: no analytics/telemetry; usage = release download counts + update-feed (track-*) asset download counts. Coordinator: S8a keeps downgrade promise via frozen write-only legacy global fields.
 - Owner 2026-12-10: S8 = A: options are per backup (TrustedDrive), config v1->v2 migration copies old global values into each backup. App-wide Settings: language, autostart, look, updates, about. Split S8a (agent + Settings) / S8b (⋯ menu screens).

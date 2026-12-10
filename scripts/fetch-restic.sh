@@ -70,9 +70,9 @@ else
   # Git Bash's own tar is GNU tar and does not, so do not look it up on PATH.
   win_tar="${SYSTEMROOT:-}/System32/tar.exe"
   if command -v unzip >/dev/null 2>&1; then
-    unzip -p "$work_dir/$asset_name" "$member" > "$dest" || true
+    unzip -p "$work_dir/$asset_name" "$member" > "$dest" || rm -f "$dest"
   elif [ -n "${SYSTEMROOT:-}" ] && [ -x "$win_tar" ]; then
-    "$win_tar" -xOf "$work_dir/$asset_name" "$member" > "$dest" || true
+    "$win_tar" -xOf "$work_dir/$asset_name" "$member" > "$dest" || rm -f "$dest"
   else
     echo "fetch-restic.sh: need unzip or Windows tar.exe to extract $asset_name" >&2
     exit 1

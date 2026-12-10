@@ -65,7 +65,23 @@ if [ "$ext" = "bz2" ]; then
   bzip2 -dc "$work_dir/$asset_name" > "$dest"
   chmod +x "$dest"
 else
-  unzip -p "$work_dir/$asset_name" "restic_${RESTIC_VERSION}_${asset_os_arch}.exe" > "$dest"
+  member="restic_${RESTIC_VERSION}_${asset_os_arch}.exe"
+  # Some Windows runners have no unzip; System32's tar.exe (bsdtar) reads zips.
+  # Git Bash's own tar is GNU tar and does not, so do not look it up on PATH.
+  win_tar="${SYSTEMROOT:-}/System32/tar.exe"
+  if command -v unzip >/dev/null 2>&1; then
+    unzip -p "$work_dir/$asset_name" "$member" > "$dest" || true
+  elif [ -n "${SYSTEMROOT:-}" ] && [ -x "$win_tar" ]; then
+    "$win_tar" -xOf "$work_dir/$asset_name" "$member" > "$dest" || true
+  else
+    echo "fetch-restic.sh: need unzip or Windows tar.exe to extract $asset_name" >&2
+    exit 1
+  fi
+  if [ ! -s "$dest" ]; then
+    rm -f "$dest"
+    echo "fetch-restic.sh: extracting $asset_name produced no file" >&2
+    exit 1
+  fi
 fi
 
 echo "fetch-restic.sh: wrote $dest"

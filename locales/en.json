@@ -310,6 +310,7 @@
   "sheet_step_with_aegis": "With Aegis: open Aegis → {{restore}}.",
   "sheet_step_without_aegis": "Without Aegis: open the AEGIS-RESTORE folder on the drive and follow {{readme}} (Windows: restore-windows.bat, Mac: restore-mac.command).",
   "sheet_step_passphrase": "Type the passphrase. Files go into a new folder on the Desktop; nothing is overwritten.",
+  "sheet_help_and_download": "Help and download",
   "kit_readme": "README.txt",
   "drive_from_newer_aegis": "This drive was set up by a newer version of Aegis. Please update Aegis.",
   "tray_back_up_name": "Back up \"{{name}}\"",

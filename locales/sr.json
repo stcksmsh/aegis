@@ -312,6 +312,7 @@
     "sheet_step_with_aegis": "Са Aegis-ом: отворите Aegis → {{restore}}.",
     "sheet_step_without_aegis": "Без Aegis-а: отворите фасциклу AEGIS-RESTORE на диску и пратите {{readme}} (Windows: restore-windows.bat, Mac: restore-mac.command).",
     "sheet_step_passphrase": "Упишите лозинку. Фајлови се враћају у нову фасциклу на радној површини; ништа се не преписује.",
+    "sheet_help_and_download": "Помоћ и преузимање",
     "kit_readme": "PROCITAJ.txt",
     "drive_from_newer_aegis": "Овај диск је подешен новијом верзијом Aegis-а. Ажурирајте Aegis.",
     "tray_back_up_name": "Направи копију „{{name}}”",

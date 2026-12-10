@@ -139,7 +139,7 @@ Only need some files from another computer's backup (for example, after that com
 
 ### Passphrase sheet
 
-The last step of setting up a new backup shows the passphrase sheet: the backup's name, the passphrase, the drive and how to get your files back, in the language Aegis is set to. Click **Print…** to print it, or **Save as PDF…** to save it as a file: Aegis suggests your Documents folder and a file name, and says where it saved it. Keep the paper or the file in a safe place, never together with the drive.
+The last step of setting up a new backup shows the passphrase sheet: the backup's name, the passphrase, the drive and how to get your files back, in the language Aegis is set to. If that isn't English, each heading, the warning and each step also have the English text under them, so whoever finds the sheet can read it. Click **Print…** to print it, or **Save as PDF…** to save it as a file: Aegis suggests your Documents folder and a file name, and says where it saved it. Keep the paper or the file in a safe place, never together with the drive.
 
 ### Recovery passphrase
 

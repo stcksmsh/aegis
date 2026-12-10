@@ -20,6 +20,7 @@
 - When a backup doesn't finish, its card says what went wrong in plain words with a button that fixes it: **How to fix** for a drive that can't be written to, **Try again** or **Use recovery passphrase** for a wrong passphrase, **Choose what to keep** or **Free up space** for a full drive, **Choose folders**, **Reinstall Aegis**, **Check again**. Each backup keeps its own problem, also after a restart: another backup on the same drive going fine no longer hides it.
 - A running backup can be stopped with **Stop** on its card. Stopping isn't a problem: the card goes back to how it was, with a short note. A backup cleaning up old versions finishes first.
 - **Up to date** shows only while the last backup is recent (within the reminder, or a week); after that the card says how long ago.
+- A new look for the passphrase sheet: the passphrase in a framed box in large letters, numbered steps for getting files back, and a QR code to the Aegis help and download page. When Aegis is not in English, the headings, the warning and the steps also have the English text under them, for whoever finds the sheet. It fits on one A4 or Letter page.
 
 ## 1.0.1 (2026-12-06)
 

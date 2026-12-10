@@ -377,6 +377,7 @@
     "sheet_step_with_aegis": "Med Aegis: öppna Aegis → {{restore}}.",
     "sheet_step_without_aegis": "Utan Aegis: öppna mappen AEGIS-RESTORE på enheten och följ {{readme}} (Windows: restore-windows.bat, Mac: restore-mac.command).",
     "sheet_step_passphrase": "Ange lösenfrasen. Filerna läggs i en ny mapp på skrivbordet; ingenting skrivs över.",
+    "sheet_help_and_download": "Hjälp och nedladdning",
     "kit_readme": "LASMIG.txt",
     "drive_from_newer_aegis": "Den här enheten konfigurerades med en nyare version av Aegis. Uppdatera Aegis.",
     "tray_back_up_name": "Säkerhetskopiera ”{{name}}”",

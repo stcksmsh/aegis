@@ -23,6 +23,22 @@ The script exits non-zero when any state can't be reached: a selector it waits f
 show up within 5 s, the page throws or logs an error, the page calls the agent at an endpoint
 the state has no fixture for, or the "Can't connect to Aegis" banner is showing.
 
+### The real passphrase sheet
+
+The states above show the app's dialogs with a stand-in sheet. To capture the sheet the agent
+really makes, write it first, with made-up words:
+
+```sh
+AEGIS_SHEET_PREVIEW=1 cargo test -p aegis-agent sheet
+```
+
+That writes `target/sheet-preview/{en,sr,recovery,blank,sv-long}.html` (English with words,
+Serbian with the English lines, recovery, blank to write on, Swedish with a long name and
+drive). The gallery then also saves `sheet-<file>.png`: the sheet at A4 width, as the app's
+preview shows it. Such a state fails if the sheet loads anything from outside (it must print
+offline) or prints on more than one A4 or one Letter page. CI doesn't build the agent in the
+gallery job, so these pictures are local only.
+
 ## States
 
 | File | What it shows |

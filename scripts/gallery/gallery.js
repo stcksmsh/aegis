@@ -9,6 +9,12 @@ const { NOW, states, fixtures, baseApi } = require("./states");
 const REPO = path.resolve(__dirname, "../..");
 const PAGE = "file://" + path.join(REPO, "apps/ui/frontend/index.html");
 const OUT = path.join(REPO, "target/gallery");
+// The agent's real passphrase sheets, there when written by
+// `AEGIS_SHEET_PREVIEW=1 cargo test -p aegis-agent sheet`; captured as `sheet-<file>`.
+const SHEETS = path.join(REPO, "target/sheet-preview");
+const sheets = fs.existsSync(SHEETS)
+  ? fs.readdirSync(SHEETS).filter((f) => f.endsWith(".html")).map((f) => `sheet-${path.basename(f, ".html")}`)
+  : [];
 const API = "http://127.0.0.1:7878/v1";
 const CHROME = process.env.CHROME || "/usr/bin/google-chrome";
 const STEP_TIMEOUT = 5000;
@@ -109,11 +115,43 @@ async function capture(browser, state) {
   }
 }
 
+// A sheet as the app's preview shows it, at A4 width (96 dpi). Fails if it loads anything
+// (it must print offline) or doesn't print on one A4 page and one Letter page.
+async function captureSheet(browser, name) {
+  const file = path.join(OUT, `${name}.png`);
+  fs.rmSync(file, { force: true });
+  const html = "file://" + path.join(SHEETS, `${name.slice("sheet-".length)}.html`);
+  const context = await browser.createBrowserContext();
+  try {
+    const page = await context.newPage();
+    const problems = [];
+    await page.setRequestInterception(true);
+    page.on("request", (req) => {
+      if (req.url() === html) return req.continue();
+      problems.push(`loads ${req.url()}`);
+      req.abort();
+    });
+    page.on("pageerror", (e) => problems.push(`page error: ${e.message}`));
+    await page.setViewport({ width: 794, height: 1123, deviceScaleFactor: 1 });
+    await page.goto(html);
+    for (const format of ["A4", "Letter"]) {
+      const pdf = Buffer.from(await page.pdf({ format })).toString("latin1");
+      const pages = (pdf.match(/\/Type\s*\/Page(?!s)/g) || []).length;
+      if (pages !== 1) problems.push(`${pages} pages on ${format}`);
+    }
+    if (problems.length) throw new Error(problems.join("; "));
+    await page.screenshot({ path: file, fullPage: true });
+  } finally {
+    await context.close();
+  }
+}
+
 (async () => {
   const wanted = process.argv.slice(2);
-  const unknown = wanted.filter((n) => !states.some((s) => s.name === n));
+  const unknown = wanted.filter((n) => !states.some((s) => s.name === n) && !sheets.includes(n));
   if (unknown.length) throw new Error(`unknown state: ${unknown.join(", ")}`);
   const todo = wanted.length ? states.filter((s) => wanted.includes(s.name)) : states;
+  const todoSheets = wanted.length ? sheets.filter((n) => wanted.includes(n)) : sheets;
   if (!wanted.length) fs.rmSync(OUT, { recursive: true, force: true });
   fs.mkdirSync(OUT, { recursive: true });
 
@@ -133,8 +171,18 @@ async function capture(browser, state) {
       say(`FAIL ${state.name}: ${e.message.split("\n")[0]}`);
     }
   }
+  for (const name of todoSheets) {
+    try {
+      await captureSheet(browser, name);
+      say(`ok   ${name}.png`);
+    } catch (e) {
+      failed.push(name);
+      say(`FAIL ${name}: ${e.message.split("\n")[0]}`);
+    }
+  }
   await browser.close();
-  say(`${todo.length - failed.length} of ${todo.length} states saved in ${OUT}`);
+  const total = todo.length + todoSheets.length;
+  say(`${total - failed.length} of ${total} states saved in ${OUT}`);
   if (failed.length) process.exit(1);
 })().catch((e) => {
   console.error("FAILED", e);

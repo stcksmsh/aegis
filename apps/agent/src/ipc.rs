@@ -261,18 +261,24 @@ struct PreviousComputer {
 
 /// Newest snapshot per computer, newest computer first.
 fn previous_computers(snapshots: Vec<crate::restic::SnapshotInfo>) -> Vec<PreviousComputer> {
-    let mut latest: std::collections::HashMap<String, crate::restic::SnapshotInfo> =
-        Default::default();
+    let mut latest: Vec<crate::restic::SnapshotInfo> = Vec::new();
     for snap in snapshots {
-        let host = snap.hostname.clone().unwrap_or_default();
-        if latest.get(&host).is_none_or(|s| s.time < snap.time) {
-            latest.insert(host, snap);
+        let host = snap.hostname.as_deref().unwrap_or_default();
+        match latest.iter_mut().find(|s| {
+            s.hostname.as_deref().unwrap_or_default() == host || {
+                !host.is_empty()
+                    && crate::restic::same_host(s.hostname.as_deref().unwrap_or_default(), host)
+            }
+        }) {
+            Some(s) if s.time < snap.time => *s = snap,
+            Some(_) => {}
+            None => latest.push(snap),
         }
     }
     let mut out: Vec<PreviousComputer> = latest
         .into_iter()
-        .map(|(host, s)| PreviousComputer {
-            host,
+        .map(|s| PreviousComputer {
+            host: s.hostname.unwrap_or_default(),
             folders: s.paths,
             last_backup: s.time,
         })
@@ -294,7 +300,11 @@ fn newest_own_snapshot<'a>(
         .map_or(0, |d| d.as_secs());
     snapshots
         .iter()
-        .filter(|s| s.hostname.as_deref() == Some(host))
+        .filter(|s| {
+            s.hostname
+                .as_deref()
+                .is_some_and(|h| crate::restic::same_host(h, host))
+        })
         .filter_map(|s| {
             let (secs, _) = crate::restore_test::parse_time(&s.time)?;
             Some((s, u64::try_from(secs).ok()?))
@@ -2757,6 +2767,13 @@ mod tests {
         assert_eq!(out.len(), 2);
         assert_eq!(out[0].host, "office");
         assert_eq!(out[1].folders, vec!["/home/k/Firma".to_string()]);
+        // `Foo` and `Foo.local` are one computer: the newest one shows.
+        let out = super::previous_computers(vec![
+            snap("Foo", "2026-01-01T10:00:00Z", "/old"),
+            snap("Foo.local", "2026-02-01T10:00:00Z", "/new"),
+        ]);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].folders, vec!["/new".to_string()]);
     }
 
     #[test]

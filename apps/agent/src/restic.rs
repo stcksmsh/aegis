@@ -25,6 +25,20 @@ fn host_name() -> String {
         .unwrap_or_else(|| "aegis".to_string())
 }
 
+/// Whether two computer names are the same computer: macOS reports `Foo` on some networks and
+/// `Foo.local` on others. Ignores ASCII case and one trailing `.local`; an empty name matches nothing.
+pub(crate) fn same_host(a: &str, b: &str) -> bool {
+    fn base(h: &str) -> &str {
+        let h = h.trim();
+        match h.len().checked_sub(6) {
+            Some(i) if h.is_char_boundary(i) && h[i..].eq_ignore_ascii_case(".local") => &h[..i],
+            _ => h,
+        }
+    }
+    let (a, b) = (base(a), base(b));
+    !a.is_empty() && a.eq_ignore_ascii_case(b)
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SnapshotInfo {
     pub id: String,
@@ -412,12 +426,21 @@ impl Restic {
         }
         // Only this computer's snapshots (a handover never prunes the other computer's history),
         // grouped by host alone: grouping by folders would keep a removed folder's backups forever.
-        let mut args = vec![
-            "forget".to_string(),
-            "--prune".to_string(),
-            format!("--host={}", self.host),
-            "--group-by=host".to_string(),
-        ];
+        // restic's --host is exact, so name every spelling of this computer that is on the drive
+        // (`Foo` and `Foo.local`), and group by nothing so the newest are kept across all of them.
+        let mut hosts: Vec<String> = self
+            .snapshots(repo, passphrase)
+            .await?
+            .into_iter()
+            .filter_map(|s| s.hostname)
+            .filter(|h| same_host(h, &self.host))
+            .collect();
+        hosts.push(self.host.clone());
+        hosts.sort();
+        hosts.dedup();
+        let mut args = vec!["forget".to_string(), "--prune".to_string()];
+        args.extend(hosts.into_iter().map(|h| format!("--host={h}")));
+        args.push("--group-by=".to_string());
         args.extend(retention_args.iter().cloned());
         self.run_capture(repo, passphrase, &args).await?;
         Ok(())
@@ -917,6 +940,22 @@ fn restic_error(stderr: &str) -> anyhow::Error {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn same_host_ignores_case_and_local() {
+        use super::same_host;
+        assert!(same_host("Foo", "Foo"));
+        assert!(same_host("Foo", "fOO"));
+        assert!(same_host("Foo", "Foo.local"));
+        assert!(same_host("foo.LOCAL", "Foo"));
+        assert!(same_host("Foo.local", "foo.local"));
+        assert!(!same_host("Foo", "Foobar"));
+        assert!(!same_host("Foo", "Foo.lan"));
+        assert!(!same_host("Foo.local.local", "Foo"));
+        assert!(!same_host("", ""));
+        assert!(!same_host(".local", ""));
+        assert!(!same_host("", "Foo"));
+    }
+
+    #[test]
     fn snapshot_id_must_be_hex() {
         assert!(check_snapshot_id("2b343a70").is_ok());
         assert!(check_snapshot_id("--password-command=calc").is_err());
@@ -1052,6 +1091,7 @@ mod tests {
             ("office", &src),
             ("laptop", &src),
             ("laptop", &src),
+            ("Laptop.local", &src),
         ];
         for (host, folder) in runs {
             let (tx, rx) = mpsc::channel(1);
@@ -1082,7 +1122,9 @@ mod tests {
                 .filter(|s| s.hostname.as_deref() == Some(h))
                 .count()
         };
-        assert_eq!(count("laptop"), 1);
+        // `Laptop.local` is this computer too: the newest of both spellings is the one kept.
+        assert_eq!(count("laptop") + count("Laptop.local"), 1);
+        assert_eq!(count("Laptop.local"), 1);
         assert_eq!(count("office"), 2);
         let _ = std::fs::remove_dir_all(&work);
     }

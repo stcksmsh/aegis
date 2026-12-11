@@ -205,7 +205,11 @@ async fn check(
         None => snapshots
             .iter()
             .rev()
-            .find(|s| s.hostname.as_deref() == Some(restic.host.as_str()))
+            .find(|s| {
+                s.hostname
+                    .as_deref()
+                    .is_some_and(|h| crate::restic::same_host(h, &restic.host))
+            })
             .or(snapshots.last()),
     };
     let Some(snap) = found else {

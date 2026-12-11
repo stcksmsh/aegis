@@ -809,7 +809,11 @@ const KEEP_NEWEST: usize = 3;
 fn own_snapshots<'a>(snapshots: &'a [SnapshotInfo], host: &str) -> Vec<&'a SnapshotInfo> {
     snapshots
         .iter()
-        .filter(|s| s.hostname.as_deref() == Some(host))
+        .filter(|s| {
+            s.hostname
+                .as_deref()
+                .is_some_and(|h| crate::restic::same_host(h, host))
+        })
         .collect()
 }
 
@@ -968,6 +972,20 @@ fn now_epoch() -> u64 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn own_snapshots_match_dot_local_names() {
+        let snap = |host: &str| SnapshotInfo {
+            id: "ab".into(),
+            time: "2026-01-01T10:00:00Z".into(),
+            hostname: Some(host.into()),
+            tags: None,
+            paths: vec![],
+        };
+        let all = [snap("Foo"), snap("foo.local"), snap("Bar"), snap("Foo.lan")];
+        assert_eq!(own_snapshots(&all, "FOO").len(), 2);
+        assert_eq!(own_snapshots(&all, "Bar.local").len(), 1);
+    }
+
     #[test]
     fn one_backup_at_a_time_per_drive() {
         let a = drive_turn(Path::new("/media/test-turn-a"));

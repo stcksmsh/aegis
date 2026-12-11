@@ -353,7 +353,14 @@ module.exports = ({ reachSaveStep, savedBoxFits, sheetApi, textIs, i18n, restore
         const full = f.run("Failed", f.t("drive_full"), 600, "Completed", "b1", "drive_full");
         const wrong = f.run("Failed", f.t("wrong_passphrase"), 600, "Completed", "b2", "wrong_passphrase");
         return {
-          "GET /status": f.status({ backups: twoBackups(f), lastRuns: { b1: full, b2: wrong } }),
+          // Both last good backups are older than the failed runs, or a card isn't a problem.
+          "GET /status": f.status({
+            backups: [
+              f.backup("b1", "Family laptop", { connected: true, last: NOW - 2 * DAY }),
+              f.backup("b2", "Work documents", { connected: true, last: NOW - DAY }),
+            ],
+            lastRuns: { b1: full, b2: wrong },
+          }),
           "GET /devices": f.usb(),
         };
       },

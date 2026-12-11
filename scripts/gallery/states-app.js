@@ -346,6 +346,43 @@ module.exports = ({ reachSaveStep, savedBoxFits, sheetApi, textIs, i18n, restore
       },
     },
     {
+      // Two backups fail in the same screen update: both problems are read out, one line each,
+      // in the order of their cards.
+      name: "problem-two-at-once",
+      api: (f) => {
+        const full = f.run("Failed", f.t("drive_full"), 600, "Completed", "b1", "drive_full");
+        const wrong = f.run("Failed", f.t("wrong_passphrase"), 600, "Completed", "b2", "wrong_passphrase");
+        return {
+          "GET /status": f.status({ backups: twoBackups(f), lastRuns: { b1: full, b2: wrong } }),
+          "GET /devices": f.usb(),
+        };
+      },
+      go: async (ui) => {
+        await textIs(ui, `.backup-card.problem[data-drive-id="b1"] .card-sentence`, S.drive_full);
+        await textIs(ui, `.backup-card.problem[data-drive-id="b2"] .card-sentence`, S.wrong_passphrase);
+        const cards = await ui.page.$$eval(".backup-card.problem", (els) => els.map((e) => e.dataset.driveId));
+        if (cards.join() !== "b1,b2") throw new Error(`problem cards in order ${cards.join()}, not b1,b2`);
+        const want = [`Family laptop: ${S.drive_full}`, `Work documents: ${S.wrong_passphrase}`];
+        await ui.page
+          .waitForFunction(
+            (lines) => {
+              const region = document.getElementById("problem-announce");
+              const ps = [...(region?.children || [])];
+              return (
+                ps.length === lines.length &&
+                ps.every((p, i) => p.tagName === "P" && p.textContent === lines[i]) &&
+                region.textContent === lines.join("")
+              );
+            },
+            { timeout: 5000 },
+            want,
+          )
+          .catch(() => {
+            throw new Error(`the two problems weren't read out as one line each: ${want.join(" | ")}`);
+          });
+      },
+    },
+    {
       // Backing up, with a quiet Stop button. Stop names the backup; the card goes back to how it
       // was before, with a short Stopped note and no problem.
       name: "backup-stopped",

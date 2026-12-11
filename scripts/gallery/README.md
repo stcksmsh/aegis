@@ -95,6 +95,7 @@ gallery job, so these pictures are local only.
 | `report-dialog-sr.png` | The same in Serbian after Email instead: says to write to the support address if no email opened |
 | `report-too-long.png` | Report on GitHub with text too long for a link: says to save the full log and attach it |
 | `problem-two-backups-one-failing.png` | 2 backups on one drive: the first failed, the second then backed up fine; the first keeps its problem |
+| `problem-two-at-once.png` | 2 backups fail at the same time (drive full, wrong passphrase): fails unless a screen reader is told both problems, one line each, in the order of the cards |
 | `backup-stopped.png` | Stop clicked: fails unless the request names that backup; the card is back as before with "Stopped" |
 | `home-backing-up-stop.png` | A backup running: the quiet Stop button |
 | `home-up-to-date-expired.png` | Last backup older than the reminder: no "Up to date", how long ago it was instead |

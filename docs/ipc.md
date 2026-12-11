@@ -169,9 +169,11 @@ If the drive has backups but none opens, the response is `409` unless `new_insta
 (then a separate backup is created). If the passphrase opens a backup this computer already
 uses, the two join: it keeps its name and the given folders are added to its own (`joined: true`).
 An existing backup this computer doesn't know yet (e.g. after its settings were reset) starts with
-the time of this computer's newest backup in it as its last backup (none if it has none). Set up
-without `backup_sources`, it keeps the folders of that backup that exist here; with none left, or
-no backup from this computer, the default folders.
+the time of this computer's newest backup in it as its last backup (none if it has none). A backup
+dated in the future (wrong clock or a crafted drive) is skipped. Set up without `backup_sources`, it
+keeps the folders of that same backup that exist here; with none left, or no backup from this
+computer, the default folders. On Windows only plain drive-letter folder paths count: `\\?\` paths
+and network shares from the drive are left out.
 
 `remember_passphrase` is the new backup's own choice (stored in its `options`); every other option
 starts at its default, or keeps its value when this computer already used the backup.

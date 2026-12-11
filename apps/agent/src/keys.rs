@@ -193,6 +193,27 @@ pub(crate) struct RecoveryPassphraseResponse {
     replaced: bool,
 }
 
+/// Names `key_id` as the drive's recovery key and saves the config with `save`. If that fails,
+/// the new key is taken out again: memory keeps naming the earlier one.
+fn name_recovery_key(
+    config: &mut AgentConfig,
+    id: &str,
+    key_id: String,
+    save: impl FnOnce(&AgentConfig) -> anyhow::Result<()>,
+) -> anyhow::Result<()> {
+    let Some(d) = config.trusted_drives.get_mut(id) else {
+        return Ok(());
+    };
+    let before = d.recovery_key_id.replace(key_id);
+    let saved = save(config);
+    if saved.is_err() {
+        if let Some(d) = config.trusted_drives.get_mut(id) {
+            d.recovery_key_id = before;
+        }
+    }
+    saved
+}
+
 /// Makes a recovery passphrase: a second passphrase that opens the backup, checked before it
 /// is returned. Replaces the one made earlier on this computer.
 pub(crate) async fn recovery_passphrase(
@@ -218,18 +239,7 @@ pub(crate) async fn recovery_passphrase(
                 // exists and that the user has seen or is about to see.
                 |key_id| async move {
                     let mut guard = task_state.write().await;
-                    let Some(d) = guard.config.trusted_drives.get_mut(&id) else {
-                        return Ok(());
-                    };
-                    let before = d.recovery_key_id.replace(key_id);
-                    let saved = guard.config.save();
-                    if saved.is_err() {
-                        // The new key is taken out again: memory keeps naming the earlier one.
-                        if let Some(d) = guard.config.trusted_drives.get_mut(&id) {
-                            d.recovery_key_id = before;
-                        }
-                    }
-                    saved
+                    name_recovery_key(&mut guard.config, &id, key_id, AgentConfig::save)
                 },
             )
             .await
@@ -351,6 +361,20 @@ mod tests {
             config.trusted_drives.insert(id.to_string(), drive);
         }
         config
+    }
+
+    #[test]
+    fn recovery_key_rolls_back_when_the_config_cannot_be_saved() {
+        let mut config = two_backups();
+        config.trusted_drives.get_mut("d1").unwrap().recovery_key_id = Some("old".into());
+        let key = |c: &crate::config::AgentConfig| c.trusted_drives["d1"].recovery_key_id.clone();
+        let failed = name_recovery_key(&mut config, "d1", "new".into(), |_| {
+            Err(anyhow::anyhow!("disk full"))
+        });
+        assert!(failed.is_err());
+        assert_eq!(key(&config).as_deref(), Some("old"));
+        name_recovery_key(&mut config, "d1", "new".into(), |_| Ok(())).unwrap();
+        assert_eq!(key(&config).as_deref(), Some("new"));
     }
 
     #[tokio::test]

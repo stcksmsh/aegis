@@ -4,7 +4,9 @@ use crate::logging::Redact;
 use crate::notifications;
 use crate::restic::{Restic, SnapshotInfo};
 use crate::retention::RetentionPolicy;
-use crate::state::{codes, BackupProgress, RunPhase, RunResult, RunStatus, SharedState};
+use crate::state::{
+    codes, AgentRuntimeState, BackupProgress, RunPhase, RunResult, RunStatus, SharedState,
+};
 use crate::verify::{deep_verify, quick_verify};
 use anyhow::Context;
 use directories::BaseDirs;
@@ -495,16 +497,7 @@ pub async fn run_backup(
                 &RunStatus::Failed,
                 result.interrupted,
             );
-            let mut guard = state.write().await;
-            // A run of a backup not set up here has nothing to keep, so nothing is written.
-            if guard.config.update_last_run(&result) {
-                if let Err(save) = guard.config.save() {
-                    warn!("saving the last run failed: {}", Redact::new(save));
-                }
-            }
-            // A real problem wins over a Stop that came too late to cause it.
-            guard.stopped_backups.remove(&drive_id);
-            guard.record_run(result);
+            record_failure(&mut *state.write().await, &drive_id, result);
             Err(err)
         }
     }
@@ -563,6 +556,19 @@ async fn undo_stopped(state: &SharedState, drive_id: &str, previous: Option<RunR
         guard.last_run = previous;
     }
     true
+}
+
+/// Keeps a failed run as its backup's last result.
+fn record_failure(state: &mut AgentRuntimeState, drive_id: &str, result: RunResult) {
+    // A run of a backup not set up here has nothing to keep, so nothing is written.
+    if state.config.update_last_run(&result) {
+        if let Err(save) = state.config.save() {
+            warn!("saving the last run failed: {}", Redact::new(save));
+        }
+    }
+    // A real problem wins over a Stop that came too late to cause it.
+    state.stopped_backups.remove(drive_id);
+    state.record_run(result);
 }
 
 /// A mass change: more than this share (percent) of the previous backup's files...
@@ -1299,6 +1305,24 @@ mod tests {
         );
         assert_eq!(code(err("restic failed: boom")), codes::FAILED);
         assert_eq!(failure(&err("x"), true).0, codes::UNPLUGGED);
+    }
+
+    #[tokio::test]
+    async fn a_real_failure_clears_only_that_drives_stop() {
+        let state = new_state();
+        let mut guard = state.write().await;
+        guard.stopped_backups.insert("a".into(), 1);
+        guard.stopped_backups.insert("b".into(), 1);
+        record_failure(
+            &mut guard,
+            "a",
+            finished("a", RunStatus::Failed, Some(codes::DRIVE_FULL)),
+        );
+        assert_eq!(guard.stopped_backups.keys().collect::<Vec<_>>(), ["b"]);
+        assert_eq!(guard.last_runs["a"].status, RunStatus::Failed);
+        // A drive that was never stopped leaves the others' stops alone.
+        record_failure(&mut guard, "c", finished("c", RunStatus::Failed, None));
+        assert_eq!(guard.stopped_backups.keys().collect::<Vec<_>>(), ["b"]);
     }
 
     #[tokio::test]

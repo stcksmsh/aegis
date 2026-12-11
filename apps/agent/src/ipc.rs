@@ -208,6 +208,18 @@ fn setup_options(known: Option<&TrustedDrive>, remember: bool) -> BackupOptions 
     options
 }
 
+/// Saves the passphrase of a backup just set up in the keychain, or, set up again with "ask
+/// every time", forgets what an earlier setup saved.
+fn keep_passphrase(instance_id: &str, passphrase: &str, remember: bool) {
+    if remember {
+        if let Err(err) = keychain::store_passphrase(instance_id, passphrase) {
+            error!("Keychain store failed: {}", Redact::new(err));
+        }
+    } else {
+        let _ = keychain::delete_passphrase(instance_id);
+    }
+}
+
 #[derive(Debug, Deserialize)]
 struct SetupDriveRequest {
     mount_path: String,
@@ -1163,17 +1175,13 @@ async fn setup_drive(
         guard.drive_status.devnode = Some(device.to_string_lossy().to_string());
     }
 
-    if guard.config.trusted_drives[&instance_id]
-        .options
-        .remember_passphrase
-    {
-        if let Err(err) = keychain::store_passphrase(&instance_id, &req.passphrase) {
-            error!("Keychain store failed: {}", Redact::new(err));
-        }
-    } else {
-        // Set up again with "ask every time": forget what an earlier setup saved.
-        let _ = keychain::delete_passphrase(&instance_id);
-    }
+    keep_passphrase(
+        &instance_id,
+        &req.passphrase,
+        guard.config.trusted_drives[&instance_id]
+            .options
+            .remember_passphrase,
+    );
 
     drop(guard);
     tracing::info!(
@@ -2357,6 +2365,22 @@ mod tests {
         let fresh = super::setup_options(None, true);
         assert!(fresh.remember_passphrase);
         assert_eq!(fresh, crate::config::BackupOptions::default());
+    }
+
+    #[test]
+    fn setup_with_ask_every_time_forgets_a_saved_passphrase() {
+        use crate::keychain;
+        let id = "setup-keep-passphrase";
+        // Nothing saved yet: forgetting is a no-op.
+        super::keep_passphrase(id, "first words", false);
+        assert_eq!(keychain::get_passphrase(id).unwrap(), None);
+        super::keep_passphrase(id, "first words", true);
+        assert_eq!(
+            keychain::get_passphrase(id).unwrap().as_deref(),
+            Some("first words")
+        );
+        super::keep_passphrase(id, "first words", false);
+        assert_eq!(keychain::get_passphrase(id).unwrap(), None);
     }
 
     #[tokio::test]

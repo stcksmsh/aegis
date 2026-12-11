@@ -320,14 +320,14 @@ fn continued_folders(
     // restic lists a snapshot's folders as this system writes them (`C:\Users\x` on Windows),
     // not in the `/C/Users/x` form of its file lists, always absolute. The drive is untrusted:
     // only real folders here count, never a file, a relative path, the whole disk or a device or
-    // `\\?\` path (restic writes plain drive-letter or share paths).
+    // `\\?\` path. Nor a network share: checking one would connect to a server the drive picked
+    // and could hand it the user's Windows sign-in.
     let (here, missing): (Vec<_>, Vec<_>) = snap.paths.iter().partition(|p| {
         let p = FsPath::new(p.as_str());
         let plain_prefix = match p.components().next() {
-            Some(std::path::Component::Prefix(pre)) => matches!(
-                pre.kind(),
-                std::path::Prefix::Disk(_) | std::path::Prefix::UNC(..)
-            ),
+            Some(std::path::Component::Prefix(pre)) => {
+                matches!(pre.kind(), std::path::Prefix::Disk(_))
+            }
             _ => true,
         };
         plain_prefix
@@ -2821,11 +2821,15 @@ mod tests {
             vec![here.as_str()]
         );
         assert!(super::continued_folders(&only_future, "this-pc").is_none());
-        // A `\\?\` path to a real folder here is still left out: restic never writes one.
+        // A `\\?\` path to a real folder here and a network share are left out.
         #[cfg(windows)]
         {
             let verbatim = format!(r"\\?\{here}");
-            let device = vec![snap("this-pc", "2026-12-06T10:00:00Z", &[&verbatim])];
+            let device = vec![snap(
+                "this-pc",
+                "2026-12-06T10:00:00Z",
+                &[&verbatim, r"\\localhost\C$\Windows"],
+            )];
             assert!(super::continued_folders(&device, "this-pc").is_none());
         }
 

@@ -17,7 +17,7 @@ pub struct Restic {
 
 /// This computer's name, as restic would record it. `AEGIS_HOSTNAME` overrides it
 /// (E2E tests simulate two computers on one machine).
-pub(crate) fn host_name() -> String {
+fn host_name() -> String {
     std::env::var("AEGIS_HOSTNAME")
         .ok()
         .or_else(sysinfo::System::host_name)

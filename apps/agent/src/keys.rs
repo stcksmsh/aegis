@@ -19,12 +19,20 @@ pub(crate) fn resolve_passphrase(
     drive_id: &str,
     provided: Option<String>,
 ) -> Result<String, (StatusCode, String)> {
+    resolve_passphrase_key(config, drive_id, provided)
+        .map_err(|(status, key)| (status, crate::i18n::t(key)))
+}
+
+/// `resolve_passphrase` with the locale key of the refusal instead of its text, for the routes
+/// that answer with codes.
+fn resolve_passphrase_key(
+    config: &crate::config::AgentConfig,
+    drive_id: &str,
+    provided: Option<String>,
+) -> Result<String, (StatusCode, &'static str)> {
     if let Some(pass) = provided {
         if pass.trim().is_empty() {
-            return Err((
-                StatusCode::BAD_REQUEST,
-                crate::i18n::t("enter_your_passphrase"),
-            ));
+            return Err((StatusCode::BAD_REQUEST, "enter_your_passphrase"));
         }
         return Ok(pass);
     }
@@ -37,20 +45,12 @@ pub(crate) fn resolve_passphrase(
             .map_err(|_| {
                 (
                     StatusCode::INTERNAL_SERVER_ERROR,
-                    crate::i18n::t("couldn_t_read_the_saved_passph"),
+                    "couldn_t_read_the_saved_passph",
                 )
             })?
-            .ok_or_else(|| {
-                (
-                    StatusCode::BAD_REQUEST,
-                    crate::i18n::t("enter_your_passphrase"),
-                )
-            });
+            .ok_or((StatusCode::BAD_REQUEST, "enter_your_passphrase"));
     }
-    Err((
-        StatusCode::BAD_REQUEST,
-        crate::i18n::t("enter_your_passphrase"),
-    ))
+    Err((StatusCode::BAD_REQUEST, "enter_your_passphrase"))
 }
 
 /// A passphrase the user typed that just opened a backup goes into the keychain when that
@@ -148,7 +148,8 @@ async fn take_for_key_change(
         })?
         .clone();
     let mount = PathBuf::from(ensure_mounted_drive(state, drive_id).await?);
-    let passphrase = resolve_passphrase(&config, drive_id, passphrase)?;
+    let passphrase = resolve_passphrase_key(&config, drive_id, passphrase)
+        .map_err(|(status, code)| (status, code.to_string()))?;
     if new == Some(passphrase.as_str()) {
         return Err((StatusCode::BAD_REQUEST, "same_passphrase".to_string()));
     }
@@ -275,15 +276,22 @@ pub(crate) async fn recovery_passphrase(
         }
         Ok(Err(err)) => {
             forget_if_stale(&req.drive_id, typed.is_some(), &err);
-            Err(restic_err(
-                err,
-                &crate::i18n::t("something_went_wrong_please_tr"),
-            ))
+            Err(key_restic_err(err))
         }
         Err(_) => Err((
             StatusCode::INTERNAL_SERVER_ERROR,
             crate::i18n::t("something_went_wrong_please_tr"),
         )),
+    }
+}
+
+/// `restic_err` with the wrong-passphrase answer as a code: the app words it in its own language.
+fn key_restic_err(err: anyhow::Error) -> (StatusCode, String) {
+    let (status, text) = restic_err(err, &crate::i18n::t("something_went_wrong_please_tr"));
+    if status == StatusCode::BAD_REQUEST {
+        (status, "wrong_passphrase".to_string())
+    } else {
+        (status, text)
     }
 }
 
@@ -311,13 +319,7 @@ pub(crate) async fn change_passphrase(
 ) -> Result<Json<ChangePassphraseResponse>, (StatusCode, String)> {
     let new = req.new_passphrase;
     if new.chars().count() < MIN_PASSPHRASE_CHARS {
-        return Err((
-            StatusCode::BAD_REQUEST,
-            crate::i18n::tr(
-                "passphrase_too_short",
-                &[("n", &MIN_PASSPHRASE_CHARS.to_string())],
-            ),
-        ));
+        return Err((StatusCode::BAD_REQUEST, "passphrase_too_short".to_string()));
     }
     // restic reads one line for a new key: a line break would cut the passphrase short.
     if new.contains(['\n', '\r']) {
@@ -357,10 +359,7 @@ pub(crate) async fn change_passphrase(
         }
         Ok(Err(err)) => {
             forget_if_stale(&req.drive_id, typed, &err);
-            Err(restic_err(
-                err,
-                &crate::i18n::t("something_went_wrong_please_tr"),
-            ))
+            Err(key_restic_err(err))
         }
         Err(_) => Err((
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -443,7 +442,7 @@ mod tests {
         assert_eq!(code(recovery("d2").await).0, StatusCode::BAD_REQUEST);
         let short = code(change("d1", "short").await);
         assert_eq!(short.0, StatusCode::BAD_REQUEST);
-        assert!(short.1.contains('8'), "{}", short.1);
+        assert_eq!(short.1, "passphrase_too_short");
         let same = code(change("d1", "current words").await);
         assert_eq!(same.1, "same_passphrase");
         assert!(state.read().await.running_drive_ids.is_empty(), "let go");
@@ -455,6 +454,23 @@ mod tests {
         state.write().await.update_hold = true;
         assert_eq!(code(change("d1", "new words here").await), updating());
         assert_eq!(code(recovery("d1").await), updating());
+    }
+
+    #[test]
+    fn a_wrong_passphrase_is_answered_as_a_code_here_and_as_text_elsewhere() {
+        let wrong = || anyhow::anyhow!(crate::restic::WRONG_PASSPHRASE);
+        assert_eq!(
+            key_restic_err(wrong()),
+            (StatusCode::BAD_REQUEST, "wrong_passphrase".to_string())
+        );
+        assert_eq!(
+            restic_err(wrong(), "x"),
+            (StatusCode::BAD_REQUEST, crate::i18n::t("wrong_passphrase"))
+        );
+        assert_eq!(
+            key_restic_err(anyhow::anyhow!("boom")).0,
+            StatusCode::INTERNAL_SERVER_ERROR
+        );
     }
 
     #[test]

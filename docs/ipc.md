@@ -480,16 +480,20 @@ Both routes take the backup like a backup run does: none starts on it until they
 Errors (both routes, response body is the text or code):
 - `400` "This drive isn't set up in Aegis on this computer." (also for a Get files back only backup)
 - `400` "Plug in your Aegis drive first." / "A different drive is plugged in. …" / "The drive isn't ready yet. …"
-- `400` "Enter your passphrase." (none sent, none remembered)
-- `500` "Couldn't read the saved passphrase. Enter it instead."
-- `400` "Wrong passphrase. Passphrases are case-sensitive." (nothing changed)
+- `400` `enter_your_passphrase`: none sent, none remembered
+- `500` `couldn_t_read_the_saved_passph`: the saved passphrase could not be read
+- `400` `wrong_passphrase`: nothing changed
 - `409` "Wait until this backup's backup or restore has finished, then try again."
 - `503` "Aegis is installing an update. Try again in a minute."
 - `500` "Backup engine missing. Please reinstall Aegis."
 - `500` "Something went wrong. Please try again."
 
+Both routes answer these as codes, which the app words itself: `400` `wrong_passphrase`,
+`400` `enter_your_passphrase` (the current passphrase is needed), `500`
+`couldn_t_read_the_saved_passph` (the saved passphrase could not be read).
+
 Change Passphrase only:
-- `400` "Your passphrase needs to be at least 8 characters. …" (`passphrase_too_short`)
+- `400` `passphrase_too_short`: the new passphrase is shorter than 8 characters
 - `400` `invalid_passphrase`: the new passphrase contains a line break
 - `400` `same_passphrase`: the new passphrase equals the current one
 

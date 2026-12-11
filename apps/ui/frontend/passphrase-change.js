@@ -135,18 +135,18 @@ function showKeyError(text, fieldId = null) {
 }
 
 // An answer the agent refused the request with, inline on the field it is about.
-function keyFailed(text) {
+function keyFailed(code) {
   const k = keyDialog;
   k.step = "form";
-  if (CHANGE_ERRORS[text]) return showKeyError(t(CHANGE_ERRORS[text]), "key-new");
-  if (text === t("passphrase_too_short", { n: MIN_PASSPHRASE_LENGTH })) return showKeyError(text, "key-new");
+  if (CHANGE_ERRORS[code]) return showKeyError(t(CHANGE_ERRORS[code]), "key-new");
+  if (code === "passphrase_too_short") return showKeyError(t(code, { n: MIN_PASSPHRASE_LENGTH }), "key-new");
   // Remembered, yet nothing saved here to read: ask for it after all.
-  if ([t("enter_your_passphrase"), t("couldn_t_read_the_saved_passph")].includes(text)) {
+  if (code === "enter_your_passphrase" || code === "couldn_t_read_the_saved_passph") {
     k.needCurrent = true;
-    return showKeyError(text, "key-current");
+    return showKeyError(t(code), "key-current");
   }
-  if (text === t("wrong_passphrase")) return showKeyError(text, "key-current");
-  showKeyError(text || t("something_went_wrong_please_tr"));
+  if (code === "wrong_passphrase") return showKeyError(t(code), "key-current");
+  showKeyError(code || t("something_went_wrong_please_tr"));
 }
 
 async function submitKeyDialog() {

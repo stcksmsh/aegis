@@ -1,4 +1,4 @@
-# State 2026-12-11 (#51-#63 merged; beta.2 untagged)
+# State 2026-12-11 (#51, #52, #54-#63 merged; beta.2 untagged)
 
 ## Goal
 Aegis 1.1.0: UI/flow redesign + trust features + bug reporting + Microsoft Store build. Plan: docs/PLAN-1.1.md (slices S1-S15). Mockups (owner-approved): .claude/tmp/mockups/*.dc.html in the main checkout (from aegis-mockups.zip).
@@ -17,12 +17,11 @@ Aegis 1.1.0: UI/flow redesign + trust features + bug reporting + Microsoft Store
 3. Open minors:
    - #52: an unusual Windows path form still passes the folder check; a future-dated snapshot can make last-backup folders and time come from different backups (queued fix). Configs with epoch set but snapshot id None get one extra restore check (harmless); hostname match exact (macOS `Foo` vs `Foo.local`); setup_drive wiring of newest_snapshot_epoch tested via helper only.
    - S9b change errors are matched by translated text (degrades if agent and UI languages differ). A recovery passphrase made on another computer typed as 'current' in Change is removed (documented, UI warns).
-   - S9c escaping test covers the warning only.
    - S10 hold wiring in run_backup covered only by e2e; hold/count saved only at run end; removing a folder on purpose still triggers the hold (by choice).
    - S11b window not raised when visible but buried/unfocused; a persisting problem opens the window on every launch (in-memory seen set); unplugged = red tray without opening the window. NSIS uninstall text skipped (outside scope).
    - S12 scrub roots come from the current config only (a removed folder's paths in old logs get only <home> replaced); a short username/computer name is replaced whole-word everywhere; a backed-up folder's own name stays in reports (by design).
    - S14 Store build: if the user turns the startup task off in Windows settings, Aegis retries enabling it each launch (main.rs ~345, harmless). Store and regular installs both use port 7878: don't install both. Not tested in CI: StartupTask, USB arrival, Credential Manager, tray, logs under the package LocalCache (docs/STORE.md). Package config lives in %LOCALAPPDATA%\Packages\stcksmsh.AegisBackup_7heyjfhdwbq50\LocalCache\Roaming\aegis.
-   - ipc.rs is ~2600 lines (slopstop advisory).
+   - ipc.rs is ~2840 lines (slopstop advisory).
    - Carried over: kit README languages in kit.rs + i18n.rs; 2-partition Windows stick 2nd letter waits 3 s.
 
 ## Waiting on owner
@@ -68,6 +67,6 @@ Aegis 1.1.0: UI/flow redesign + trust features + bug reporting + Microsoft Store
 - Frontend theming today: :root dark default, :root[data-theme="light"] set by app.js; font Fira Sans stack.
 - Gate change in a slice: put the gate path in Scope In AND "## Gate files", else verify fails scope. Apply it via gh api contents PUT on the branch.
 - `gh pr edit` broken: use gh api.
-- Merge: owner delegated merging 2026-12-06, but the auto-mode classifier blocks `gh pr merge` without the owner's word in the session: ask for "merge <n>".
+- Merge: the auto-mode classifier can block `gh pr merge` unless the owner's word is in the session; his 2026-12-11 rule (Decisions) is that word, relayed in the brief. If blocked, report Blocked.
 - Builders delete target/gallery on finish: take captures from the CI "ui-gallery" artifact (`gh run download <run> -D ...`).
 - Project lint skips test code: clippy on tests only shows in `nonslop slice verify`. config.rs:300 items_after_test_module pre-exists (all-targets).

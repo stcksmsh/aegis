@@ -483,6 +483,7 @@ async fn handle_removed(state: &SharedState, devnode: &Path) -> anyhow::Result<(
                 files_processed: None,
                 drive_almost_full: false,
                 code: Some(crate::state::codes::UNPLUGGED.to_string()),
+                extra: Default::default(),
             });
         }
     }

@@ -394,6 +394,7 @@ pub async fn run_backup(
             files_processed: summary.files_processed,
             drive_almost_full: false,
             code: code.map(str::to_string),
+            extra: Default::default(),
         })
     }
     .await;
@@ -489,6 +490,7 @@ pub async fn run_backup(
                 files_processed: None,
                 drive_almost_full: false,
                 code: Some(code.to_string()),
+                extra: Default::default(),
             };
             notifications::notify_backup_finished(
                 &drive_label,
@@ -934,6 +936,7 @@ async fn set_phase(
         files_processed: None,
         drive_almost_full: false,
         code: None,
+        extra: Default::default(),
     });
 }
 
@@ -1214,6 +1217,7 @@ mod tests {
             drive_almost_full: false,
             drive_id: Some("x".into()),
             code: None,
+            extra: Default::default(),
         })
         .unwrap();
         v.as_object_mut().unwrap().remove("drive_id");
@@ -1242,6 +1246,7 @@ mod tests {
             files_processed: None,
             drive_almost_full: false,
             code: code.map(str::to_string),
+            extra: Default::default(),
         }
     }
 

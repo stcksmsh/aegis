@@ -58,6 +58,9 @@ pub struct RunResult {
     /// says it in plain words.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
+    /// Fields written by a newer Aegis; kept as-is when the config is saved.
+    #[serde(flatten)]
+    pub extra: serde_json::Map<String, serde_json::Value>,
 }
 
 /// Stable names for what went wrong in a run (`RunResult::code`). The app picks its fix button

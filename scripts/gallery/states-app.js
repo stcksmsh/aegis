@@ -694,7 +694,7 @@ module.exports = ({ reachSaveStep, savedBoxFits, sheetApi, textIs, i18n, restore
       api: (f) => keyApi(f, { remember: false }),
       go: async (ui) => {
         await openKeyItem(ui, 8);
-        await refuse(ui, "/drives/change-passphrase", 400, S.wrong_passphrase);
+        await refuse(ui, "/drives/change-passphrase", 400, "wrong_passphrase");
         await ui.type("#key-current", "maple-orbit-candle-rivers");
         await ui.page.waitForFunction(() => document.getElementById("key-new").value !== "", { timeout: 5000 });
         await ui.click("#key-go");

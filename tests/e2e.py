@@ -310,7 +310,7 @@ def main():
     wrong = call("POST", "/drives/change-passphrase",
                  {"drive_id": drive_id, "passphrase": "not-the-passphrase", "new_passphrase": new},
                  expect=400)
-    assert "Wrong passphrase" in str(wrong), wrong
+    assert "wrong_passphrase" in str(wrong), wrong
     opens(PASS)  # a refused change changes nothing
     res = call("POST", "/drives/change-passphrase",
                {"drive_id": drive_id, "passphrase": PASS, "new_passphrase": new})

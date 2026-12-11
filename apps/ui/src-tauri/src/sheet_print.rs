@@ -5,7 +5,7 @@
 
 use aegis_agent::i18n::{t, tr};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 use tauri::http::header::{CACHE_CONTROL, CONTENT_TYPE};
@@ -17,7 +17,9 @@ use tauri::{
 use tauri_plugin_dialog::DialogExt;
 use tokio::sync::oneshot;
 
-const LABEL: &str = "passphrase-sheet";
+/// Each export gets its own window label (prefix + number): a window that is still closing from
+/// the last export must not block the next one, nor ever receive its sheet.
+const LABEL_PREFIX: &str = "passphrase-sheet";
 pub const SCHEME: &str = "aegis-sheet";
 /// How long loading the sheet, and then saving it, may take before it counts as failed.
 const LIMIT: Duration = Duration::from_secs(30);
@@ -28,12 +30,30 @@ const LIMIT: Duration = Duration::from_secs(30);
 pub struct PendingSheet {
     html: Mutex<Option<String>>,
     busy: AtomicBool,
+    /// Label of the window of the export that holds the claim.
+    label: Mutex<Option<String>>,
+    counter: AtomicU64,
 }
 
 impl PendingSheet {
     /// The right to run the one export, or None while another one runs.
     fn claim(&self) -> Option<Claim<'_>> {
-        (!self.busy.swap(true, Ordering::AcqRel)).then_some(Claim(self))
+        if self.busy.swap(true, Ordering::AcqRel) {
+            return None;
+        }
+        let n = self.counter.fetch_add(1, Ordering::Relaxed);
+        let label = format!("{LABEL_PREFIX}-{n}");
+        *self.label() = Some(label.clone());
+        Some(Claim(self, label))
+    }
+
+    fn label(&self) -> std::sync::MutexGuard<'_, Option<String>> {
+        self.label.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Whether `label` is the window of the export running now.
+    fn accepts(&self, label: &str) -> bool {
+        self.label().as_deref() == Some(label)
     }
 
     fn html(&self) -> std::sync::MutexGuard<'_, Option<String>> {
@@ -42,11 +62,12 @@ impl PendingSheet {
 }
 
 /// Held while an export runs; letting go drops a sheet nobody loaded and frees the next export.
-struct Claim<'a>(&'a PendingSheet);
+struct Claim<'a>(&'a PendingSheet, String);
 
 impl Drop for Claim<'_> {
     fn drop(&mut self) {
         self.0.html().take();
+        self.0.label().take();
         self.0.busy.store(false, Ordering::Release);
     }
 }
@@ -54,11 +75,11 @@ impl Drop for Claim<'_> {
 /// Closes the hidden window when the export that made it ends, however it ends. destroy, not
 /// close: closing a window only hides it while the tray icon is there. If it fails the window
 /// is already going away.
-struct OwnWindow<'a>(&'a AppHandle);
+struct OwnWindow<'a>(&'a AppHandle, &'a str);
 
 impl Drop for OwnWindow<'_> {
     fn drop(&mut self) {
-        if let Some(window) = self.0.get_webview_window(LABEL) {
+        if let Some(window) = self.0.get_webview_window(self.1) {
             let _ = window.destroy();
         }
     }
@@ -115,11 +136,10 @@ pub fn serve(
     ctx: UriSchemeContext<'_, tauri::Wry>,
     _request: Request<Vec<u8>>,
 ) -> Response<Vec<u8>> {
-    let html = (ctx.webview_label() == LABEL)
-        .then(|| {
-            let html = ctx.app_handle().state::<PendingSheet>().html().take();
-            html
-        })
+    let sheet = ctx.app_handle().state::<PendingSheet>();
+    let html = sheet
+        .accepts(ctx.webview_label())
+        .then(|| sheet.html().take())
         .flatten();
     match html {
         Some(html) => Response::builder()
@@ -188,7 +208,7 @@ pub async fn print_sheet(app: AppHandle, html: String) -> Result<bool, String> {
 /// Loads the sheet into a hidden window, runs `job` on it and closes the window again.
 async fn render(app: &AppHandle, html: String, job: Job) -> Result<(), String> {
     let state = app.state::<PendingSheet>();
-    let Some(_claim) = state.claim() else {
+    let Some(claim) = state.claim() else {
         return Err("another sheet is being exported".into());
     };
     *state.html() = Some(html);
@@ -207,8 +227,8 @@ async fn render(app: &AppHandle, html: String, job: Job) -> Result<(), String> {
     let (loaded_tx, loaded_rx) = oneshot::channel();
     let (tx, rx) = oneshot::channel();
     let start = Mutex::new(Some((job, loaded_tx, tx)));
-    let _window = OwnWindow(app);
-    WebviewWindowBuilder::new(app, LABEL, WebviewUrl::CustomProtocol(url))
+    let _window = OwnWindow(app, &claim.1);
+    WebviewWindowBuilder::new(app, &claim.1, WebviewUrl::CustomProtocol(url))
         .visible(false)
         .on_page_load(move |window, payload| {
             if payload.event() != PageLoadEvent::Finished {
@@ -432,6 +452,22 @@ fn run(window: &WebviewWindow, webview: PlatformWebview, job: Job, done: Done) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_running_export_gets_the_sheet() {
+        let sheet = PendingSheet::default();
+        let first = sheet.claim().expect("nothing runs yet");
+        let first_label = first.1.clone();
+        assert!(sheet.accepts(&first_label));
+        drop(first);
+        assert!(!sheet.accepts(&first_label), "nothing runs now");
+        let second = sheet.claim().expect("the next export may run");
+        assert!(sheet.accepts(&second.1));
+        assert_ne!(second.1, first_label);
+        assert!(!sheet.accepts(&first_label), "the old window gets nothing");
+        assert!(!sheet.accepts("main"));
+        assert!(!sheet.accepts(LABEL_PREFIX), "a fixed label is refused");
+    }
 
     #[test]
     fn one_export_at_a_time() {

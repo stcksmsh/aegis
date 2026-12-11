@@ -281,40 +281,57 @@ fn previous_computers(snapshots: Vec<crate::restic::SnapshotInfo>) -> Vec<Previo
     out
 }
 
-/// When this computer (`host`) last backed up into this list, so a backup it continues doesn't
-/// show "Never". Another computer's backups don't count: the card is about this computer.
-/// A time in the future (wrong clock or a crafted drive) is skipped: kept, it would hold off
-/// timed backups and overdue reminders until then.
-fn newest_snapshot_epoch(snapshots: &[crate::restic::SnapshotInfo], host: &str) -> Option<u64> {
+/// This computer's (`host`) newest backup in this list, with its time. Another computer's
+/// backups don't count: the card is about this computer. A time in the future (wrong clock or a
+/// crafted drive) is skipped: kept, it would hold off timed backups and overdue reminders until
+/// then.
+fn newest_own_snapshot<'a>(
+    snapshots: &'a [crate::restic::SnapshotInfo],
+    host: &str,
+) -> Option<(&'a crate::restic::SnapshotInfo, u64)> {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
     snapshots
         .iter()
         .filter(|s| s.hostname.as_deref() == Some(host))
-        .filter_map(|s| crate::restore_test::parse_time(&s.time))
-        .filter_map(|(secs, _)| u64::try_from(secs).ok())
-        .filter(|&secs| secs <= now)
-        .max()
+        .filter_map(|s| {
+            let (secs, _) = crate::restore_test::parse_time(&s.time)?;
+            Some((s, u64::try_from(secs).ok()?))
+        })
+        .filter(|&(_, secs)| secs <= now)
+        .max_by_key(|&(_, secs)| secs)
 }
 
-/// Folders a continued backup had: those of its newest backup from this computer (`host`).
+/// When this computer last backed up into this list, so a backup it continues doesn't show
+/// "Never".
+fn newest_snapshot_epoch(snapshots: &[crate::restic::SnapshotInfo], host: &str) -> Option<u64> {
+    newest_own_snapshot(snapshots, host).map(|(_, secs)| secs)
+}
+
+/// Folders a continued backup had: those of the same backup its last backup time comes from.
 /// Another computer's folders aren't this one's. Folders missing here are left out; None if none
 /// are left.
 fn continued_folders(
     snapshots: &[crate::restic::SnapshotInfo],
     host: &str,
 ) -> Option<Vec<BackupSource>> {
-    let snap = snapshots
-        .iter()
-        .filter(|s| s.hostname.as_deref() == Some(host))
-        .max_by_key(|s| crate::restore_test::parse_time(&s.time))?;
+    let (snap, _) = newest_own_snapshot(snapshots, host)?;
     // restic lists a snapshot's folders as this system writes them (`C:\Users\x` on Windows),
     // not in the `/C/Users/x` form of its file lists, always absolute. The drive is untrusted:
-    // only real folders here count, never a file, a relative path or the whole disk.
+    // only real folders here count, never a file, a relative path, the whole disk or a device or
+    // `\\?\` path. Nor a network share: checking one would connect to a server the drive picked
+    // and could hand it the user's Windows sign-in.
     let (here, missing): (Vec<_>, Vec<_>) = snap.paths.iter().partition(|p| {
         let p = FsPath::new(p.as_str());
-        p.is_absolute()
+        let plain_prefix = match p.components().next() {
+            Some(std::path::Component::Prefix(pre)) => {
+                matches!(pre.kind(), std::path::Prefix::Disk(_))
+            }
+            _ => true,
+        };
+        plain_prefix
+            && p.is_absolute()
             && p.parent().is_some()
             && !p.components().any(|c| c == std::path::Component::ParentDir)
             && p.is_dir()
@@ -2794,6 +2811,27 @@ mod tests {
         );
         let only_future = vec![snap("this-pc", "2999-01-01T00:00:00Z", &["/later"])];
         assert_eq!(super::newest_snapshot_epoch(&only_future, "this-pc"), None);
+        // Folders come from the same backup as the time, not from the future-dated one.
+        assert_eq!(
+            super::continued_folders(&future, "this-pc")
+                .unwrap()
+                .iter()
+                .map(|f| f.path.as_str())
+                .collect::<Vec<_>>(),
+            vec![here.as_str()]
+        );
+        assert!(super::continued_folders(&only_future, "this-pc").is_none());
+        // A `\\?\` path to a real folder here and a network share are left out.
+        #[cfg(windows)]
+        {
+            let verbatim = format!(r"\\?\{here}");
+            let device = vec![snap(
+                "this-pc",
+                "2026-12-06T10:00:00Z",
+                &[&verbatim, r"\\localhost\C$\Windows"],
+            )];
+            assert!(super::continued_folders(&device, "this-pc").is_none());
+        }
 
         // Folders come from this computer's newest backup; the one not here, the file, the whole
         // disk, the relative path and the climbing one are left out.

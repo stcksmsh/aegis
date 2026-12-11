@@ -1032,6 +1032,11 @@ mod tests {
             std::fs::set_permissions(root.join("locked"), std::fs::Permissions::from_mode(0o000))
                 .unwrap();
         }
+        // Root (a container, say) reads a 0o000 folder anyway; its file then counts.
+        let (extra_bytes, extra_files) = match std::fs::read_dir(root.join("locked")) {
+            Ok(_) => (7, 1),
+            Err(_) => (0, 0),
+        };
         let size = measure_folder(&root, None);
         let past = measure_folder(&root, Some(std::time::Instant::now()));
         let count = count_files(&root);
@@ -1046,13 +1051,13 @@ mod tests {
         assert_eq!(
             size.unwrap(),
             FolderSize {
-                bytes: 3210,
-                files: 3,
+                bytes: 3210 + extra_bytes,
+                files: 3 + extra_files,
                 complete: true
             }
         );
         assert!(!past.unwrap().complete);
-        assert_eq!(count.unwrap(), 3);
+        assert_eq!(count.unwrap(), 3 + extra_files);
         assert!(missing.is_err());
     }
 

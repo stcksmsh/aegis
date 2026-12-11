@@ -46,7 +46,9 @@ pub struct TrustedDrive {
     /// When a backup to this drive last completed successfully.
     #[serde(default)]
     pub last_backup_epoch: Option<u64>,
-    /// Snapshot ID of that backup (for display/linking).
+    /// Snapshot ID of the last backup made on this computer. None means none was made here yet
+    /// (a backup continued from the drive has a `last_backup_epoch` but no ID), which is what
+    /// starts the first-backup restore check.
     #[serde(default)]
     pub last_backup_snapshot_id: Option<String>,
     /// If set, backup only these sources to this drive; otherwise use global backup_sources.
@@ -313,7 +315,8 @@ impl AgentConfig {
     pub fn update_last_backup(&mut self, drive_id: &str, epoch: u64, snapshot_id: Option<String>) {
         if let Some(drive) = self.trusted_drives.get_mut(drive_id) {
             drive.last_backup_epoch = Some(epoch);
-            drive.last_backup_snapshot_id = snapshot_id;
+            // A run that made no backup doesn't make the next one count as the first.
+            drive.last_backup_snapshot_id = snapshot_id.or(drive.last_backup_snapshot_id.take());
         }
     }
 
@@ -475,6 +478,51 @@ mod tests {
             "nothing to keep, nothing to save"
         );
         assert_eq!(cfg.last_runs.keys().collect::<Vec<_>>(), ["c"]);
+    }
+
+    #[test]
+    fn unknown_fields_of_a_saved_run_survive_rewrite() {
+        let drive = |id: &str| {
+            serde_json::json!({
+                "drive_id": id, "label": null, "repository_path": ".aegis/repo",
+                "repository_id": null, "last_seen_epoch": null
+            })
+        };
+        let run = |id: &str| {
+            serde_json::json!({
+                "drive_id": id, "status": "Success", "phase": "Completed", "started_epoch": 1,
+                "finished_epoch": 2, "message": "", "interrupted": false, "snapshot_id": null,
+                "repository_id": null, "data_added": null, "files_processed": null
+            })
+        };
+        let mut v = serde_json::to_value(AgentConfig::default()).unwrap();
+        v["trusted_drives"] = serde_json::json!({ "a": drive("a"), "b": drive("b") });
+        v["last_runs"] = serde_json::json!({ "a": run("a") });
+        v["last_runs"]["a"]["future_field"] = Value::from(5);
+        let rewrite = |cfg: &AgentConfig| -> AgentConfig {
+            serde_json::from_str(&serde_json::to_string_pretty(cfg).unwrap()).unwrap()
+        };
+
+        // Read and written back unchanged.
+        let mut cfg = rewrite(&serde_json::from_value(v).unwrap());
+        assert_eq!(
+            serde_json::to_value(&cfg).unwrap()["last_runs"]["a"]["future_field"],
+            5
+        );
+
+        // Another backup's run is saved next to it.
+        let mut b: RunResult = serde_json::from_value(run("b")).unwrap();
+        assert!(cfg.update_last_run(&b));
+        let mut cfg = rewrite(&cfg);
+        let out = serde_json::to_value(&cfg).unwrap();
+        assert_eq!(out["last_runs"]["a"]["future_field"], 5);
+        assert!(out["last_runs"]["b"].get("future_field").is_none());
+
+        // A new run of the same backup replaces the old one, unknown fields and all.
+        b.drive_id = Some("a".into());
+        assert!(cfg.update_last_run(&b));
+        let out = serde_json::to_value(rewrite(&cfg)).unwrap();
+        assert!(out["last_runs"]["a"].get("future_field").is_none());
     }
 
     #[test]

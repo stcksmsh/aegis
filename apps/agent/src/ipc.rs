@@ -7,7 +7,7 @@ use crate::drive::{
     write_marker, DriveMarker,
 };
 use crate::keychain;
-use crate::keys::{remember_typed, resolve_passphrase};
+use crate::keys::{forget_if_stale, remember_typed, resolve_passphrase};
 use crate::logging::Redact;
 use crate::recovery::export_recovery_kit;
 use crate::restic::Restic;
@@ -208,6 +208,18 @@ fn setup_options(known: Option<&TrustedDrive>, remember: bool) -> BackupOptions 
     options
 }
 
+/// Saves the passphrase of a backup just set up in the keychain, or, set up again with "ask
+/// every time", forgets what an earlier setup saved.
+fn keep_passphrase(instance_id: &str, passphrase: &str, remember: bool) {
+    if remember {
+        if let Err(err) = keychain::store_passphrase(instance_id, passphrase) {
+            error!("Keychain store failed: {}", Redact::new(err));
+        }
+    } else {
+        let _ = keychain::delete_passphrase(instance_id);
+    }
+}
+
 #[derive(Debug, Deserialize)]
 struct SetupDriveRequest {
     mount_path: String,
@@ -267,6 +279,63 @@ fn previous_computers(snapshots: Vec<crate::restic::SnapshotInfo>) -> Vec<Previo
         .collect();
     out.sort_by(|a, b| b.last_backup.cmp(&a.last_backup));
     out
+}
+
+/// When this computer (`host`) last backed up into this list, so a backup it continues doesn't
+/// show "Never". Another computer's backups don't count: the card is about this computer.
+/// A time in the future (wrong clock or a crafted drive) is skipped: kept, it would hold off
+/// timed backups and overdue reminders until then.
+fn newest_snapshot_epoch(snapshots: &[crate::restic::SnapshotInfo], host: &str) -> Option<u64> {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    snapshots
+        .iter()
+        .filter(|s| s.hostname.as_deref() == Some(host))
+        .filter_map(|s| crate::restore_test::parse_time(&s.time))
+        .filter_map(|(secs, _)| u64::try_from(secs).ok())
+        .filter(|&secs| secs <= now)
+        .max()
+}
+
+/// Folders a continued backup had: those of its newest backup from this computer (`host`).
+/// Another computer's folders aren't this one's. Folders missing here are left out; None if none
+/// are left.
+fn continued_folders(
+    snapshots: &[crate::restic::SnapshotInfo],
+    host: &str,
+) -> Option<Vec<BackupSource>> {
+    let snap = snapshots
+        .iter()
+        .filter(|s| s.hostname.as_deref() == Some(host))
+        .max_by_key(|s| crate::restore_test::parse_time(&s.time))?;
+    // restic lists a snapshot's folders as this system writes them (`C:\Users\x` on Windows),
+    // not in the `/C/Users/x` form of its file lists, always absolute. The drive is untrusted:
+    // only real folders here count, never a file, a relative path or the whole disk.
+    let (here, missing): (Vec<_>, Vec<_>) = snap.paths.iter().partition(|p| {
+        let p = FsPath::new(p.as_str());
+        p.is_absolute()
+            && p.parent().is_some()
+            && !p.components().any(|c| c == std::path::Component::ParentDir)
+            && p.is_dir()
+    });
+    if !missing.is_empty() {
+        tracing::info!(
+            "setup drive: {} folder(s) of the continued backup are not folders on this computer",
+            missing.len()
+        );
+    }
+    let sources: Vec<BackupSource> = here
+        .into_iter()
+        .map(|p| BackupSource {
+            label: FsPath::new(p)
+                .file_name()
+                .and_then(|n| sanitize_label(&n.to_string_lossy()))
+                .unwrap_or_else(|| "Source".to_string()),
+            path: p.clone(),
+        })
+        .collect();
+    (!sources.is_empty()).then_some(sources)
 }
 
 #[derive(Debug, Deserialize)]
@@ -1087,16 +1156,16 @@ async fn setup_drive(
         ));
     }
 
-    let previous = if existing {
+    let snapshots = if existing {
         let repo = mount_path.join(&meta.repo_path);
         restic
             .snapshots(&repo, &req.passphrase)
             .await
-            .map(previous_computers)
             .unwrap_or_default()
     } else {
         Vec::new()
     };
+    let previous = previous_computers(snapshots.clone());
 
     let mut added_folders = Vec::new();
     let mut guard = state.write().await;
@@ -1109,7 +1178,11 @@ async fn setup_drive(
         repository_path: meta.repo_path,
         repository_id: Some(repo_id.clone()),
         last_seen_epoch: known.as_ref().and_then(|k| k.last_seen_epoch),
-        last_backup_epoch: known.as_ref().and_then(|k| k.last_backup_epoch),
+        // A backup continued here shows when this computer last backed up into it.
+        last_backup_epoch: known
+            .as_ref()
+            .and_then(|k| k.last_backup_epoch)
+            .or_else(|| newest_snapshot_epoch(&snapshots, &restic.host)),
         last_backup_snapshot_id: known
             .as_ref()
             .and_then(|k| k.last_backup_snapshot_id.clone()),
@@ -1124,7 +1197,9 @@ async fn setup_drive(
                 }
                 Some(all)
             }
-            (_, new) => new.or_else(|| known.as_ref().and_then(|k| k.backup_sources.clone())),
+            (Some(k), None) => k.backup_sources.clone(),
+            // Continued after this computer forgot it: keep the folders it was backing up.
+            (None, new) => new.or_else(|| continued_folders(&snapshots, &restic.host)),
         },
         file_counts: known
             .as_ref()
@@ -1163,17 +1238,13 @@ async fn setup_drive(
         guard.drive_status.devnode = Some(device.to_string_lossy().to_string());
     }
 
-    if guard.config.trusted_drives[&instance_id]
-        .options
-        .remember_passphrase
-    {
-        if let Err(err) = keychain::store_passphrase(&instance_id, &req.passphrase) {
-            error!("Keychain store failed: {}", Redact::new(err));
-        }
-    } else {
-        // Set up again with "ask every time": forget what an earlier setup saved.
-        let _ = keychain::delete_passphrase(&instance_id);
-    }
+    keep_passphrase(
+        &instance_id,
+        &req.passphrase,
+        guard.config.trusted_drives[&instance_id]
+            .options
+            .remember_passphrase,
+    );
 
     drop(guard);
     tracing::info!(
@@ -1560,7 +1631,10 @@ async fn start_backup(
         }
         match result {
             Ok(_) => remember_typed(&state_clone, &drive_id, typed).await,
-            Err(err) => error!("Manual backup failed: {}", Redact::new(err)),
+            Err(err) => {
+                forget_if_stale(&drive_id, typed.is_some(), &err);
+                error!("Manual backup failed: {}", Redact::new(err));
+            }
         }
     });
 
@@ -1624,10 +1698,11 @@ async fn test_restore(
             ));
         }
         Ok(Err(err)) => {
+            forget_if_stale(&req.drive_id, typed.is_some(), &err);
             return Err(restic_err(
                 err,
                 &crate::i18n::t("could_not_read_backups_from_th"),
-            ))
+            ));
         }
         Err(_) => {
             return Err((
@@ -1715,10 +1790,11 @@ async fn check_thoroughly(
         Ok(Ok(Some(false))) => "problem",
         Ok(Ok(None)) => "stopped",
         Ok(Err(err)) => {
+            forget_if_stale(&req.drive_id, typed.is_some(), &err);
             return Err(restic_err(
                 err,
                 &crate::i18n::t("could_not_read_backups_from_th"),
-            ))
+            ));
         }
         Err(_) => {
             return Err((
@@ -1763,7 +1839,10 @@ async fn list_snapshots(
     let snapshots = restic
         .snapshots(&repo_path, &passphrase)
         .await
-        .map_err(|e| restic_err(e, &crate::i18n::t("could_not_read_backups_from_th")))?;
+        .map_err(|e| {
+            forget_if_stale(&req.drive_id, typed.is_some(), &e);
+            restic_err(e, &crate::i18n::t("could_not_read_backups_from_th"))
+        })?;
     remember_typed(&state, &req.drive_id, typed).await;
     Ok(Json(SnapshotsResponse { snapshots }))
 }
@@ -1807,7 +1886,10 @@ async fn snapshot_stats(
                 total_file_count: files.len() as u64,
             })
     }
-    .map_err(|e| restic_err(e, &crate::i18n::t("could_not_read_backup_details")))?;
+    .map_err(|e| {
+        forget_if_stale(&req.drive_id, typed.is_some(), &e);
+        restic_err(e, &crate::i18n::t("could_not_read_backup_details"))
+    })?;
 
     remember_typed(&state, &req.drive_id, typed).await;
     Ok(Json(SnapshotStatsResponse {
@@ -1849,7 +1931,10 @@ async fn browse_snapshot(
             let snapshots = restic
                 .snapshots(&repo_path, &passphrase)
                 .await
-                .map_err(|e| restic_err(e, &crate::i18n::t("could_not_read_backups_from_th")))?;
+                .map_err(|e| {
+                    forget_if_stale(&req.drive_id, typed.is_some(), &e);
+                    restic_err(e, &crate::i18n::t("could_not_read_backups_from_th"))
+                })?;
             let snapshot_paths = snapshots
                 .into_iter()
                 .find(|s| s.id == req.snapshot_id || s.id.starts_with(&req.snapshot_id))
@@ -1862,7 +1947,10 @@ async fn browse_snapshot(
     let entries = restic
         .ls_dir(&repo_path, &passphrase, &req.snapshot_id, &dir)
         .await
-        .map_err(|e| restic_err(e, &crate::i18n::t("could_not_read_the_contents_of")))?;
+        .map_err(|e| {
+            forget_if_stale(&req.drive_id, typed.is_some(), &e);
+            restic_err(e, &crate::i18n::t("could_not_read_the_contents_of"))
+        })?;
 
     remember_typed(&state, &req.drive_id, typed).await;
     Ok(Json(BrowseResponse { entries }))
@@ -1981,6 +2069,7 @@ async fn restore_snapshot(
                     crate::i18n::t("restore_stopped_files_restored"),
                 );
             }
+            forget_if_stale(&req.drive_id, typed.is_some(), &e);
             restic_err(e, &crate::i18n::t("restore_failed_check_that_the"))
         });
     {
@@ -2359,6 +2448,94 @@ mod tests {
         assert_eq!(fresh, crate::config::BackupOptions::default());
     }
 
+    #[test]
+    fn setup_with_ask_every_time_forgets_a_saved_passphrase() {
+        use crate::keychain;
+        let id = "setup-keep-passphrase";
+        // Nothing saved yet: forgetting is a no-op.
+        super::keep_passphrase(id, "first words", false);
+        assert_eq!(keychain::get_passphrase(id).unwrap(), None);
+        super::keep_passphrase(id, "first words", true);
+        assert_eq!(
+            keychain::get_passphrase(id).unwrap().as_deref(),
+            Some("first words")
+        );
+        super::keep_passphrase(id, "first words", false);
+        assert_eq!(keychain::get_passphrase(id).unwrap(), None);
+    }
+
+    #[tokio::test]
+    async fn a_saved_passphrase_changed_elsewhere_is_asked_for_once_then_saved_again() {
+        use super::*;
+        let binary = std::fs::read_dir(
+            FsPath::new(env!("CARGO_MANIFEST_DIR")).join("../ui/src-tauri/binaries"),
+        )
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .find(|p| {
+            p.file_name()
+                .is_some_and(|n| n.to_string_lossy().starts_with("aegis-restic-"))
+        });
+        let (Some(restic), Some(binary)) = (Restic::for_test("laptop"), binary) else {
+            eprintln!("skipping: no restic binary (run scripts/fetch-restic.sh)");
+            return;
+        };
+        let mount = std::env::temp_dir().join(format!("aegis-ipc-stale-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&mount);
+        let id = "stale-saved";
+        let mut config = AgentConfig::default();
+        config.restic_path = Some(binary.to_string_lossy().into_owned());
+        let drive: TrustedDrive = serde_json::from_value(serde_json::json!({
+            "drive_id": id, "label": id, "repository_path": "repo",
+            "repository_id": null, "last_seen_epoch": null
+        }))
+        .unwrap();
+        config.trusted_drives.insert(id.into(), drive);
+        let state: SharedState = std::sync::Arc::new(tokio::sync::RwLock::new(
+            crate::state::AgentRuntimeState::new(config, None),
+        ));
+        {
+            let mut g = state.write().await;
+            g.drive_status.connected = true;
+            g.drive_status.trusted = true;
+            g.drive_status.instance_ids = vec![id.into()];
+            g.drive_status.mount_path = Some(mount.to_string_lossy().into());
+        }
+        let repo = mount.join("repo");
+        restic.init_repo(&repo, "old everyday").await.unwrap();
+        keychain::store_passphrase(id, "old everyday").unwrap();
+        // Changed on another computer.
+        restic
+            .change_passphrase(&repo, "old everyday", "new everyday", None, || Ok(()))
+            .await
+            .unwrap();
+        let list = |typed: Option<&str>| {
+            list_snapshots(
+                State(state.clone()),
+                Json(SnapshotsRequest {
+                    drive_id: id.into(),
+                    passphrase: typed.map(String::from),
+                }),
+            )
+        };
+        let saved = || keychain::get_passphrase(id).unwrap();
+        let wrong = (StatusCode::BAD_REQUEST, crate::i18n::t("wrong_passphrase"));
+
+        // A wrong typed one leaves the saved one alone.
+        assert_eq!(list(Some("typo everyday")).await.unwrap_err(), wrong);
+        assert_eq!(saved().as_deref(), Some("old everyday"));
+        // The saved one fails: forgotten, so the app asks for the new one.
+        assert_eq!(list(None).await.unwrap_err(), wrong);
+        assert_eq!(saved(), None);
+        // Typed once, it opens the backup and is saved: not asked again.
+        assert!(list(Some("new everyday")).await.is_ok());
+        assert_eq!(saved().as_deref(), Some("new everyday"));
+        assert!(list(None).await.is_ok());
+        let _ = std::fs::remove_dir_all(&mount);
+    }
+
     #[tokio::test]
     async fn update_hold_waits_for_backups_and_blocks_new_ones() {
         use super::*;
@@ -2563,6 +2740,75 @@ mod tests {
         assert_eq!(out.len(), 2);
         assert_eq!(out[0].host, "office");
         assert_eq!(out[1].folders, vec!["/home/k/Firma".to_string()]);
+    }
+
+    #[test]
+    fn continued_backup_keeps_last_backup_time_and_folders() {
+        let here = std::env::temp_dir().to_string_lossy().to_string();
+        let gone = std::env::temp_dir()
+            .join(format!("aegis-gone-{}", std::process::id()))
+            .to_string_lossy()
+            .to_string();
+        // A crafted drive's folders that aren't usable ones: a file, the whole disk, a relative
+        // path and one that climbs out of a folder.
+        let file = std::env::temp_dir().join(format!("aegis-file-{}", std::process::id()));
+        std::fs::write(&file, b"x").unwrap();
+        let file = file.to_string_lossy().to_string();
+        let root = std::path::Path::new(&here)
+            .ancestors()
+            .last()
+            .unwrap()
+            .to_string_lossy()
+            .to_string();
+        let climbs = format!("{here}{}..", std::path::MAIN_SEPARATOR);
+        let snap = |host: &str, time: &str, paths: &[&str]| crate::restic::SnapshotInfo {
+            id: "ab".into(),
+            time: time.into(),
+            hostname: Some(host.into()),
+            tags: None,
+            paths: paths.iter().map(|p| p.to_string()).collect(),
+        };
+        let snaps = vec![
+            snap(
+                "this-pc",
+                "2026-12-06T10:00:00+01:00",
+                &[&here, &gone, &file, &root, ".", &climbs],
+            ),
+            snap("this-pc", "2026-12-01T10:00:00Z", &["/old"]),
+            snap("other-pc", "2026-12-07T10:00:00Z", &["/other"]),
+        ];
+        // The card shows this computer's newest backup, not the newer one from another computer.
+        assert_eq!(
+            super::newest_snapshot_epoch(&snaps, "this-pc"),
+            Some(1_796_547_600)
+        );
+        assert_eq!(super::newest_snapshot_epoch(&snaps, "new-pc"), None);
+        // A new, empty backup was never backed up.
+        assert_eq!(super::newest_snapshot_epoch(&[], "this-pc"), None);
+        // A backup dated in the future is skipped: the newest believable one counts.
+        let mut future = snaps.clone();
+        future.push(snap("this-pc", "2999-01-01T00:00:00Z", &["/later"]));
+        assert_eq!(
+            super::newest_snapshot_epoch(&future, "this-pc"),
+            Some(1_796_547_600)
+        );
+        let only_future = vec![snap("this-pc", "2999-01-01T00:00:00Z", &["/later"])];
+        assert_eq!(super::newest_snapshot_epoch(&only_future, "this-pc"), None);
+
+        // Folders come from this computer's newest backup; the one not here, the file, the whole
+        // disk, the relative path and the climbing one are left out.
+        let folders = super::continued_folders(&snaps, "this-pc").unwrap();
+        std::fs::remove_file(&file).unwrap();
+        assert_eq!(
+            folders.iter().map(|f| f.path.as_str()).collect::<Vec<_>>(),
+            vec![here.as_str()]
+        );
+        // Nothing from this computer: another computer's folders aren't used.
+        assert!(super::continued_folders(&snaps, "new-pc").is_none());
+        // No folder left: None, so the backup uses the default folders.
+        let none_here = vec![snap("this-pc", "2026-12-06T10:00:00Z", &[&gone])];
+        assert!(super::continued_folders(&none_here, "this-pc").is_none());
+        assert!(super::continued_folders(&[], "this-pc").is_none());
     }
 
     use super::host_allowed;

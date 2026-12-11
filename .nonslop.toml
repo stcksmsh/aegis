@@ -63,3 +63,32 @@ notes = [
   "Non-trivial logic ships one small unit test; trivial code needs none.",
   "Scratch data and big downloads go under /secondary, never /home (nearly full).",
 ]
+
+# Cloud sessions (Claude Duet threads, claude.ai/code): needs nonslop 0.2.29 (`[profile.<side>]`).
+# Overrides the tables above key by key when CLAUDE_CODE_REMOTE=true (or NONSLOP_SIDE=cloud).
+# Older nonslop ignores this table. Setup: nonslop tools/cloud/setup.sh (CI's apt packages, stable Rust).
+# No [profile.cloud.merge]: merges follow the table above (none here, so nonslop's default "ask").
+[profile.cloud.commands]
+# The x86_64-apple-darwin check needs Apple's C toolchain (mac-notification-sys); CI's macOS job covers it.
+check_macos = ""
+
+[profile.cloud.done]
+# A cold `cargo test --workspace` left a 4.9 GB target dir in a cloud container (2026-12-11).
+min_free_gb = 10
+
+[profile.cloud.rules]
+# Replaces rules.notes whole: the laptop notes are repeated here without the /secondary one.
+notes = [
+  "Goal: a non-technical person downloads the installer from a GitHub Release and backs up folders to a USB drive on Windows, macOS and Linux, with no terminal and no extra installs. Every change serves that.",
+  "User-facing text is product: UI messages, README top and docs/USER_GUIDE.md use plain words, no jargon (no 'udev', 'restic repo', 'IPC'). A feature added or removed updates docs/USER_GUIDE.md and CHANGELOG.md.",
+  "Every user-facing string lives in locales/*.json (en is the source); see docs/TRANSLATING.md.",
+  "Never simplify away: passphrase secrecy (never on disk, in logs or in CLI args; only via env RESTIC_PASSWORD), drive-marker sanitization (removable media is untrusted), API Origin/Host checks, restore never overwrites.",
+  "Any OS-specific call is gated by cfg(target_os); run check_windows after touching it. The macOS check is CI's in a cloud session.",
+  "Frontend (apps/ui/frontend) is vanilla HTML/JS/CSS with no build step; run node --check on changed JS.",
+  "Versions stay in sync: apps/ui/src-tauri/tauri.conf.json version = release tag without v, bumped together with both Cargo.toml files; release CI fails otherwise.",
+  "Non-trivial logic ships one small unit test; trivial code needs none.",
+  "Cloud session: no USB drives, no display, no tray. Run the UI only under `xvfb-run`. Real-drive, installer, Store and signing checks are the laptop's or the owner's: hand the PR over with the needs-device label.",
+  "Never work in a worktree or checkout another session is using.",
+  "One heavy cargo build at a time: worktrees share one target dir.",
+  "`gh pr ...` fails in cloud sessions (GraphQL): use `gh api` REST, e.g. `gh api -X PATCH repos/stcksmsh/aegis/pulls/<n> -F body=@<file>`.",
+]

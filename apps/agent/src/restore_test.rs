@@ -388,7 +388,7 @@ fn local_path(tree: &str) -> PathBuf {
 
 /// RFC 3339 time as restic records it (`2026-12-08T10:00:00.123456789+01:00`) to epoch seconds
 /// and nanoseconds.
-fn parse_time(s: &str) -> Option<(i64, u32)> {
+pub(crate) fn parse_time(s: &str) -> Option<(i64, u32)> {
     let (date, rest) = s.split_once('T')?;
     let mut ymd = date.splitn(3, '-').map(|p| p.parse::<i64>().ok());
     let (y, m, d) = (ymd.next()??, ymd.next()??, ymd.next()??);

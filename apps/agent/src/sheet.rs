@@ -37,7 +37,8 @@ pub fn render(info: &SheetInfo) -> String {
 type Text<'a> = &'a dyn Fn(&str, &str, &[(&str, &str)]) -> String;
 
 /// The sheet in `lang`. Whoever finds it (family, a helper) may not read that language, so
-/// the headings, the warning and the steps also carry the English text, smaller, under them.
+/// the headings, the warning, the steps and the blank sheet's hint also carry the English text,
+/// smaller, under them.
 fn render_in(info: &SheetInfo, lang: &str, text: Text) -> String {
     let label = esc(info.label);
     let drive = esc(info.drive_label.unwrap_or("—"));
@@ -75,7 +76,7 @@ fn render_in(info: &SheetInfo, lang: &str, text: Text) -> String {
         Some(p) => format!("<b>{pass}</b>\n<div class=\"pass\">{}</div>", esc(p)),
         None => format!(
             "<b>{pass}</b> <span class=\"hint\">{}</span>\n<div class=\"blank\"></div><div class=\"blank\"></div>",
-            esc(&raw(lang, "sheet_write_by_hand"))
+            pair("sheet_write_by_hand")
         ),
     };
     let steps_in = |l: &str| {
@@ -132,6 +133,9 @@ h1 .en {{ margin-top: 3px; font-size: 14px; }}
 .secret b {{ display: inline-block; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; }}
 .secret b .en {{ letter-spacing: 0.06em; text-transform: uppercase; }}
 .hint {{ margin-left: 6px; color: #555; font-size: 12.5px; }}
+/* Two languages: the heading and the hint side by side, each with its English line under it. */
+html:not([lang="en"]) .secret b, html:not([lang="en"]) .hint {{ display: inline-block; vertical-align: top; line-height: 18px; }}
+html:not([lang="en"]) .secret .en {{ line-height: 14px; }}
 .pass {{
   margin-top: 10px; font: 600 27px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
   word-spacing: 0.45em; overflow-wrap: anywhere;
@@ -207,12 +211,13 @@ mod tests {
         sheet_of(passphrase, false)
     }
 
-    /// The headings, the warning and the steps, in `lang`, escaped as on the sheet.
+    /// The headings, the hint, the warning and the steps, in `lang`, escaped as on the sheet.
     fn texts(lang: &str) -> Vec<String> {
         let t = |key: &str| tr_in(lang, key, &[]);
         let mut all: Vec<String> = [
             "sheet_title",
             "passphrase",
+            "sheet_write_by_hand",
             "sheet_warning",
             "sheet_getting_files_back",
             "sheet_step_plug_in",
@@ -282,6 +287,32 @@ mod tests {
     }
 
     #[test]
+    fn blank_sheet_hint_carries_the_english_line_too() {
+        let hint = |lang: &str| esc(&tr_in(lang, "sheet_write_by_hand", &[]));
+        let html = render_in(&info(None, false), "sr", &tr_in);
+        let line = format!(
+            "<span class=\"hint\">{}<span class=\"en\" lang=\"en\">{}</span></span>",
+            hint("sr"),
+            hint("en")
+        );
+        assert!(html.contains(&line), "missing: {line}");
+        // Not translated (falls back to English): the hint once, no English line.
+        let untranslated = |l: &str, key: &str, args: &[(&str, &str)]| {
+            let l = if key == "sheet_write_by_hand" {
+                "en"
+            } else {
+                l
+            };
+            tr_in(l, key, args)
+        };
+        let html = render_in(&info(None, false), "sr", &untranslated);
+        assert!(html.contains("<span class=\"hint\">(write it by hand):</span>"));
+        // The passphrase is printed: nothing to write by hand.
+        let html = render_in(&info(Some("maple orbit"), false), "sr", &tr_in);
+        assert!(!html.contains("class=\"hint\""));
+    }
+
+    #[test]
     fn english_sheet_says_everything_once() {
         let html = sheet(None);
         assert!(!html.contains("class=\"en\""));
@@ -308,13 +339,28 @@ mod tests {
 
     #[test]
     fn translations_stay_escaped() {
-        let evil =
-            |lang: &str, key: &str, _: &[(&str, &str)]| format!("<script>{lang} {key}</script>");
+        let evil = |lang: &str, key: &str, _: &[(&str, &str)]| {
+            format!("<script>\"{lang}\" & {key}</script>")
+        };
         let html = render_in(&info(None, true), "xx", &evil);
         assert!(!html.contains("<script>"));
-        assert!(html.contains(
-            "&lt;script&gt;xx sheet_warning&lt;/script&gt;<span class=\"en\" lang=\"en\">&lt;script&gt;en sheet_warning&lt;/script&gt;</span>"
-        ));
+        let escaped = |lang: &str, key: &str| {
+            format!("&lt;script&gt;&quot;{lang}&quot; &amp; {key}&lt;/script&gt;")
+        };
+        for key in [
+            "sheet_warning",
+            "sheet_write_by_hand",
+            "recovery_passphrase",
+            "sheet_getting_files_back",
+            "sheet_step_plug_in",
+        ] {
+            let line = format!(
+                "{}<span class=\"en\" lang=\"en\">{}</span>",
+                escaped("xx", key),
+                escaped("en", key)
+            );
+            assert!(html.contains(&line), "missing: {line}");
+        }
     }
 
     /// Writes the real sheet in a few variants to target/sheet-preview/ for the UI gallery,

@@ -1,10 +1,12 @@
-use crate::config::{BackupOptions, BackupSource};
+use crate::config::{BackupOptions, BackupSource, TrustedDrive};
 use crate::i18n::{t, tr};
 use crate::logging::Redact;
 use crate::notifications;
 use crate::restic::{Restic, SnapshotInfo};
 use crate::retention::RetentionPolicy;
-use crate::state::{codes, BackupProgress, RunPhase, RunResult, RunStatus, SharedState};
+use crate::state::{
+    codes, AgentRuntimeState, BackupProgress, RunPhase, RunResult, RunStatus, SharedState,
+};
 use crate::verify::{deep_verify, quick_verify};
 use anyhow::Context;
 use directories::BaseDirs;
@@ -394,6 +396,7 @@ pub async fn run_backup(
             files_processed: summary.files_processed,
             drive_almost_full: false,
             code: code.map(str::to_string),
+            extra: Default::default(),
         })
     }
     .await;
@@ -419,15 +422,11 @@ pub async fn run_backup(
             }
             notifications::notify_backup_finished(&drive_label, &result.status, result.interrupted);
             let mut guard = state.write().await;
-            // The first backup of a new backup: check that its files come back.
+            // The first backup made on this computer: check that its files come back.
             let test_restore = result.status != RunStatus::Failed
                 && !result.interrupted
                 && result.snapshot_id.is_some()
-                && guard
-                    .config
-                    .trusted_drives
-                    .get(&drive_id)
-                    .is_some_and(|d| d.last_backup_epoch.is_none());
+                && first_backup_here(guard.config.trusted_drives.get(&drive_id));
             if test_restore {
                 // Registered with the result, so the app never sees the backup done but no check.
                 guard
@@ -489,22 +488,14 @@ pub async fn run_backup(
                 files_processed: None,
                 drive_almost_full: false,
                 code: Some(code.to_string()),
+                extra: Default::default(),
             };
             notifications::notify_backup_finished(
                 &drive_label,
                 &RunStatus::Failed,
                 result.interrupted,
             );
-            let mut guard = state.write().await;
-            // A run of a backup not set up here has nothing to keep, so nothing is written.
-            if guard.config.update_last_run(&result) {
-                if let Err(save) = guard.config.save() {
-                    warn!("saving the last run failed: {}", Redact::new(save));
-                }
-            }
-            // A real problem wins over a Stop that came too late to cause it.
-            guard.stopped_backups.remove(&drive_id);
-            guard.record_run(result);
+            record_failure(&mut *state.write().await, &drive_id, result);
             Err(err)
         }
     }
@@ -550,6 +541,10 @@ fn stopped_by_cancel(err: &anyhow::Error) -> bool {
 
 /// If the user stopped this backup (POST /v1/backup/cancel), its card goes back to how it was
 /// before the run (`previous`). False if they didn't.
+///
+/// If the stopped run was the latest of all, the latest becomes `previous`; for a first run, the
+/// most recent run of another backup: latest `finished_epoch`, or `started_epoch` for a run that
+/// hasn't finished.
 async fn undo_stopped(state: &SharedState, drive_id: &str, previous: Option<RunResult>) -> bool {
     let mut guard = state.write().await;
     if !guard.stopped_backups.contains_key(drive_id) {
@@ -560,9 +555,29 @@ async fn undo_stopped(state: &SharedState, drive_id: &str, previous: Option<RunR
         None => guard.last_runs.remove(drive_id),
     };
     if guard.last_run.as_ref().and_then(|r| r.drive_id.as_deref()) == Some(drive_id) {
-        guard.last_run = previous;
+        let latest = previous.or_else(|| {
+            guard
+                .last_runs
+                .values()
+                .max_by_key(|r| r.finished_epoch.unwrap_or(r.started_epoch))
+                .cloned()
+        });
+        guard.last_run = latest;
     }
     true
+}
+
+/// Keeps a failed run as its backup's last result.
+fn record_failure(state: &mut AgentRuntimeState, drive_id: &str, result: RunResult) {
+    // A run of a backup not set up here has nothing to keep, so nothing is written.
+    if state.config.update_last_run(&result) {
+        if let Err(save) = state.config.save() {
+            warn!("saving the last run failed: {}", Redact::new(save));
+        }
+    }
+    // A real problem wins over a Stop that came too late to cause it.
+    state.stopped_backups.remove(drive_id);
+    state.record_run(result);
 }
 
 /// A mass change: more than this share (percent) of the previous backup's files...
@@ -578,6 +593,12 @@ fn mass_change(previous: Option<u64>, changed: u64, now: u64) -> bool {
     };
     let many = |n: u64| n >= MASS_CHANGE_MIN_FILES && n * 100 > previous * MASS_CHANGE_PERCENT;
     many(changed) || many(previous.saturating_sub(now))
+}
+
+/// No backup was made to it from this computer yet, so the next one gets the restore check. A
+/// backup continued from the drive already has a last-backup time, but no snapshot of ours.
+fn first_backup_here(drive: Option<&TrustedDrive>) -> bool {
+    drive.is_some_and(|d| d.last_backup_snapshot_id.is_none())
 }
 
 /// Records this run's file count and sets the hold on a mass change. True if it set the hold now.
@@ -934,6 +955,7 @@ async fn set_phase(
         files_processed: None,
         drive_almost_full: false,
         code: None,
+        extra: Default::default(),
     });
 }
 
@@ -959,6 +981,28 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn continued_backup_still_gets_its_first_restore_check() {
+        let mut config: crate::config::AgentConfig = Default::default();
+        // As setup stores a backup continued from the drive: when it was last backed up, no ID.
+        let continued: TrustedDrive = serde_json::from_value(serde_json::json!({
+            "drive_id": "d", "label": "Firma", "repository_path": "repo",
+            "repository_id": null, "last_seen_epoch": null,
+            "last_backup_epoch": 1_796_000_000u64,
+        }))
+        .unwrap();
+        config.trusted_drives.insert("d".into(), continued);
+        assert!(first_backup_here(config.trusted_drives.get("d")));
+        // A run that made no backup here leaves the check for the next one.
+        config.update_last_backup("d", 1_796_000_100, None);
+        assert!(first_backup_here(config.trusted_drives.get("d")));
+        config.update_last_backup("d", 1_796_000_200, Some("ab12".into()));
+        assert!(!first_backup_here(config.trusted_drives.get("d")));
+        config.update_last_backup("d", 1_796_000_300, None);
+        assert!(!first_backup_here(config.trusted_drives.get("d")));
+        assert!(!first_backup_here(None));
+    }
 
     #[test]
     fn missing_folders_are_named_not_backed_up() {
@@ -1032,6 +1076,11 @@ mod tests {
             std::fs::set_permissions(root.join("locked"), std::fs::Permissions::from_mode(0o000))
                 .unwrap();
         }
+        // Root (a container, say) reads a 0o000 folder anyway; its file then counts.
+        let (extra_bytes, extra_files) = match std::fs::read_dir(root.join("locked")) {
+            Ok(_) => (7, 1),
+            Err(_) => (0, 0),
+        };
         let size = measure_folder(&root, None);
         let past = measure_folder(&root, Some(std::time::Instant::now()));
         let count = count_files(&root);
@@ -1046,13 +1095,13 @@ mod tests {
         assert_eq!(
             size.unwrap(),
             FolderSize {
-                bytes: 3210,
-                files: 3,
+                bytes: 3210 + extra_bytes,
+                files: 3 + extra_files,
                 complete: true
             }
         );
         assert!(!past.unwrap().complete);
-        assert_eq!(count.unwrap(), 3);
+        assert_eq!(count.unwrap(), 3 + extra_files);
         assert!(missing.is_err());
     }
 
@@ -1214,6 +1263,7 @@ mod tests {
             drive_almost_full: false,
             drive_id: Some("x".into()),
             code: None,
+            extra: Default::default(),
         })
         .unwrap();
         v.as_object_mut().unwrap().remove("drive_id");
@@ -1242,6 +1292,7 @@ mod tests {
             files_processed: None,
             drive_almost_full: false,
             code: code.map(str::to_string),
+            extra: Default::default(),
         }
     }
 
@@ -1302,6 +1353,24 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_real_failure_clears_only_that_drives_stop() {
+        let state = new_state();
+        let mut guard = state.write().await;
+        guard.stopped_backups.insert("a".into(), 1);
+        guard.stopped_backups.insert("b".into(), 1);
+        record_failure(
+            &mut guard,
+            "a",
+            finished("a", RunStatus::Failed, Some(codes::DRIVE_FULL)),
+        );
+        assert_eq!(guard.stopped_backups.keys().collect::<Vec<_>>(), ["b"]);
+        assert_eq!(guard.last_runs["a"].status, RunStatus::Failed);
+        // A drive that was never stopped leaves the others' stops alone.
+        record_failure(&mut guard, "c", finished("c", RunStatus::Failed, None));
+        assert_eq!(guard.stopped_backups.keys().collect::<Vec<_>>(), ["b"]);
+    }
+
+    #[tokio::test]
     async fn cancel_stops_only_that_backup() {
         let state = new_state();
         let (a, b) = (CancellationToken::new(), CancellationToken::new());
@@ -1349,5 +1418,82 @@ mod tests {
         );
         drop(guard);
         assert!(!undo_stopped(&state, "b", None).await, "b wasn't stopped");
+    }
+
+    #[tokio::test]
+    async fn stopped_latest_run_hands_latest_to_the_most_recent_other() {
+        let run = |drive: &str, started: u64, ended: Option<u64>| {
+            let mut r = finished(drive, RunStatus::Success, None);
+            r.started_epoch = started;
+            r.finished_epoch = ended;
+            r
+        };
+        async fn latest(state: &SharedState) -> Option<String> {
+            let guard = state.read().await;
+            guard.last_run.as_ref().and_then(|r| r.drive_id.clone())
+        }
+        // b finished at 20; c started at 10 and finished at 30; a's first run is the latest.
+        let state = new_state();
+        {
+            let mut guard = state.write().await;
+            guard.record_run(run("b", 5, Some(20)));
+            guard.record_run(run("c", 10, Some(30)));
+            guard.record_run(run("a", 40, None));
+            guard.stopped_backups.insert("a".into(), 41);
+        }
+        assert!(undo_stopped(&state, "a", None).await);
+        assert_eq!(latest(&state).await.as_deref(), Some("c"));
+        assert!(!state.read().await.last_runs.contains_key("a"));
+
+        // A run still going counts from its start: b started at 35, after c finished.
+        let state = new_state();
+        {
+            let mut guard = state.write().await;
+            guard.record_run(run("c", 10, Some(30)));
+            guard.record_run(run("b", 35, None));
+            guard.record_run(run("a", 40, None));
+            guard.stopped_backups.insert("a".into(), 41);
+        }
+        assert!(undo_stopped(&state, "a", None).await);
+        assert_eq!(latest(&state).await.as_deref(), Some("b"));
+
+        // With a run before, that run is the latest again, even if another backup's is newer.
+        let state = new_state();
+        {
+            let mut guard = state.write().await;
+            guard.record_run(run("c", 10, Some(30)));
+            guard.record_run(run("a", 40, None));
+            guard.stopped_backups.insert("a".into(), 41);
+        }
+        assert!(undo_stopped(&state, "a", Some(run("a", 1, Some(2)))).await);
+        let guard = state.read().await;
+        let last = guard.last_run.as_ref().unwrap();
+        assert_eq!(
+            (last.drive_id.as_deref(), last.started_epoch),
+            (Some("a"), 1)
+        );
+        drop(guard);
+
+        // No other backup has a run: no latest run.
+        let state = new_state();
+        {
+            let mut guard = state.write().await;
+            guard.record_run(run("a", 40, None));
+            guard.stopped_backups.insert("a".into(), 41);
+        }
+        assert!(undo_stopped(&state, "a", None).await);
+        assert_eq!(latest(&state).await, None);
+
+        // The latest run is another backup's: it stays, even if an older one exists.
+        let state = new_state();
+        {
+            let mut guard = state.write().await;
+            guard.record_run(run("c", 10, Some(30)));
+            guard.record_run(run("a", 40, None));
+            guard.record_run(run("b", 5, Some(20)));
+            guard.stopped_backups.insert("a".into(), 41);
+        }
+        assert!(undo_stopped(&state, "a", None).await);
+        assert_eq!(latest(&state).await.as_deref(), Some("b"));
     }
 }

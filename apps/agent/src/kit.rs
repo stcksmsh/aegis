@@ -9,7 +9,7 @@ use std::fs;
 use std::path::Path;
 
 /// Bump when the scripts or README change, so drives get the new version.
-pub const KIT_VERSION: u32 = 2;
+pub const KIT_VERSION: u32 = 3;
 pub const KIT_DIR: &str = "AEGIS-RESTORE";
 
 /// (file name, content, Windows line endings)
@@ -48,6 +48,11 @@ struct KitInfo {
 /// archives + SHA256SUMS bundled with the app (None when running without them, e.g. dev builds).
 /// Returns true if anything was written.
 pub fn refresh(root: &Path, assets: Option<&Path>) -> anyhow::Result<bool> {
+    refresh_with_readme(root, assets, &crate::i18n::t("kit_readme"))
+}
+
+/// `refresh`, with `readme` the file name of the README in the app's language.
+fn refresh_with_readme(root: &Path, assets: Option<&Path>, readme: &str) -> anyhow::Result<bool> {
     let dir = root.join(KIT_DIR);
     let info_path = dir.join("kit.json");
     let installed = fs::read_to_string(&info_path)
@@ -63,7 +68,6 @@ pub fn refresh(root: &Path, assets: Option<&Path>) -> anyhow::Result<bool> {
     let sums_differ = assets.is_some_and(|a| {
         fs::read(a.join("SHA256SUMS")).ok() != fs::read(dir.join("restic").join("SHA256SUMS")).ok()
     });
-    let readme = crate::i18n::t("kit_readme");
     let local = LOCAL_READMES.iter().find(|(name, _)| *name == readme);
     if installed
         .as_ref()
@@ -77,11 +81,15 @@ pub fn refresh(root: &Path, assets: Option<&Path>) -> anyhow::Result<bool> {
     fs::create_dir_all(&dir).context("create kit dir")?;
     let local = local.map(|(name, content)| (*name, *content, true));
     for (name, content, crlf) in TEXT_FILES.iter().copied().chain(local) {
-        let text = if crlf {
+        let mut text = if crlf {
             content.replace('\n', "\r\n")
         } else {
             content.to_string()
         };
+        // Old Windows Notepad reads a file without a BOM as ANSI and garbles č, ž, š.
+        if local.is_some_and(|(n, ..)| n == name) && !text.starts_with('\u{feff}') {
+            text.insert(0, '\u{feff}');
+        }
         write_atomic(&dir.join(name), text.as_bytes())?;
         #[cfg(unix)]
         if name.ends_with(".sh") || name.ends_with(".command") {
@@ -192,6 +200,30 @@ mod tests {
         assert!(refresh(&base, None).unwrap());
         let written = fs::read_to_string(kit.join("README.txt")).unwrap();
         assert!(written.ends_with("Made with Aegis - free at kostavukicevic.com/aegis\r\n"));
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn serbian_readme_has_one_bom_and_reaches_version_2_kits() {
+        let base = std::env::temp_dir().join(format!("aegis-kit-bom-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let kit = base.join(KIT_DIR);
+        fs::create_dir_all(&kit).unwrap();
+        // A drive with today's kit: Serbian README without the BOM.
+        fs::write(kit.join("kit.json"), r#"{"kit_version": 2}"#).unwrap();
+        fs::write(kit.join("PROCITAJ.txt"), "stari tekst").unwrap();
+        assert!(refresh_with_readme(&base, None, "PROCITAJ.txt").unwrap());
+
+        let (_, procitaj) = LOCAL_READMES[0];
+        let written = fs::read(kit.join("PROCITAJ.txt")).unwrap();
+        let text = written
+            .strip_prefix(b"\xEF\xBB\xBF")
+            .expect("starts with a BOM");
+        assert!(!text.starts_with(b"\xEF\xBB\xBF"), "BOM written twice");
+        assert_eq!(text, procitaj.replace('\n', "\r\n").as_bytes());
+        // English README stays plain ASCII for old Notepad.
+        assert!(fs::read(kit.join("README.txt")).unwrap().is_ascii());
+        assert!(!refresh_with_readme(&base, None, "PROCITAJ.txt").unwrap());
         let _ = fs::remove_dir_all(&base);
     }
 }

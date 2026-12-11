@@ -16,7 +16,7 @@ Go to the [latest release](https://github.com/stcksmsh/aegis/releases/latest) an
 
 Not sure which Mac you have? Apple menu → **About This Mac**. "Chip: Apple M…" = Apple chip. "Processor: Intel" = Intel.
 
-On Windows, Aegis is also in the Microsoft Store as **Aegis Backup**. Installed from the Store, it updates through the Store.
+<!-- Restore at Microsoft Store launch: On Windows, Aegis is also in the Microsoft Store as **Aegis Backup**. Installed from the Store, it updates through the Store. -->
 
 ### First-launch warning
 
@@ -102,7 +102,7 @@ Picking another time under **When** clears what you ticked.
 
 ### On a new or reinstalled computer
 
-Install Aegis, plug in the drive, choose **Add backup**, pick the drive and type your **original passphrase**. Aegis finds the backup that this passphrase opens. Then use **Restore**.
+Install Aegis and plug in the drive. Aegis says **This drive already has N backups**: choose **Get files back** to only restore, or **Continue a backup here** to keep backing up on this computer, and type your **original passphrase**. Aegis finds the backup that this passphrase opens. See [section 6](#6-moving-backups-to-another-computer) for both.
 
 ### Several backups on one drive
 
@@ -124,7 +124,7 @@ After each backup, Aegis keeps a folder called **AEGIS-RESTORE** on the drive up
 
 Your files go into a new folder on the Desktop called "Aegis restore" followed by the date. Nothing on the computer is overwritten.
 
-**Save drive details** in a card's **⋯** menu also saves a short note about where your backup is on the drive, to keep with your papers. It contains no passphrase.
+**Save drive details…** in a card's **⋯** menu also saves a short note about where your backup is on the drive, to keep with your papers. It contains no passphrase.
 
 Aegis stores backups in the open [restic](https://restic.net) format, so a technical helper can also restore them with your passphrase.
 
@@ -132,7 +132,7 @@ Aegis stores backups in the open [restic](https://restic.net) format, so a techn
 
 A backup belongs to the data, not to a computer. To let another computer take over (for example, you set it up on your laptop and the office PC should continue):
 
-1. On the new computer: install Aegis and plug in the drive. If this computer doesn't back up to the drive yet, Aegis says **This drive already has N backups**, made on another computer; nothing on the drive changes until you choose. Choose **Continue a backup here** and type the backup's passphrase. If that backup is one this computer already uses, its folders stay as they are. (**Start a new backup** instead sets up a separate backup on the drive with its own passphrase. **Not now** asks again the next time you plug in the drive; you can also choose **Add backup**, pick the drive and type the passphrase.)
+1. On the new computer: install Aegis and plug in the drive. If this computer doesn't back up to the drive yet, Aegis says **This drive already has N backups**, made on another computer; nothing on the drive changes until you choose. Choose **Continue a backup here** and type the backup's passphrase. If that backup is one this computer already uses, its folders stay as they are. If this computer made that backup before (for example, after Aegis's settings were reset), Aegis keeps when it last backed up and the folders it was backing up, leaving out any folder that is no longer on this computer. (**Start a new backup** instead sets up a separate backup on the drive with its own passphrase. **Not now** asks again the next time you plug in the drive; you can also choose **Add backup**, pick the drive and type the passphrase.)
 2. Aegis finds the existing backup and shows which folders the other computer backed up. If the files live in different folders on this computer, click **⋯** on its card under **Your backups** and choose **Folders…**.
 3. Earlier backups stay on the drive and can still be restored. On the Restore page, each backup shows which computer made it. Cleaning up old backups on one computer never deletes the other computer's backups.
 4. On the old computer: click **⋯** on the backup's card under **Your backups** and choose **Forget on this computer**. Aegis stops backing up there and forgets the saved passphrase; the backups on the drive are kept. Delete any copies of the files that should not stay on the old computer. **Forget** also works for a drive that is lost or broken: the drive doesn't need to be plugged in.
@@ -143,7 +143,7 @@ Only need some files from another computer's backup (for example, after that com
 
 ### Passphrase sheet
 
-The last step of setting up a new backup shows the passphrase sheet: the backup's name, the passphrase, the drive and how to get your files back, in the language Aegis is set to. If that isn't English, each heading, the warning and each step also have the English text under them, so whoever finds the sheet can read it. Click **Print…** to print it, or **Save as PDF…** to save it as a file: Aegis suggests your Documents folder and a file name, and says where it saved it. Keep the paper or the file in a safe place, never together with the drive.
+The last step of setting up a new backup shows the passphrase sheet: the backup's name, the passphrase in large letters, the drive, numbered steps for getting your files back, and a QR code that leads to the Aegis help and download page, in the language Aegis is set to. If that isn't English, each heading, the warning and each step also have the English text under them, so whoever finds the sheet can read it. Click **Print…** to print it, or **Save as PDF…** to save it as a file: Aegis suggests your Documents folder and a file name, and says where it saved it. Keep the paper or the file in a safe place, never together with the drive.
 
 ### Recovery passphrase
 
@@ -151,7 +151,7 @@ A recovery passphrase is a second passphrase that also opens a backup, in case t
 
 ### Changing your passphrase
 
-With the drive plugged in, click **⋯** on the backup's card and choose **Change passphrase…**. Type the current passphrase (if this computer remembers it, you only confirm instead). Aegis suggests a new one; you can type your own, the same way as when setting up. Then print or save the new passphrase sheet. A recovery passphrase made on this computer keeps working. If you typed a recovery passphrase from another computer as the current one, that one stops working. Other computers that use the drive ask for the new passphrase the next time.
+With the drive plugged in, click **⋯** on the backup's card and choose **Change passphrase…**. Type the current passphrase (if this computer remembers it, you only confirm instead). Aegis suggests a new one; you can type your own, the same way as when setting up. Then print or save the new passphrase sheet. A recovery passphrase made on this computer keeps working. If you typed a recovery passphrase from another computer as the current one, that one stops working. Other computers that remembered the old passphrase ask for the new one once, the next time the drive is plugged in, and then remember the new one. Unplugging the drive in the middle of a change does no harm: the new passphrase is added before the old one stops working, so the old or the new one always opens the backup.
 
 ## 7. Settings explained
 
@@ -173,7 +173,7 @@ The gear at the top right opens **Settings**. It holds only what is the same for
 | Also install new features | Aegis also installs new versions with new features. |
 | Don't update by itself | Aegis never installs updates by itself. |
 
-Aegis never installs an update while a backup or restore is running.
+Aegis never installs an update while a backup or restore is running. <!-- Restore at Microsoft Store launch: If you installed Aegis from the Microsoft Store, the Store updates it, so **Settings** has no **Updates** choices. -->
 
 At the bottom: the version of Aegis you have, **Having problems? Open log files** (opens the folder with Aegis's logs, to attach when you ask for help), **Report a problem…** (see [section 8](#report-a-problem)), and **Source code**, which opens the page where anyone can read how Aegis works (Aegis is free and open source). **Support Aegis**, next to "free and open source", opens a page where you can give to its development if you like; Aegis never asks anywhere else.
 

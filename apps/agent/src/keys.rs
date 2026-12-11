@@ -54,8 +54,8 @@ pub(crate) fn resolve_passphrase(
 }
 
 /// A passphrase the user typed that just opened a backup goes into the keychain when that
-/// backup remembers its passphrase and none is saved: after a change
-/// on another computer the plug-in backup forgot the old one (usb.rs) and needs the new one.
+/// backup remembers its passphrase and none is saved: after a change on another computer the
+/// first run with the old one forgot it (`forget_if_stale`) and needs the new one.
 /// Never the recovery passphrase made on this computer.
 pub(crate) async fn remember_typed(state: &SharedState, drive_id: &str, typed: Option<String>) {
     let Some(typed) = typed else { return };
@@ -67,6 +67,22 @@ pub(crate) async fn remember_typed(state: &SharedState, drive_id: &str, typed: O
         return;
     };
     remember_typed_with(&restic, &config, drive_id, Path::new(&mount), &typed).await;
+}
+
+/// The saved passphrase stopped opening the backup (changed on another computer): forgotten,
+/// so Aegis asks for the new one once and `remember_typed` saves it. Only a wrong passphrase
+/// that came from the keychain: a typed one says nothing about the saved one, and any other
+/// failure (unplugged, stopped, drive full) keeps it.
+pub(crate) fn forget_if_stale(drive_id: &str, typed: bool, err: &anyhow::Error) {
+    if typed || err.to_string() != crate::restic::WRONG_PASSPHRASE {
+        return;
+    }
+    match keychain::delete_passphrase(drive_id) {
+        Ok(()) => {
+            info!("saved passphrase no longer opens the backup; forgotten drive_id={drive_id}")
+        }
+        Err(_) => warn!("keychain delete failed drive_id={drive_id}"),
+    }
 }
 
 async fn remember_typed_with(
@@ -83,7 +99,7 @@ async fn remember_typed_with(
         return;
     }
     match keychain::get_passphrase(drive_id) {
-        // A saved one is never overwritten; one that stopped working was deleted on plug-in.
+        // A saved one is never overwritten; one that stopped working was forgotten when it failed.
         Ok(Some(_)) => return,
         Ok(None) => {}
         Err(_) => {
@@ -193,6 +209,27 @@ pub(crate) struct RecoveryPassphraseResponse {
     replaced: bool,
 }
 
+/// Names `key_id` as the drive's recovery key and saves the config with `save`. If that fails,
+/// the new key is taken out again: memory keeps naming the earlier one.
+fn name_recovery_key(
+    config: &mut AgentConfig,
+    id: &str,
+    key_id: String,
+    save: impl FnOnce(&AgentConfig) -> anyhow::Result<()>,
+) -> anyhow::Result<()> {
+    let Some(d) = config.trusted_drives.get_mut(id) else {
+        return Ok(());
+    };
+    let before = d.recovery_key_id.replace(key_id);
+    let saved = save(config);
+    if saved.is_err() {
+        if let Some(d) = config.trusted_drives.get_mut(id) {
+            d.recovery_key_id = before;
+        }
+    }
+    saved
+}
+
 /// Makes a recovery passphrase: a second passphrase that opens the backup, checked before it
 /// is returned. Replaces the one made earlier on this computer.
 pub(crate) async fn recovery_passphrase(
@@ -218,18 +255,7 @@ pub(crate) async fn recovery_passphrase(
                 // exists and that the user has seen or is about to see.
                 |key_id| async move {
                     let mut guard = task_state.write().await;
-                    let Some(d) = guard.config.trusted_drives.get_mut(&id) else {
-                        return Ok(());
-                    };
-                    let before = d.recovery_key_id.replace(key_id);
-                    let saved = guard.config.save();
-                    if saved.is_err() {
-                        // The new key is taken out again: memory keeps naming the earlier one.
-                        if let Some(d) = guard.config.trusted_drives.get_mut(&id) {
-                            d.recovery_key_id = before;
-                        }
-                    }
-                    saved
+                    name_recovery_key(&mut guard.config, &id, key_id, AgentConfig::save)
                 },
             )
             .await
@@ -247,10 +273,13 @@ pub(crate) async fn recovery_passphrase(
                 replaced,
             }))
         }
-        Ok(Err(err)) => Err(restic_err(
-            err,
-            &crate::i18n::t("something_went_wrong_please_tr"),
-        )),
+        Ok(Err(err)) => {
+            forget_if_stale(&req.drive_id, typed.is_some(), &err);
+            Err(restic_err(
+                err,
+                &crate::i18n::t("something_went_wrong_please_tr"),
+            ))
+        }
         Err(_) => Err((
             StatusCode::INTERNAL_SERVER_ERROR,
             crate::i18n::t("something_went_wrong_please_tr"),
@@ -294,6 +323,7 @@ pub(crate) async fn change_passphrase(
     if new.contains(['\n', '\r']) {
         return Err((StatusCode::BAD_REQUEST, "invalid_passphrase".to_string()));
     }
+    let typed = req.passphrase.is_some();
     let (drive, repo, current, restic, held) =
         take_for_key_change(&state, &req.drive_id, req.passphrase, Some(&new)).await?;
     let remembered = {
@@ -325,10 +355,13 @@ pub(crate) async fn change_passphrase(
             info!("passphrase changed: drive_id={}", req.drive_id);
             Ok(Json(ChangePassphraseResponse { recovery_kept }))
         }
-        Ok(Err(err)) => Err(restic_err(
-            err,
-            &crate::i18n::t("something_went_wrong_please_tr"),
-        )),
+        Ok(Err(err)) => {
+            forget_if_stale(&req.drive_id, typed, &err);
+            Err(restic_err(
+                err,
+                &crate::i18n::t("something_went_wrong_please_tr"),
+            ))
+        }
         Err(_) => Err((
             StatusCode::INTERNAL_SERVER_ERROR,
             crate::i18n::t("something_went_wrong_please_tr"),
@@ -351,6 +384,20 @@ mod tests {
             config.trusted_drives.insert(id.to_string(), drive);
         }
         config
+    }
+
+    #[test]
+    fn recovery_key_rolls_back_when_the_config_cannot_be_saved() {
+        let mut config = two_backups();
+        config.trusted_drives.get_mut("d1").unwrap().recovery_key_id = Some("old".into());
+        let key = |c: &crate::config::AgentConfig| c.trusted_drives["d1"].recovery_key_id.clone();
+        let failed = name_recovery_key(&mut config, "d1", "new".into(), |_| {
+            Err(anyhow::anyhow!("disk full"))
+        });
+        assert!(failed.is_err());
+        assert_eq!(key(&config).as_deref(), Some("old"));
+        name_recovery_key(&mut config, "d1", "new".into(), |_| Ok(())).unwrap();
+        assert_eq!(key(&config).as_deref(), Some("new"));
     }
 
     #[tokio::test]
@@ -408,6 +455,33 @@ mod tests {
         state.write().await.update_hold = true;
         assert_eq!(code(change("d1", "new words here").await), updating());
         assert_eq!(code(recovery("d1").await), updating());
+    }
+
+    #[test]
+    fn only_a_saved_passphrase_that_no_longer_opens_the_backup_is_forgotten() {
+        let id = "kc-stale";
+        let saved = || keychain::get_passphrase(id).unwrap();
+        let wrong = anyhow::anyhow!(crate::restic::WRONG_PASSPHRASE);
+        keychain::store_passphrase(id, "old everyday").unwrap();
+
+        // A typed passphrase that is wrong says nothing about the saved one.
+        forget_if_stale(id, true, &wrong);
+        assert_eq!(saved().as_deref(), Some("old everyday"));
+
+        // The saved one failing for any other reason (unplugged, stopped, drive full): kept.
+        for other in [
+            crate::restic::BACKUP_CANCELLED,
+            crate::restic::DRIVE_FULL,
+            crate::restic::DRIVE_READ_ONLY,
+            "restic not found in PATH",
+        ] {
+            forget_if_stale(id, false, &anyhow::anyhow!(other));
+            assert_eq!(saved().as_deref(), Some("old everyday"), "{other}");
+        }
+
+        // The saved one no longer opens the backup: forgotten, so it is asked for again.
+        forget_if_stale(id, false, &wrong);
+        assert_eq!(saved(), None);
     }
 
     #[tokio::test]

@@ -91,11 +91,28 @@ function stopButton(d, status) {
 
 // Cards are rebuilt on every change, so their own text isn't reliably read out: a problem goes
 // to one alert region that stays on the page, once per problem ("" = this backup has none).
+// Problems that appear together are read together, one line each. The region is emptied first
+// and filled a moment later, so screen readers see a change even when a problem that went away
+// comes back with the same words.
 const announcedProblems = {};
+const toAnnounce = new Map(); // drive_id -> "Backup: problem", until the region is filled
+let announceTimer = null;
 function announceProblem(d, name, sentence) {
   if (announcedProblems[d.drive_id] === sentence) return;
   announcedProblems[d.drive_id] = sentence;
-  if (sentence) document.getElementById("problem-announce").textContent = `${name}: ${sentence}`;
+  if (!sentence) {
+    toAnnounce.delete(d.drive_id); // gone before it was read: don't read it
+    return;
+  }
+  toAnnounce.set(d.drive_id, `${name}: ${sentence}`);
+  if (announceTimer) return;
+  const region = document.getElementById("problem-announce");
+  region.textContent = "";
+  announceTimer = setTimeout(() => {
+    announceTimer = null;
+    region.replaceChildren(...[...toAnnounce.values()].map((line) => el("p", "", line)));
+    toAnnounce.clear();
+  }, 100);
 }
 
 // A stopped backup isn't a problem: the card is as before, with a short note.

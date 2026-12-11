@@ -26,8 +26,11 @@
 - Settings and the user guide say that your backups on the drive stay safe if you remove Aegis, and the guide explains how to remove Aegis and its settings.
 - A quiet **Support Aegis** link at the bottom of Settings opens the page where you can support Aegis's development. The instructions on the drive (README.txt) end with where Aegis comes from.
 - Continuing a backup this computer made before (for example after its settings were reset) keeps this computer's last backup time (instead of "Never") and the folders it was backing up, leaving out folders that are gone. Its first backup here still checks that files come back.
-- On Windows, Aegis is also in the Microsoft Store as **Aegis Backup**. Installed from the Store, it updates through the Store, so its Settings have no update choices.
 - The Serbian instructions on the drive (PROCITAJ.txt) now show č, ć, š and ž correctly in Notepad on older Windows. Drives get the fixed file at their next backup.
+
+<!-- Restore at Microsoft Store launch:
+- On Windows, Aegis is also in the Microsoft Store as **Aegis Backup**. Installed from the Store, it updates through the Store, so its Settings have no update choices.
+-->
 
 ## 1.0.1 (2026-12-06)
 

@@ -7,7 +7,7 @@ use crate::drive::{
     write_marker, DriveMarker,
 };
 use crate::keychain;
-use crate::keys::{remember_typed, resolve_passphrase};
+use crate::keys::{forget_if_stale, remember_typed, resolve_passphrase};
 use crate::logging::Redact;
 use crate::recovery::export_recovery_kit;
 use crate::restic::Restic;
@@ -1568,7 +1568,10 @@ async fn start_backup(
         }
         match result {
             Ok(_) => remember_typed(&state_clone, &drive_id, typed).await,
-            Err(err) => error!("Manual backup failed: {}", Redact::new(err)),
+            Err(err) => {
+                forget_if_stale(&drive_id, typed.is_some(), &err);
+                error!("Manual backup failed: {}", Redact::new(err));
+            }
         }
     });
 
@@ -1632,10 +1635,11 @@ async fn test_restore(
             ));
         }
         Ok(Err(err)) => {
+            forget_if_stale(&req.drive_id, typed.is_some(), &err);
             return Err(restic_err(
                 err,
                 &crate::i18n::t("could_not_read_backups_from_th"),
-            ))
+            ));
         }
         Err(_) => {
             return Err((
@@ -1723,10 +1727,11 @@ async fn check_thoroughly(
         Ok(Ok(Some(false))) => "problem",
         Ok(Ok(None)) => "stopped",
         Ok(Err(err)) => {
+            forget_if_stale(&req.drive_id, typed.is_some(), &err);
             return Err(restic_err(
                 err,
                 &crate::i18n::t("could_not_read_backups_from_th"),
-            ))
+            ));
         }
         Err(_) => {
             return Err((
@@ -1771,7 +1776,10 @@ async fn list_snapshots(
     let snapshots = restic
         .snapshots(&repo_path, &passphrase)
         .await
-        .map_err(|e| restic_err(e, &crate::i18n::t("could_not_read_backups_from_th")))?;
+        .map_err(|e| {
+            forget_if_stale(&req.drive_id, typed.is_some(), &e);
+            restic_err(e, &crate::i18n::t("could_not_read_backups_from_th"))
+        })?;
     remember_typed(&state, &req.drive_id, typed).await;
     Ok(Json(SnapshotsResponse { snapshots }))
 }
@@ -1815,7 +1823,10 @@ async fn snapshot_stats(
                 total_file_count: files.len() as u64,
             })
     }
-    .map_err(|e| restic_err(e, &crate::i18n::t("could_not_read_backup_details")))?;
+    .map_err(|e| {
+        forget_if_stale(&req.drive_id, typed.is_some(), &e);
+        restic_err(e, &crate::i18n::t("could_not_read_backup_details"))
+    })?;
 
     remember_typed(&state, &req.drive_id, typed).await;
     Ok(Json(SnapshotStatsResponse {
@@ -1857,7 +1868,10 @@ async fn browse_snapshot(
             let snapshots = restic
                 .snapshots(&repo_path, &passphrase)
                 .await
-                .map_err(|e| restic_err(e, &crate::i18n::t("could_not_read_backups_from_th")))?;
+                .map_err(|e| {
+                    forget_if_stale(&req.drive_id, typed.is_some(), &e);
+                    restic_err(e, &crate::i18n::t("could_not_read_backups_from_th"))
+                })?;
             let snapshot_paths = snapshots
                 .into_iter()
                 .find(|s| s.id == req.snapshot_id || s.id.starts_with(&req.snapshot_id))
@@ -1870,7 +1884,10 @@ async fn browse_snapshot(
     let entries = restic
         .ls_dir(&repo_path, &passphrase, &req.snapshot_id, &dir)
         .await
-        .map_err(|e| restic_err(e, &crate::i18n::t("could_not_read_the_contents_of")))?;
+        .map_err(|e| {
+            forget_if_stale(&req.drive_id, typed.is_some(), &e);
+            restic_err(e, &crate::i18n::t("could_not_read_the_contents_of"))
+        })?;
 
     remember_typed(&state, &req.drive_id, typed).await;
     Ok(Json(BrowseResponse { entries }))
@@ -1989,6 +2006,7 @@ async fn restore_snapshot(
                     crate::i18n::t("restore_stopped_files_restored"),
                 );
             }
+            forget_if_stale(&req.drive_id, typed.is_some(), &e);
             restic_err(e, &crate::i18n::t("restore_failed_check_that_the"))
         });
     {
@@ -2381,6 +2399,78 @@ mod tests {
         );
         super::keep_passphrase(id, "first words", false);
         assert_eq!(keychain::get_passphrase(id).unwrap(), None);
+    }
+
+    #[tokio::test]
+    async fn a_saved_passphrase_changed_elsewhere_is_asked_for_once_then_saved_again() {
+        use super::*;
+        let binary = std::fs::read_dir(
+            FsPath::new(env!("CARGO_MANIFEST_DIR")).join("../ui/src-tauri/binaries"),
+        )
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .find(|p| {
+            p.file_name()
+                .is_some_and(|n| n.to_string_lossy().starts_with("aegis-restic-"))
+        });
+        let (Some(restic), Some(binary)) = (Restic::for_test("laptop"), binary) else {
+            eprintln!("skipping: no restic binary (run scripts/fetch-restic.sh)");
+            return;
+        };
+        let mount = std::env::temp_dir().join(format!("aegis-ipc-stale-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&mount);
+        let id = "stale-saved";
+        let mut config = AgentConfig::default();
+        config.restic_path = Some(binary.to_string_lossy().into_owned());
+        let drive: TrustedDrive = serde_json::from_value(serde_json::json!({
+            "drive_id": id, "label": id, "repository_path": "repo",
+            "repository_id": null, "last_seen_epoch": null
+        }))
+        .unwrap();
+        config.trusted_drives.insert(id.into(), drive);
+        let state: SharedState = std::sync::Arc::new(tokio::sync::RwLock::new(
+            crate::state::AgentRuntimeState::new(config, None),
+        ));
+        {
+            let mut g = state.write().await;
+            g.drive_status.connected = true;
+            g.drive_status.trusted = true;
+            g.drive_status.instance_ids = vec![id.into()];
+            g.drive_status.mount_path = Some(mount.to_string_lossy().into());
+        }
+        let repo = mount.join("repo");
+        restic.init_repo(&repo, "old everyday").await.unwrap();
+        keychain::store_passphrase(id, "old everyday").unwrap();
+        // Changed on another computer.
+        restic
+            .change_passphrase(&repo, "old everyday", "new everyday", None, || Ok(()))
+            .await
+            .unwrap();
+        let list = |typed: Option<&str>| {
+            list_snapshots(
+                State(state.clone()),
+                Json(SnapshotsRequest {
+                    drive_id: id.into(),
+                    passphrase: typed.map(String::from),
+                }),
+            )
+        };
+        let saved = || keychain::get_passphrase(id).unwrap();
+        let wrong = (StatusCode::BAD_REQUEST, crate::i18n::t("wrong_passphrase"));
+
+        // A wrong typed one leaves the saved one alone.
+        assert_eq!(list(Some("typo everyday")).await.unwrap_err(), wrong);
+        assert_eq!(saved().as_deref(), Some("old everyday"));
+        // The saved one fails: forgotten, so the app asks for the new one.
+        assert_eq!(list(None).await.unwrap_err(), wrong);
+        assert_eq!(saved(), None);
+        // Typed once, it opens the backup and is saved: not asked again.
+        assert!(list(Some("new everyday")).await.is_ok());
+        assert_eq!(saved().as_deref(), Some("new everyday"));
+        assert!(list(None).await.is_ok());
+        let _ = std::fs::remove_dir_all(&mount);
     }
 
     #[tokio::test]

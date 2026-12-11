@@ -565,13 +565,9 @@ async fn start_backup_if_eligible(state: &SharedState, drive_id: &str, mount_pat
             guard.running_cancel_tokens.remove(&drive_id);
         }
         if let Err(err) = result {
-            // The remembered passphrase no longer opens the backup (changed on another
-            // computer): forget it, so Aegis asks for it instead of failing at every plug-in.
-            if err.to_string() == crate::restic::WRONG_PASSPHRASE {
-                if let Err(e) = keychain::delete_passphrase(&drive_id) {
-                    warn!("Keychain delete failed: {}", Redact::new(e));
-                }
-            }
+            // Ran with the saved passphrase: one that stopped working is forgotten, so Aegis
+            // asks for it instead of failing at every plug-in.
+            crate::keys::forget_if_stale(&drive_id, false, &err);
             error!("Auto backup failed: {}", Redact::new(err));
         }
     });

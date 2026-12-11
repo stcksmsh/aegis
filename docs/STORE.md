@@ -1,6 +1,6 @@
 # Microsoft Store package (maintainers)
 
-Aegis is also published in the Microsoft Store as **Aegis Backup**. The Store build is the normal
+Aegis will also be in the Microsoft Store as **Aegis Backup** (the listing isn't live yet). The Store build is the normal
 Windows app built with the cargo feature `store`, packed as an MSIX:
 
 - no built-in updater, and no Updates section in Settings: the Store updates the app;

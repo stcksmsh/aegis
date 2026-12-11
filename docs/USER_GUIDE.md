@@ -16,7 +16,7 @@ Go to the [latest release](https://github.com/stcksmsh/aegis/releases/latest) an
 
 Not sure which Mac you have? Apple menu → **About This Mac**. "Chip: Apple M…" = Apple chip. "Processor: Intel" = Intel.
 
-On Windows, Aegis is also in the Microsoft Store as **Aegis Backup**. Installed from the Store, it updates through the Store.
+<!-- Restore at Microsoft Store launch: On Windows, Aegis is also in the Microsoft Store as **Aegis Backup**. Installed from the Store, it updates through the Store. -->
 
 ### First-launch warning
 
@@ -173,7 +173,7 @@ The gear at the top right opens **Settings**. It holds only what is the same for
 | Also install new features | Aegis also installs new versions with new features. |
 | Don't update by itself | Aegis never installs updates by itself. |
 
-Aegis never installs an update while a backup or restore is running. If you installed Aegis from the Microsoft Store, the Store updates it, so **Settings** has no **Updates** choices.
+Aegis never installs an update while a backup or restore is running. <!-- Restore at Microsoft Store launch: If you installed Aegis from the Microsoft Store, the Store updates it, so **Settings** has no **Updates** choices. -->
 
 At the bottom: the version of Aegis you have, **Having problems? Open log files** (opens the folder with Aegis's logs, to attach when you ask for help), **Report a problem…** (see [section 8](#report-a-problem)), and **Source code**, which opens the page where anyone can read how Aegis works (Aegis is free and open source). **Support Aegis**, next to "free and open source", opens a page where you can give to its development if you like; Aegis never asks anywhere else.
 

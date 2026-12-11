@@ -388,10 +388,10 @@ mod tests {
     #[test]
     fn mostly_empty_files_are_not_offered() {
         // Also what `POST /v1/config` accepts for `language`; anything else is not saved.
-        for code in ["es", "et", "fr", "xx", "../en", ""] {
+        for code in ["fr", "xx", "../en", ""] {
             assert!(!is_offered(code), "{code} is offered");
         }
-        assert_eq!(from_locale("es_ES.UTF-8"), "en");
+        assert_eq!(from_locale("fr_FR.UTF-8"), "en");
         assert_eq!(languages()[0], ("en", "English"));
     }
 

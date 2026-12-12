@@ -40,11 +40,10 @@ pub(super) struct UpdateDriveRequest {
 }
 
 #[derive(Debug, Deserialize)]
+/// A `label` sent by the UI is ignored (unknown fields are skipped): disk volume label is
+/// always aegis-xxxxxxxx; in-app name is stored in the marker on the drive.
 pub(super) struct FormatRequest {
     devnode: String,
-    /// Ignored: disk volume label is always aegis-xxxxxxxx; in-app name is stored in the marker on the drive.
-    #[allow(dead_code)]
-    label: Option<String>,
 }
 
 #[derive(Debug, Serialize)]

@@ -180,7 +180,7 @@
     "aegis_can_t_erase_drives_on_th2": "Aegis no puede borrar unidades de este ordenador.",
     "aegis_can_t_open_drives_on_thi": "Aegis no puede abrir unidades de este ordenador.",
     "click_open_drive_or_tick_erase": "",
-    "type_erase_in_the_box_to_confi": "Escribe ERASE en el campo para confirmar la eliminación.",
+    "type_erase_in_the_box_to_confi": "Escribe ELIMINAR en el campo para confirmar la eliminación.",
     "ready_to_set_up_this_drive": "",
     "choose_a_drive_to_open": "",
     "tick_erase_this_drive_first": "",

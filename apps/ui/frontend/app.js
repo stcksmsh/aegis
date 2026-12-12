@@ -341,11 +341,12 @@ function trapModalTab(event, card = modalOverlay.querySelector(".modal-card")) {
   }
 }
 
-// "Type ERASE to confirm": the English word always works, as does the translated one.
-// Accents don't count, so OBRISI works for OBRIŠI.
+// "Type ERASE to confirm": only the word in the app's language is accepted, the one the prompt asks for.
+// Case and accents don't count, so ELIMINAR, eliminar and Eliminár all work.
 function isEraseWord(value) {
   const fold = (s) => (s || "").trim().toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-  return fold(value) === "ERASE" || fold(value) === fold(t("erase_word"));
+  const typed = fold(value);
+  return typed !== "" && typed === fold(t("erase_word"));
 }
 
 function uiAlert(message, title = t("notice")) {

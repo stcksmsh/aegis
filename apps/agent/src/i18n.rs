@@ -353,6 +353,26 @@ mod tests {
     }
 
     #[test]
+    fn erase_prompts_name_the_word_that_is_accepted() {
+        let en = flatten(EN);
+        for (code, json) in FILES {
+            let loc = flatten(json);
+            let get = |k: &str| {
+                loc.get(k)
+                    .or_else(|| en.get(k))
+                    .unwrap_or_else(|| panic!("{k} missing in en.json"))
+            };
+            let word = get("erase_word");
+            for k in ["type_erase_to_confirm", "type_erase_in_the_box_to_confi"] {
+                assert!(
+                    get(k).contains(word.as_str()),
+                    "{code}: {k} does not contain {word}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn latin_and_plurals() {
         assert_eq!(
             to_latin("Љиљана ЏЕП Ђорђе {{name}}"),

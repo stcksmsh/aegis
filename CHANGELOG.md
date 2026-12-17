@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Aegis speaks Spanish.
+- To erase a drive, you type the confirm word in the app's language (for example ELIMINAR in Spanish, RADERA in Swedish); ERASE works only in English.
 - Macs: backups are still recognised as this computer's after joining a different network.
 - New light look; the dark look follows your computer's setting.
 - New home screen: one card per backup that says how it is doing, with its own Back up now, Restore and ⋯ menu; the plugged-in drive shows its free space and Eject at the top; Settings is behind the gear.

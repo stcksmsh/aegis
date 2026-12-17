@@ -76,7 +76,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       await click("#modal-confirm", 800);
     }
   }
-  const PASS = "maple-orbit-candle-river";
+  // The suggested passphrase, read off the passphrase step.
+  let PASS = "";
 
   await page.goto(PAGE);
   await page.waitForSelector("#setup:not(.hidden) input[name=setup-drive]:checked", { timeout: 30000 });
@@ -94,23 +95,20 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await type("#setup-name", "Family backup");
   await click("#setup-next", 900);
 
-  // 3. Passphrase.
-  await type("#passphrase", PASS);
-  await type("#passphrase-confirm", PASS);
-  await sleep(700);
-  await click("#setup-next", 600);
-
-  // The passphrase sheet is offered once: not now.
-  await page.waitForSelector("#modal-overlay:not(.hidden)", { visible: true, timeout: 30000 });
-  await sleep(2600);
-  await click("#modal-cancel", 900);
-
-  // 4. Done: first backup.
-  await page.waitForSelector("#setup-summary li", { visible: true, timeout: 60000 });
+  // 3. Passphrase: take the suggested words.
+  await page.waitForFunction(() => document.getElementById("pass-words")?.textContent.trim(), { timeout: 30000 });
+  await moveTo("#pass-words");
   await sleep(1800);
-  // 4. First backup.
-  await click("#setup-next", 500);
-  await answerPassphrase();
+  PASS = await page.$eval("#pass-words", (e) => e.textContent.trim());
+  await click("#setup-next:not(:disabled)", 600);
+
+  // 4. Save the passphrase while the first backup runs, then Finish.
+  await page.waitForSelector("#setup-save:not(.hidden)", { visible: true, timeout: 60000 });
+  await sleep(2600);
+  await click("#passphrase-saved", 700);
+  await page.waitForSelector("#done-progress li:nth-child(2).ok", { visible: true, timeout: 120000 });
+  await sleep(1800);
+  await click("#setup-next:not(:disabled)", 900);
   await page.waitForSelector(".backup-card.ready .badge.ok", { visible: true, timeout: 120000 });
   await sleep(2800);
 

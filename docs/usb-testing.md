@@ -11,7 +11,7 @@ Tick each box when the result matches "Expected". If it does not, write down wha
 - Start from a clean state: no Aegis settings, no earlier backups on the stick.
 
 ## 1. First start and setup
-- [ ] Open Aegis. Expected: a welcome screen with a four-step setup (Drive, Folders, Passphrase, Done) and Back / Continue buttons.
+- [ ] Open Aegis. Expected: the setup starts, with four steps (Drive, Folders, Passphrase, Done) and **Back** / **Continue** buttons.
 - [ ] Plug in the stick. Expected: it shows in the Drive step within a few seconds (Linux/macOS/Windows: note the seconds), with its size and free space.
 - [ ] Look at each drive in the list. Expected: each says whether it works on Windows, Mac and Linux. A disk inside the computer is marked and never picked for you.
 - [ ] Windows only: also try a USB hard disk or SSD. Expected: it is offered as a drive, not hidden as an internal disk.
@@ -33,19 +33,19 @@ Tick each box when the result matches "Expected". If it does not, write down wha
 - [ ] Card menu (the three dots), **Check that restore works**. Expected: runs again and says it works.
 - [ ] Add a file, click **Back up now**. Expected: progress, then "Up to date". After a restart the card still shows the last result.
 - [ ] Start a big backup, click **Stop**. Expected: stops, card goes back to how it was with a short note; not shown as a problem.
-- [ ] Start a backup and unplug the stick. Expected: a plain-words problem on the card, earlier backups intact; plug back in and **Try again** works.
-- [ ] Top of home screen with the stick in. Expected: its free space and **Eject**. Click Eject: the stick is safe to remove (Linux: it powers off or unmounts).
+- [ ] Start a backup and unplug the stick. Expected: a plain-words problem on the card, earlier backups intact; plug back in and **Back up now** on the card works.
+- [ ] Top of home screen with the stick in. Expected: its free space and **Eject**. Click Eject: Aegis says it is safe to unplug.
 
 ## 3. Plug-in timing and automatic backup
 - [ ] Open the backup's three dots, **Reminders and automatic backups...**; turn on backing up when the drive is plugged in.
-- [ ] Unplug, plug in again and time it. Expected: Aegis notices the stick within about 1 second on Windows/macOS and a few seconds on Linux; the backup starts by itself.
+- [ ] Unplug, plug in again and time it. Expected: Aegis notices the stick right away (Windows/macOS) or a few seconds after (Linux; time it and write it down); the backup starts by itself.
 - [ ] Close the window (Aegis stays in the tray). Plug in with nothing wrong. Expected: backs up quietly, the window does not open.
 
 ## 4. Tray icon (check on each OS)
-- [ ] Look at the tray / menu bar icon while idle. Expected: plain icon; hover text says all is fine.
-- [ ] During a backup. Expected: an arrow on the icon; hover text names the backup.
-- [ ] Set a short reminder, wait past it (or use an old backup). Expected: orange dot; hover text says it is past its reminder.
-- [ ] Cause a problem (see section 8). Expected: red dot; hover text names the backup and the problem.
+- [ ] Look at the tray / menu bar icon while idle. Expected: plain icon; hover text says "Aegis: Last backup <when>" (or "never").
+- [ ] During a backup. Expected: an arrow on the icon; hover text says "Backing up <name>...", with a percentage once known.
+- [ ] Set a short reminder, wait past it (or use an old backup). Expected: orange dot; hover text says "<name>: last backup N days ago" (or "<name>: not backed up yet").
+- [ ] Cause a problem (see section 8). Expected: red dot; hover text says "<name> needs you" (or "N backups need you").
 - [ ] Open the tray menu. Expected: the plugged-in drive by name, its backups (back up one or all) and Eject.
 
 ## 5. Restore
@@ -81,7 +81,7 @@ Tick each box when the result matches "Expected". If it does not, write down wha
 - [ ] Plug in a read-only or full stick (or lock its switch). Expected: the window opens by itself once; card says in plain words what is wrong with a **How to fix** button.
 - [ ] Rename a backed-up folder, back up. Expected: the card says folders not found with **Choose folders**; the rest is saved.
 - [ ] Type a wrong passphrase where asked (or change it on another computer). Expected: **Try again** / **Use recovery passphrase** buttons.
-- [ ] Window buried behind other windows, then a new problem. Expected: the taskbar button flashes (not in beta.4: expected to fail there).
+- [ ] Window buried behind other windows, then a new problem. Expected: the taskbar button flashes (macOS: the dock icon bounces). Not in beta.4: expected to fail there.
 - [ ] After a restart with the problem unsolved. Expected: the card still shows it; a second backup on the same drive going fine does not hide it.
 
 ## 9. Cleanup hold
@@ -91,12 +91,12 @@ Tick each box when the result matches "Expected". If it does not, write down wha
 
 ## 10. Drive with other backups, new computer, erase
 - [ ] **[2nd stick]** Plug in a stick that holds a backup made on another computer. Expected: **This drive already has N backups**; nothing on the stick changes until you choose.
-- [ ] Choose **Get files back**. Expected: the Restore page opens with no backup card made; the stick is never written to.
+- [ ] Choose **Get files back**. Expected: it asks for that backup's passphrase, then the Restore page opens; no backup card is made and the stick is never written to.
 - [ ] **[2nd computer]** Choose **Continue a backup here** with the passphrase. Expected: the backup appears; if this computer made it before, last backup time and folders are kept (missing folders left out); the first backup still checks files come back.
 - [ ] Choose **Start a new backup** on such a stick. Expected: a separate backup with its own passphrase; the old ones untouched.
 - [ ] **Not now**. Expected: asks again the next time you plug in.
 - [ ] Mac only: join a different Wi-Fi network. Expected: backups are still shown as this computer's.
-- [ ] Erase the stick (Linux wipe is Linux-only). Expected: you must type the confirm word in the app's language (ERASE in English, ELIMINAR in Spanish, RADERA in Swedish); ERASE fails in other languages.
+- [ ] Erase the stick, once in English and once in another language (Serbian Cyrillic: ОБРИШИ, Spanish: ELIMINAR, Swedish: RADERA). Expected: you must type the confirm word of the app's current language; ERASE is refused when the app is not in English. Secure wipe is offered on Linux only.
 - [ ] **Forget on this computer** / **Delete from drive**. Expected: removes only the chosen backup; others stay.
 
 ## 11. Microsoft Store build (Windows only, separate install)

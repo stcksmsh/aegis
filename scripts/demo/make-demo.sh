@@ -36,9 +36,10 @@ unshare -rnm dbus-run-session -- sh -c '
   mkdir -p "$HOME/.local/share/keyrings"
   eval "$(printf demo | gnome-keyring-daemon --unlock --components=secrets 2>/dev/null)"
   "$REPO/target/debug/aegis-agent" > "$DEMO_DIR/agent.log" 2>&1 &
+  # Also on a failed recording: a leftover agent keeps the port and the build lock.
+  trap "kill $! 2>/dev/null || true" EXIT
   sleep 2
   node "$DEMO_DIR/node/record.js"
-  kill $! 2>/dev/null || true
 ' 2>"$DEMO_DIR/run.log"
 
 # Frames come only when the screen changes: hold each one until the next.

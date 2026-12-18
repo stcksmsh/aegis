@@ -23,7 +23,7 @@ Aegis 1.1.0: UI/flow redesign + trust features + bug reporting + Microsoft Store
    - Gallery can't show a non-English blank passphrase sheet: the sheet is rendered by the agent (sheet.rs) and the gallery mocks it; #61's Rust test covers the English line. Needs a new capture path if wanted.
    - #68: previous_computers match closure hard to read; a new own-name spelling appearing between snapshot list and forget is pruned next run.
    - #67: test uses fr as the unoffered real file: first French translation will break it again.
-   - es type_erase_in_the_box_to_confi uses tú ('Escribe'), rest of es uses usted. es/et/fr carry ~130 keys not in en.json (pre-existing, unused).
+   - es/et/fr carry ~130 keys not in en.json (pre-existing, unused).
    - Carried over: kit README languages in kit.rs + i18n.rs; 2-partition Windows stick 2nd letter waits 3 s.
    - uk plurals (owner said fix, 2026-12-18; blocked): Weblate gives uk 3 plural forms (gettext rule), i18next v4 needs 4 (one/few/many/other), so Weblate writes 11 bare keys; no API field to change a translation's plural. Reported (owner yes): https://github.com/WeblateOrg/weblate/issues/23777 (related #7520, #11197). Done via API 2026-12-18: es erase sentence -> Escriba; Weblate project instructions: formal you + erase word only in app language.
 

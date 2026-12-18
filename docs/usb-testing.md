@@ -102,7 +102,8 @@ Tick each box when the result matches "Expected". If it does not, write down wha
 ## 11. Microsoft Store build (Windows only, separate install)
 - [ ] Uninstall the MSI/NSIS build first; install **Aegis Backup** from the Store (or the MSIX).
 - [ ] Open it. Expected: runs like the others; Settings has no update choices (the Store updates it).
-- [ ] Start at login. Expected: works through Windows startup settings (expected result unclear: check).
+- [ ] Start at login. Expected: after the first launch Aegis appears in Windows Settings, Apps, Startup as on; after signing out and in it starts in the tray without opening the window; Aegis Settings, Start at login turns it off and on.
+- [ ] Turn Aegis off in Windows' own Startup list, then try the switch in Aegis. Expected: Aegis can't turn it back on and the switch says it couldn't change the setting.
 - [ ] Remove Aegis. Expected: backups on the stick stay and can still be restored.
 
 ## 12. A non-technical tester

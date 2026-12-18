@@ -34,7 +34,6 @@ Tick each box when the result matches "Expected". If it does not, write down wha
 - [ ] Add a file, click **Back up now**. Expected: progress, then "Up to date". After a restart the card still shows the last result.
 - [ ] Start a big backup, click **Stop**. Expected: stops, card goes back to how it was with a short note; not shown as a problem.
 - [ ] Start a backup and unplug the stick. Expected: a plain-words problem on the card, earlier backups intact; plug back in and **Try again** works.
-- [ ] Pause (expected result unclear: check where pause is offered and what the card says).
 - [ ] Top of home screen with the stick in. Expected: its free space and **Eject**. Click Eject: the stick is safe to remove (Linux: it powers off or unmounts).
 
 ## 3. Plug-in timing and automatic backup

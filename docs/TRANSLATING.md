@@ -25,8 +25,11 @@ that Weblate and Crowdin read.
 - `kit_readme` is the name of the restore instructions file on the drive for that language
   (`README.txt`, `PROCITAJ.txt`). Those instructions exist only in English and Serbian, so every
   other language uses `README.txt` whatever its translation says.
-- `erase_word` is the word people type to confirm erasing a drive. The English `ERASE` always
-  works as well.
+- `erase_word` is the word people type to confirm erasing a drive. Aegis accepts only the word
+  in the app's language, not the English `ERASE`, so use the same word in every text that asks
+  for it.
+- If your language has a formal and an informal "you", always use the formal one (Spanish
+  usted, French vous, German Sie, Serbian ви), in every text, buttons included.
 - Plain text only: no HTML. Aegis shows every translation as text.
 
 `cargo test` checks that `sr.json` has every key of `en.json` and the same `{{…}}` values.

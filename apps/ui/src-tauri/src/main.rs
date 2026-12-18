@@ -143,11 +143,15 @@ fn set_tray_status(
     }
     if first_seen(&mut current.seen, &attention) {
         if let Some(window) = app.get_webview_window("main") {
-            // Already on screen (maybe focused): don't steal focus.
-            let showing =
+            let visible =
                 window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(false);
-            if !showing {
+            if !visible {
                 show_main(&app);
+            } else if !window.is_focused().unwrap_or(false) {
+                // Buried behind other windows: flash the taskbar button or bounce the dock
+                // icon instead of stealing focus.
+                let _ =
+                    window.request_user_attention(Some(tauri::UserAttentionType::Informational));
             }
         }
     }

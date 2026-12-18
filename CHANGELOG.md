@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- If Aegis is open behind other windows when a problem appears, its taskbar button now flashes.
 - Aegis speaks Spanish.
 - To erase a drive, you type the confirm word in the app's language (for example ELIMINAR in Spanish, RADERA in Swedish); ERASE works only in English.
 - Macs: backups are still recognised as this computer's after joining a different network.

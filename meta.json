@@ -1,7 +1,7 @@
 {
   "slug": "aegis",
   "title": "Aegis",
-  "tagline": "A security-first USB backup agent built on Rust + Tauri, with restic as the backup engine.",
+  "tagline": "Free, open-source encrypted USB backup: plug in a drive and your folders back up by themselves. No account, no cloud.",
   "status": "active",
   "stack": ["Rust", "Tauri", "restic"],
   "repo": "https://github.com/stcksmsh/aegis",

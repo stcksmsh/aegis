@@ -12,8 +12,11 @@ it shares no history with `master` and holds only the site.
 - `publication.json` is the only file stcksmsh.github.io reads from this branch (its project
   index links here). `visibility: "unlisted"` hides Aegis from that index without taking the
   site down.
-- Content comes from `master`'s README, SECURITY.md and CHANGELOG. `public/media/` holds copies
-  of `master`'s `docs/images/` and the app icon (`apps/ui/src-tauri/icons/128x128.png`);
-  `demo-poster.png` is the first frame of `demo.mp4`. Update them here when they change there.
-- The download table fills in real installer links from the GitHub API's latest release when
-  one exists; otherwise it says no release is out yet.
+- Content describes the latest stable release: take it from the README, SECURITY.md and
+  CHANGELOG at that release's tag, not from `master`, which may be ahead. `public/media/` holds
+  copies of the tag's `docs/images/` and app icon (`apps/ui/src-tauri/icons/128x128.png`);
+  `demo-poster.png` is the first frame of `demo.mp4`, and `og.png` is the link preview image
+  (1200 x 630, the name plus `welcome.png`). Update them here with each stable release.
+- The download table fills in real installer links from the GitHub API's latest release
+  (prereleases excluded); if the API can't be reached, the static table and its link to the
+  latest release stay.

@@ -60,7 +60,7 @@ async function scramble(li, myRun) {
 
 async function backup() {
   const myRun = ++run;
-  const todo = FILES.filter((f) => saved.get(f.path) !== f.v);
+  const todo = FILES.filter((f) => saved.get(f.path) !== f.v).map((f) => ({ ...f })); // versions as of now: a later edit isn't in this backup
   setStatus(todo.length ? `Drive connected · backing up ${todo.length} changed file${todo.length > 1 ? "s" : ""}` : "Drive connected · nothing changed");
   setBar(0);
   for (let i = 0; i < todo.length; i++) {
@@ -159,7 +159,7 @@ function setPlugged(on) {
     run++;
     renderFiles();
     setBar(0);
-    setStatus(wasRunning ? (snaps.length ? "Unplugged mid-backup · earlier backups untouched" : "Unplugged mid-backup · nothing damaged") : "Drive safely removed");
+    setStatus(wasRunning ? (snaps.length ? "Unplugged mid-backup · earlier backups untouched" : "Unplugged mid-backup · nothing damaged") : "Drive unplugged");
   }
 }
 window.addEventListener("resize", () => {
@@ -218,10 +218,7 @@ $("edit").addEventListener("click", () => {
   const li = rowOf(f.path);
   li.querySelector(".st").textContent = `edited · v${f.v}`;
   pulse(li);
-  if (plugged && !statusEl.textContent.startsWith("Drive connected · backing")) {
-    setStatus("Changed a file · backing up again");
-    setTimeout(() => plugged && backup(), 500);
-  }
+  if (plugged && !/^(Drive connected · backing|Verifying)/.test(statusEl.textContent)) setStatus("Changed a file · unplug and plug in to back it up");
 });
 
 $("steal").addEventListener("click", () => {
@@ -229,7 +226,7 @@ $("steal").addEventListener("click", () => {
   peek.hidden = !peek.hidden;
   $("steal").textContent = peek.hidden ? "Look inside the drive" : "Hide drive contents";
   if (peek.hidden) return;
-  const lines = [".aegis/drive.json        (no secrets)", "config", "keys/" + hex(32)];
+  const lines = ["config", "keys/" + hex(32)];
   for (let i = 0; i < snaps.length; i++) lines.push("snapshots/" + hex(32));
   lines.push("index/" + hex(32));
   const packs = Math.max(2, Math.ceil(FILES.length / 2) + snaps.length);
@@ -237,7 +234,10 @@ $("steal").addEventListener("click", () => {
     const h = hex(32);
     lines.push(`data/${h.slice(0, 2)}/${h}`);
   }
-  $("peek-body").textContent = lines.join("\n") + "\n\nNo file names. No contents. Only encrypted blobs in restic's format.";
+  const repo = document.createElement("span");
+  repo.className = "repo";
+  repo.textContent = lines.join("\n");
+  $("peek-body").replaceChildren(`AEGIS-RESTORE/     (how to restore)\n.aegis/drive.json  (no secrets)\n.aegis/instances/${hex(16)}/repo/`, repo, "\nNone of your file names or contents. Your files are only encrypted blobs in restic's format.");
 });
 
 renderFiles();
@@ -312,9 +312,9 @@ if (!reduce.matches && "IntersectionObserver" in window) {
   play.addEventListener("click", () => (video.dataset.userPaused = video.paused ? "" : "1"));
 }
 
-/* ================= download: real release, if one exists ================= */
+/* ================= download: links to the latest stable release ================= */
 const ua = navigator.userAgent;
-const os = /Windows/.test(ua) ? ["win"] : /Mac OS X|Macintosh/.test(ua) && !/iPhone|iPad/.test(ua) ? ["mac-arm", "mac-intel"] : /Linux/.test(ua) && !/Android/.test(ua) ? ["deb", "linux"] : [];
+const os = /Windows/.test(ua) ? ["win"] : /Mac OS X|Macintosh/.test(ua) && !/iPhone|iPad/.test(ua) ? ["mac-arm", "mac-intel"] : /Linux/.test(ua) && !/Android/.test(ua) ? ["deb", "rpm", "linux"] : [];
 for (const k of os) document.querySelector(`tr[data-os="${k}"]`)?.classList.add("you");
 
 const PATTERNS = {
@@ -322,19 +322,18 @@ const PATTERNS = {
   "mac-arm": /aarch64\.dmg$/i,
   "mac-intel": /x64\.dmg$/i,
   deb: /amd64\.deb$/i,
+  rpm: /x86_64\.rpm$/i,
   linux: /amd64\.AppImage$/i,
 };
-fetch("https://api.github.com/repos/stcksmsh/aegis/releases?per_page=10", { headers: { Accept: "application/vnd.github+json" } })
+fetch("https://api.github.com/repos/stcksmsh/aegis/releases/latest", { headers: { Accept: "application/vnd.github+json" } })
   .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
-  .then((list) => {
-    const rel = list.find((x) => !x.draft && !x.prerelease);
-    if (!rel) return Promise.reject("none");
+  .then((rel) => {
     const note = $("rel-note");
     note.textContent = "";
     const a = document.createElement("a");
     a.href = rel.html_url;
     a.textContent = rel.tag_name;
-    note.append("Latest release: ", a, `, ${new Date(rel.published_at).toLocaleDateString()}. Everything Aegis needs is inside the installer.`);
+    note.append("Latest release: ", a, `, ${new Date(rel.published_at).toLocaleDateString()}. Everything aegis needs is inside the installer.`);
     for (const [k, re] of Object.entries(PATTERNS)) {
       const asset = rel.assets.find((x) => re.test(x.name));
       const cell = document.querySelector(`tr[data-os="${k}"] td:last-child`);
@@ -345,11 +344,7 @@ fetch("https://api.github.com/repos/stcksmsh/aegis/releases?per_page=10", { head
       cell.replaceChildren(link);
     }
   })
-  .catch((status) => {
-    if (status !== "none") return; // network/rate limit: keep the generic note
-    $("rel-note").innerHTML =
-      'The first release isn\'t published yet. Installers will appear on the <a href="https://github.com/stcksmsh/aegis/releases">releases page</a>; until then, build from source below.';
-  });
+  .catch(() => {}); // network/rate limit: keep the static table and note
 
 /* ================= reveal on scroll ================= */
 if (!reduce.matches && "IntersectionObserver" in window) {

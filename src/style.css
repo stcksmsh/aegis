@@ -156,6 +156,7 @@ h1 { font: 700 clamp(2.8rem, 7vw, 5.2rem) / 0.98 var(--head); letter-spacing: -0
 #snaps ul li { overflow-wrap: anywhere; }
 .peek { grid-column: 1 / -1; }
 .peek pre { margin: 0; padding: 0.7rem 0.85rem; background: #05080c; border: 1px solid var(--line); border-radius: 10px; font-size: 0.68rem; line-height: 1.55; color: #7fa1c8; white-space: pre-wrap; word-break: break-all; max-height: 14rem; overflow: auto; }
+.peek .repo { display: block; padding-left: 2ch; }
 .caption { grid-column: 1 / -1; margin: 0; font-size: 0.74rem; color: var(--muted); }
 
 /* bands */
@@ -246,4 +247,8 @@ footer p { margin: 0.3rem 0; }
   .sim { padding: 0.7rem; }
   .files li { grid-template-columns: 1rem minmax(0, 1fr); row-gap: 0; }
   .files .st { grid-column: 2; }
+  .dl, .dl tbody, .dl tr, .dl td { display: block; }
+  .dl thead { display: none; }
+  .dl td:first-child { border-bottom: 0; padding-bottom: 0; }
+  .dl td.mono { padding-top: 0.15rem; }
 }

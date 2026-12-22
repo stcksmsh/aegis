@@ -226,7 +226,7 @@ $("steal").addEventListener("click", () => {
   peek.hidden = !peek.hidden;
   $("steal").textContent = peek.hidden ? "Look inside the drive" : "Hide drive contents";
   if (peek.hidden) return;
-  const lines = ["AEGIS-RESTORE/     (how to restore)", ".aegis/drive.json  (no secrets)", `.aegis/instances/${hex(16)}/repo/`, "config", "keys/" + hex(32)];
+  const lines = ["config", "keys/" + hex(32)];
   for (let i = 0; i < snaps.length; i++) lines.push("snapshots/" + hex(32));
   lines.push("index/" + hex(32));
   const packs = Math.max(2, Math.ceil(FILES.length / 2) + snaps.length);
@@ -234,7 +234,10 @@ $("steal").addEventListener("click", () => {
     const h = hex(32);
     lines.push(`data/${h.slice(0, 2)}/${h}`);
   }
-  $("peek-body").textContent = lines.join("\n") + "\n\nNone of your file names or contents. Your files are only encrypted blobs in restic's format.";
+  const repo = document.createElement("span");
+  repo.className = "repo";
+  repo.textContent = lines.join("\n");
+  $("peek-body").replaceChildren(`AEGIS-RESTORE/     (how to restore)\n.aegis/drive.json  (no secrets)\n.aegis/instances/${hex(16)}/repo/`, repo, "\nNone of your file names or contents. Your files are only encrypted blobs in restic's format.");
 });
 
 renderFiles();

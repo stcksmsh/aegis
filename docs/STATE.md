@@ -36,6 +36,7 @@ Aegis 1.1.0: UI/flow redesign + trust features + bug reporting + Microsoft Store
 
 ## Decisions
 - Owner 2026-12-25: back up git projects in full (.git and ignored files included); always skip the contents of folders marked with CACHEDIR.TAG (slice claude/slice-skip-caches). Owner also wants Aegis to offer unmarked build folders (build, dist, ...) for skipping: a list with sizes, all/none/pick.
+- Owner 2026-12-25: for unmarked build folders "we can have a setting, and the first time we see it we ask". Coordinator reading: per-backup setting (ask / skip / back up), starts at ask; the first time one is found, show the list, remember the answer; never hold up a backup for it. Suggest only folders in a git project with a known build name that git ignores.
 - Owner 2026-12-18: fix uk plural keys now (11 plain keys -> proper plural forms); es erase sentence -> usted ("Escriba ELIMINAR en el campo para confirmar la eliminación."); translation instructions say: languages with formal/informal "you" use the formal one. Do all Weblate changes through the Weblate API.
 - Owner 2026-12-18: no distribution steps (winget, Scoop, Flathub, Store listing, etc.) until everything works: beta tests passed and v1.1.0 is out.
 - Owner 2026-12-17: tag v1.1.0-beta.4 (bump PR first).

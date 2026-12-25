@@ -33,9 +33,10 @@ Aegis 1.1.0: UI/flow redesign + trust features + bug reporting + Microsoft Store
 - Find a non-technical tester.
 - Optional: Gmail signature with the logo for support.aegis@; PublisherDisplayName change (tell the coordinator).
 
-- Asked 2026-12-25: joining beta updates by a plain switch in Settings (recommended) or by a code.
 
 ## Decisions
+- Owner 2026-12-25: testers join beta updates with a plain switch in Settings > Updates ("Try new versions early", off by default, on when a beta was installed by hand); no code, no question on boot.
+- Owner 2026-12-25: there are no users other than him right now. Do not spend effort on existing-user transitions or raise them as concerns.
 - Owner 2026-12-25: "beta testers" can choose to get beta/rc updates. Coordinator reading: yes to a separate public feed (track-beta) that only opted-in or beta installs read, and to the release.yml change for it (each tag still needs his yes). Stable feeds are never touched by betas.
 - Owner 2026-12-25: "all in the beta": build-folder setting + first-time question ship in 1.1.0, and so does the change to "back up only files like these" (coordinator reading: the recommended removal; backups that have it set save everything). No non-technical tester yet: they get a beta that has these.
 - Owner 2026-12-25: back up git projects in full (.git and ignored files included); always skip the contents of folders marked with CACHEDIR.TAG (slice claude/slice-skip-caches). Owner also wants Aegis to offer unmarked build folders (build, dist, ...) for skipping: a list with sizes, all/none/pick.

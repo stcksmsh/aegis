@@ -32,9 +32,9 @@ Aegis 1.1.0: UI/flow redesign + trust features + bug reporting + Microsoft Store
 - Beta tests: install beta.1 here, re-add the USB stick (S11a builder tests reset ~/.config/aegis/config.json on 2026-12-10; guard now merged), then real Windows + Mac: Save as PDF / Print, plug-in timing, tray icon, Report a problem.
 - Find a non-technical tester.
 - Optional: Gmail signature with the logo for support.aegis@; PublisherDisplayName change (tell the coordinator).
-- Asked 2026-12-25: (a) list of unmarked build folders: 1.1 or after, and save the choice in the skip list instead of writing a tag file (see Decisions); (b) "back up only files like these": remove or fix (see Hard-won facts).
 
 ## Decisions
+- Owner 2026-12-25: "all in the beta": build-folder setting + first-time question ship in 1.1.0, and so does the change to "back up only files like these" (coordinator reading: the recommended removal; backups that have it set save everything). No non-technical tester yet: they get a beta that has these.
 - Owner 2026-12-25: back up git projects in full (.git and ignored files included); always skip the contents of folders marked with CACHEDIR.TAG (slice claude/slice-skip-caches). Owner also wants Aegis to offer unmarked build folders (build, dist, ...) for skipping: a list with sizes, all/none/pick.
 - Owner 2026-12-25: for unmarked build folders "we can have a setting, and the first time we see it we ask". Coordinator reading: per-backup setting (ask / skip / back up), starts at ask; the first time one is found, show the list, remember the answer; never hold up a backup for it. Suggest only folders in a git project with a known build name that git ignores.
 - Owner 2026-12-18: fix uk plural keys now (11 plain keys -> proper plural forms); es erase sentence -> usted ("Escriba ELIMINAR en el campo para confirmar la eliminación."); translation instructions say: languages with formal/informal "you" use the formal one. Do all Weblate changes through the Weblate API.

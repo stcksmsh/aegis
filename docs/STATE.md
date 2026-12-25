@@ -32,8 +32,10 @@ Aegis 1.1.0: UI/flow redesign + trust features + bug reporting + Microsoft Store
 - Beta tests: install beta.1 here, re-add the USB stick (S11a builder tests reset ~/.config/aegis/config.json on 2026-12-10; guard now merged), then real Windows + Mac: Save as PDF / Print, plug-in timing, tray icon, Report a problem.
 - Find a non-technical tester.
 - Optional: Gmail signature with the logo for support.aegis@; PublisherDisplayName change (tell the coordinator).
+- Asked 2026-12-25: (a) list of unmarked build folders: 1.1 or after, and save the choice in the skip list instead of writing a tag file (see Decisions); (b) "back up only files like these": remove or fix (see Hard-won facts).
 
 ## Decisions
+- Owner 2026-12-25: back up git projects in full (.git and ignored files included); always skip the contents of folders marked with CACHEDIR.TAG (slice claude/slice-skip-caches). Owner also wants Aegis to offer unmarked build folders (build, dist, ...) for skipping: a list with sizes, all/none/pick.
 - Owner 2026-12-18: fix uk plural keys now (11 plain keys -> proper plural forms); es erase sentence -> usted ("Escriba ELIMINAR en el campo para confirmar la eliminación."); translation instructions say: languages with formal/informal "you" use the formal one. Do all Weblate changes through the Weblate API.
 - Owner 2026-12-18: no distribution steps (winget, Scoop, Flathub, Store listing, etc.) until everything works: beta tests passed and v1.1.0 is out.
 - Owner 2026-12-17: tag v1.1.0-beta.4 (bump PR first).
@@ -68,6 +70,9 @@ Aegis 1.1.0: UI/flow redesign + trust features + bug reporting + Microsoft Store
 - Owner 2026-11-21: prune when <10% free, keep 3 newest; shrink threshold >30% and >=50 files, warn only.
 
 ## Hard-won facts
+- 2026-12-25: include_patterns ("back up only files like these") fails every backup: `restic backup` has no --include (0.16.4 and bundled 0.19.1 both say "unknown flag: --include"). Exclude '*' plus '!*.docx' saves no files (folders are excluded too).
+- PR #100 (Weblate) CI red: the nearly empty eo.json fails i18n test erase_prompts_name_the_word_that_is_accepted. Plan: check offered languages only, then review and merge #100.
+- Background coordinator sessions cannot edit the main checkout: they work from their own worktree and land STATE.md through a PR.
 - macOS lib tests: SIGSEGV on a2c653e (run 48830111630) and SIGABRT at 9209758c killed the whole test binary, test unnamed. Since #72, CI reruns macOS tests with --test-threads=1 after a failure: the rerun log names the crashing test.
 - S7 (2026-12-10): POST /v1/restore takes new_folder (agent makes "Restored <date>" on Desktop, (2).. never reuses; empty folder after Ok -> 422 nothing_was_restored); /v1/snapshots/stats takes paths. Restore UI in frontend/restore.js. Other locales lack S7 keys (Weblate). `nonslop slice verify` can leave the main checkout detached: `git switch master` after.
 - S6 open minors: gallery state setup-test-restore-problem captures the busy row after Try again, not the problem row itself; scripts/gallery/README.md lacks the 5 new states (out of scope).

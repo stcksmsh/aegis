@@ -33,7 +33,10 @@ Aegis 1.1.0: UI/flow redesign + trust features + bug reporting + Microsoft Store
 - Find a non-technical tester.
 - Optional: Gmail signature with the logo for support.aegis@; PublisherDisplayName change (tell the coordinator).
 
+- Asked 2026-12-25: joining beta updates by a plain switch in Settings (recommended) or by a code.
+
 ## Decisions
+- Owner 2026-12-25: "beta testers" can choose to get beta/rc updates. Coordinator reading: yes to a separate public feed (track-beta) that only opted-in or beta installs read, and to the release.yml change for it (each tag still needs his yes). Stable feeds are never touched by betas.
 - Owner 2026-12-25: "all in the beta": build-folder setting + first-time question ship in 1.1.0, and so does the change to "back up only files like these" (coordinator reading: the recommended removal; backups that have it set save everything). No non-technical tester yet: they get a beta that has these.
 - Owner 2026-12-25: back up git projects in full (.git and ignored files included); always skip the contents of folders marked with CACHEDIR.TAG (slice claude/slice-skip-caches). Owner also wants Aegis to offer unmarked build folders (build, dist, ...) for skipping: a list with sizes, all/none/pick.
 - Owner 2026-12-25: for unmarked build folders "we can have a setting, and the first time we see it we ask". Coordinator reading: per-backup setting (ask / skip / back up), starts at ask; the first time one is found, show the list, remember the answer; never hold up a backup for it. Suggest only folders in a git project with a known build name that git ignores.
@@ -71,6 +74,7 @@ Aegis 1.1.0: UI/flow redesign + trust features + bug reporting + Microsoft Store
 - Owner 2026-11-21: prune when <10% free, keep 3 newest; shrink threshold >30% and >=50 files, warn only.
 
 ## Hard-won facts
+- Updater (2026-12-25): updater.rs check_once stops at the first missing feed (`check().await?`), so a beta on the default policy never reaches track-1 while track-1.1 is a 404. Fix with the beta feed slice. No real self-update has been seen yet. The Windows feed has an MSI entry and MSI needs a numeric version (wix.version): make sure it rises with every beta.
 - 2026-12-25: include_patterns ("back up only files like these") fails every backup: `restic backup` has no --include (0.16.4 and bundled 0.19.1 both say "unknown flag: --include"). Exclude '*' plus '!*.docx' saves no files (folders are excluded too).
 - PR #100 (Weblate) CI red: the nearly empty eo.json fails i18n test erase_prompts_name_the_word_that_is_accepted. Plan: check offered languages only, then review and merge #100.
 - Background coordinator sessions cannot edit the main checkout: they work from their own worktree and land STATE.md through a PR.

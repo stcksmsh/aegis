@@ -18,7 +18,7 @@ Aegis 1.1.0: UI/flow redesign + trust features + bug reporting + Microsoft Store
    - DONE: beta engine #104 (05934f7).
    - DONE: beta switch in Settings #105 (d68880d).
    - Beta feed: PR #107 (claude/slice-beta-feed, a11b774), opened by the owner's script 2026-12-26. Reviewed minor at a11b774 (feed follows the last published beta, so publish betas in order). Not registered yet (max_in_flight 1): once #106 is merged, slice new with .claude/tmp/coord/brief-beta-feed.md, merge master in, verify, record the review, CI, merge.
-   - IN FLIGHT 2026-12-26: erase word test PR #106 (dbd2c30): verify ok, review clean; merge when CI is green. Then Weblate #100 (es, fr, eo, tr; merge commit, never squash). Spanish (offered) needs corrections on Weblate, asked the owner 2026-12-26: folder_size_files_one has "{{{size}}"; forget_body tells the user to delete copies on the drive instead of on this computer; kept_old_versions_drive_full has "or"; eliga -> elija; missing accents; tu/usted mixed in report_lead and tray_backups_need_you; reminder drops "plug in".
+   - IN FLIGHT 2026-12-26: erase word test PR #106 (dbd2c30): verify ok, review clean; merge when CI is green. Then Weblate #100 (es, fr, eo, tr; merge commit, never squash). Spanish fixes (11 entries) made on Weblate through the API 2026-12-26 with the owner's yes; before merging #100 check they are in it (e.g. no "{{{size}}", no "eliga").
    - Remove "back up only files like these": brief .claude/tmp/coord/brief-remove-include.md, ready to dispatch.
    - Build-folder setting + first-time question; screenshots to the owner before merge.
    - Ask to tag beta.5 (owner installs by hand); beta.6 must then arrive by itself. Bump wix.version too.

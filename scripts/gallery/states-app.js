@@ -162,10 +162,51 @@ module.exports = ({ reachSaveStep, savedBoxFits, sheetApi, textIs, i18n, restore
   const openSettings = async (ui) => {
     await ui.click("#settings-btn");
     await ui.see('#settings:not(.hidden) input[name="update-policy"][value="security"]:checked');
+    await ui.see(`${BETA}:not(:checked):not(:disabled)`);
+    await textIs(ui, 'label[for="beta-updates"] .settings-note', S.updates_early_note);
     await ui.see('input[name="look"][value="system"]:checked');
     await textIs(ui, "#about-version", "Aegis 1.1.0");
     await textIs(ui, "#about-stay-safe", S.about_backups_stay_safe);
   };
+  const BETA = "#beta-updates";
+  // homeApi with these app-wide settings; POST /config takes only a body `accepts` says yes to.
+  const configApi = (f, config, accepts = () => false) => {
+    const home = homeApi(f)["GET /status"];
+    const saved = { ...home, config: { ...home.config, ...config } };
+    return {
+      "GET /status": saved,
+      "POST /config": (body) => (accepts(body) ? { ...saved, config: { ...saved.config, ...body } } : undefined),
+    };
+  };
+  // Clicks an update choice; throws unless the early versions switch follows at once, before the save answers.
+  const pickPolicy = async (ui, value, disabled) => {
+    const got = await ui.page.evaluate(
+      (v, sel) => {
+        document.querySelector(`input[name="update-policy"][value="${v}"]`).click();
+        return document.querySelector(sel).disabled;
+      },
+      value,
+      BETA
+    );
+    if (got !== disabled) throw new Error(`with "${value}" chosen the switch has disabled=${got}`);
+  };
+  // "Don't update by itself": the switch is off limits but still shows it was on; another choice
+  // enables it again.
+  const betaDisabled = (name, dark) => ({
+    name,
+    dark,
+    inApp,
+    api: (f) => configApi(f, { beta_updates: true, update_policy: "off" }, (body) => Object.keys(body).join() === "update_policy"),
+    go: async (ui) => {
+      await ui.click("#settings-btn");
+      await ui.see(`${BETA}:checked:disabled`);
+      await pickPolicy(ui, "all", false);
+      await textIs(ui, "#settings-saved", S.settings_saved);
+      await ui.see(`${BETA}:checked:not(:disabled)`);
+      await pickPolicy(ui, "off", true);
+      await ui.see(`${BETA}:checked:disabled`);
+    },
+  });
   // The tray's state rule: problem, then backing up, then overdue, then idle; and which
   // problems open the window. Each case is a status and what the tray must make of it; the
   // picture is home with all three at once.
@@ -471,6 +512,7 @@ module.exports = ({ reachSaveStep, savedBoxFits, sheetApi, textIs, i18n, restore
         await ui.click("#settings-btn");
         await textIs(ui, "#about-stay-safe", i18n("sr").strings.about_backups_stay_safe);
         await textIs(ui, "#support-aegis", i18n("sr").strings.support_aegis);
+        await textIs(ui, 'label[for="beta-updates"] .settings-note', i18n("sr").strings.updates_early_note);
       },
     },
     {
@@ -500,6 +542,51 @@ module.exports = ({ reachSaveStep, savedBoxFits, sheetApi, textIs, i18n, restore
         await ui.click('input[name="update-policy"][value="all"]');
         await textIs(ui, "#settings-saved", i18n("en").strings.settings_saved);
         await ui.see('input[name="update-policy"][value="all"]:checked');
+      },
+    },
+    {
+      // Try new versions early, turned on: "✓ Saved" once the agent took exactly that.
+      name: "settings-beta-on",
+      inApp,
+      api: (f) => configApi(f, {}, (body) => JSON.stringify(body) === JSON.stringify({ beta_updates: true })),
+      go: async (ui) => {
+        await openSettings(ui);
+        await ui.click(BETA);
+        await textIs(ui, "#settings-saved", S.settings_saved);
+        await ui.see(`${BETA}:checked`);
+      },
+    },
+    {
+      // Saved as on: the switch is on when Settings opens.
+      name: "settings-beta-on-dark",
+      dark: true,
+      inApp,
+      api: (f) => configApi(f, { beta_updates: true }),
+      go: async (ui) => {
+        await ui.click("#settings-btn");
+        await ui.see(`${BETA}:checked:not(:disabled)`);
+      },
+    },
+    betaDisabled("settings-beta-disabled", false),
+    betaDisabled("settings-beta-disabled-dark", true),
+    {
+      // Saving fails: a refused "Don't update by itself" leaves the switch usable, and the
+      // refused switch goes back to off behind the message.
+      name: "settings-beta-not-saved",
+      inApp,
+      api: homeApi,
+      go: async (ui) => {
+        await openSettings(ui);
+        await refuse(ui, "/config", 500, S.couldn_t_save_settings_check_f);
+        await pickPolicy(ui, "off", true);
+        await textIs(ui, "#modal-body", S.couldn_t_save_settings_check_f);
+        await ui.see(`${BETA}:not(:disabled)`);
+        await ui.click("#modal-confirm");
+        await ui.page.waitForSelector("#modal-overlay", { hidden: true, timeout: 5000 });
+        await ui.click(BETA);
+        await textIs(ui, "#modal-body", S.couldn_t_save_settings_check_f);
+        await ui.see(`${BETA}:not(:checked)`);
+        await hidden(ui, "#settings-saved:not(:empty)");
       },
     },
     {

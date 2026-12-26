@@ -1868,6 +1868,15 @@ fieldset.settings-row > legend {
   transform: translateX(18px);
 }
 
+.switch:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.settings-row:has(> .switch:disabled) > label {
+  color: var(--muted);
+}
+
 /* Light / Dark / System: radios shown as one segmented control. */
 .segmented {
   display: inline-flex;

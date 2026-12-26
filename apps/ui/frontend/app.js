@@ -1499,7 +1499,7 @@ async function finishSetup(sel) {
   }
 }
 
-// The update choice is filled from the saved config once, and again after each save, never
+// The update choices are filled from the saved config once, and again after each save, never
 // on the regular status refresh (that would undo a click whose save is still on its way).
 let configFormsFilled = false;
 
@@ -1508,6 +1508,14 @@ function syncConfigUI(status) {
   configFormsFilled = true;
   const policy = document.querySelector(`input[name="update-policy"][value="${status.config.update_policy}"]`);
   if (policy) policy.checked = true;
+  document.getElementById("beta-updates").checked = !!status.config.beta_updates;
+  syncBetaSwitch();
+}
+
+// With "Don't update by itself" chosen there is nothing to get early: the switch keeps its
+// value but can't be changed.
+function syncBetaSwitch() {
+  document.getElementById("beta-updates").disabled = document.querySelector('input[name="update-policy"][value="off"]').checked;
 }
 
 const MIN_PASSPHRASE_LENGTH = 8;
@@ -1991,12 +1999,19 @@ function setupListeners() {
   // Each update choice saves at once; a failed save puts the saved choice back.
   document.querySelectorAll('input[name="update-policy"]').forEach((radio) =>
     radio.addEventListener("change", async () => {
+      syncBetaSwitch();
       const before = currentStatus?.config?.update_policy;
       if (await saveConfig({ update_policy: radio.value })) return showSettingsSaved();
       const saved = document.querySelector(`input[name="update-policy"][value="${before}"]`);
       if (saved) saved.checked = true;
+      syncBetaSwitch();
     })
   );
+  const beta = document.getElementById("beta-updates");
+  beta.addEventListener("change", async () => {
+    if (await saveConfig({ beta_updates: beta.checked })) return showSettingsSaved();
+    beta.checked = !!currentStatus?.config?.beta_updates;
+  });
   // Look is kept by this window, like the theme button in the top bar.
   document.querySelectorAll('input[name="look"]').forEach((radio) =>
     radio.addEventListener("change", () => {

@@ -70,6 +70,8 @@
   "updates_security": "Fixes install by themselves (recommended)",
   "updates_all": "Also install new features",
   "updates_off": "Don't update by itself",
+  "updates_early": "Try new versions early",
+  "updates_early_note": "These versions (betas) are less tested, so keep another copy of anything important.",
   "settings_per_backup_hint": "Folders, reminders and cleanup belong to each backup: open its ⋯ menu.",
   "free_and_open_source": "free and open source",
   "source_code": "Source code",

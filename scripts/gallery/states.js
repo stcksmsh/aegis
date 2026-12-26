@@ -159,6 +159,7 @@ function fixtures(lang) {
         backup_sources: DEFAULT_FOLDERS.map((f) => t(f.toLowerCase())),
         paranoid_mode: false,
         update_policy: "security",
+        beta_updates: false,
         language,
       },
       trusted_drives: backups,

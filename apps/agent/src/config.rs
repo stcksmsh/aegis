@@ -148,6 +148,9 @@ pub struct AgentConfig {
     /// Which app updates install by themselves (Settings > Updates).
     #[serde(default)]
     pub update_policy: UpdatePolicy,
+    /// Also get beta versions. None = never chosen (see `settle_beta_updates`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub beta_updates: Option<bool>,
     /// Language picked in Settings ("en", "sr", "sv", ...); None or not offered = the computer's
     /// language.
     #[serde(default)]
@@ -228,6 +231,7 @@ impl Default for AgentConfig {
             paranoid_mode: false,
             restic_path: None,
             update_policy: UpdatePolicy::Security,
+            beta_updates: None,
             language: None,
             restore_drives: HashMap::new(),
             last_runs: HashMap::new(),
@@ -239,13 +243,18 @@ impl Default for AgentConfig {
 
 impl AgentConfig {
     pub fn load() -> anyhow::Result<Self> {
-        let path = Self::config_path()?;
+        Self::load_from(&Self::config_path()?, env!("CARGO_PKG_VERSION"))
+    }
+
+    /// `version`: the running Aegis version.
+    fn load_from(path: &Path, version: &str) -> anyhow::Result<Self> {
         if !path.exists() {
-            let config = Self::default();
-            config.save()?;
+            let mut config = Self::default();
+            config.settle_beta_updates(version);
+            config.save_to(path)?;
             return Ok(config);
         }
-        let content = fs::read_to_string(&path).context("read config")?;
+        let content = fs::read_to_string(path).context("read config")?;
         let mut config: AgentConfig = serde_json::from_str(&content).context("parse config")?;
         config.migrate();
         for drive in config.trusted_drives.values_mut() {
@@ -262,16 +271,37 @@ impl AgentConfig {
             src.label = sanitize_label(&src.label).unwrap_or_else(|| "Source".to_string());
         }
         config.enforce_security_invariants();
+        if config.settle_beta_updates(version) {
+            // Not worth refusing to start: the next save writes it too.
+            if let Err(err) = config.save_to(path) {
+                tracing::warn!("couldn't save the beta updates choice: {err:#}");
+            }
+        }
         Ok(config)
     }
 
+    /// Whoever runs a pre-release without having chosen gets beta updates on, so they stay a
+    /// tester after the final version arrives. True if that changed the config.
+    fn settle_beta_updates(&mut self, version: &str) -> bool {
+        // Build metadata (after "+") may contain a hyphen too.
+        let prerelease = version.split('+').next().is_some_and(|v| v.contains('-'));
+        let settle = prerelease && self.beta_updates.is_none();
+        if settle {
+            self.beta_updates = Some(true);
+        }
+        settle
+    }
+
     pub fn save(&self) -> anyhow::Result<()> {
-        let path = Self::config_path()?;
+        self.save_to(&Self::config_path()?)
+    }
+
+    fn save_to(&self, path: &Path) -> anyhow::Result<()> {
         if let Some(dir) = path.parent() {
             fs::create_dir_all(dir).context("create config dir")?;
         }
         let content = serde_json::to_string_pretty(self).context("serialize config")?;
-        fs::write(&path, content).context("write config")?;
+        fs::write(path, content).context("write config")?;
         Ok(())
     }
 
@@ -534,6 +564,42 @@ mod tests {
         let real = ProjectDirs::from("com", "aegis", "Aegis").unwrap();
         assert!(!path.starts_with(real.config_dir()), "{}", path.display());
         assert!(path.starts_with(std::env::temp_dir()));
+    }
+
+    #[test]
+    fn beta_updates_settle_on_a_prerelease_only_when_never_chosen() {
+        let dir = std::env::temp_dir().join(format!("aegis-beta-{}", std::process::id()));
+        let path = dir.join("config.json");
+        let _ = fs::remove_dir_all(&dir);
+        let load = |version: &str| AgentConfig::load_from(&path, version).unwrap();
+        let saved = || -> Value {
+            serde_json::from_str::<Value>(&fs::read_to_string(&path).unwrap()).unwrap()
+                ["beta_updates"]
+                .clone()
+        };
+
+        // Final version, new and existing config: stays not chosen.
+        for version in ["1.1.0", "1.1.0+build-7"] {
+            assert_eq!(load(version).beta_updates, None);
+            assert_eq!(saved(), Value::Null);
+        }
+        // Existing config on a pre-release: on, saved, and still on after the final version.
+        assert_eq!(load("1.1.0-beta.4").beta_updates, Some(true));
+        assert_eq!(saved(), true);
+        assert_eq!(load("1.1.0").beta_updates, Some(true));
+
+        // A saved off stays off.
+        let mut config = load("1.1.0-beta.4");
+        config.beta_updates = Some(false);
+        config.save_to(&path).unwrap();
+        assert_eq!(load("1.1.0-rc.1").beta_updates, Some(false));
+        assert_eq!(saved(), false);
+
+        // First start ever, on a pre-release.
+        fs::remove_file(&path).unwrap();
+        assert_eq!(load("1.1.0-beta.4").beta_updates, Some(true));
+        assert_eq!(saved(), true);
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- If you installed a beta version of Aegis, it now keeps getting betas by itself, also after the final version. Everyone else gets only final versions.
+- Aegis no longer misses an update when one of the places it checks for updates can't be reached.
 - Backups leave out the contents of folders that programs mark as temporary caches; a marked folder you pick yourself is still backed up.
 - If Aegis is open behind other windows when a problem appears, its taskbar button now flashes.
 - Aegis speaks Spanish.

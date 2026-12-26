@@ -119,6 +119,7 @@ struct ConfigSummary {
     backup_sources: Vec<String>,
     paranoid_mode: bool,
     update_policy: crate::config::UpdatePolicy,
+    beta_updates: bool,
     /// Saved choice (None = the computer's language).
     language: Option<String>,
 }
@@ -132,6 +133,7 @@ struct ConfigUpdateRequest {
     /// "system" or a language from `i18n::languages()`.
     language: Option<String>,
     update_policy: Option<crate::config::UpdatePolicy>,
+    beta_updates: Option<bool>,
 }
 
 impl ConfigUpdateRequest {
@@ -154,6 +156,9 @@ impl ConfigUpdateRequest {
         }
         if let Some(policy) = self.update_policy {
             config.update_policy = policy;
+        }
+        if let Some(beta) = self.beta_updates {
+            config.beta_updates = Some(beta);
         }
         config.enforce_security_invariants();
     }
@@ -601,6 +606,7 @@ async fn get_status(State(state): State<SharedState>) -> Json<StatusResponse> {
         backup_sources: config.backup_sources.iter().map(display_label).collect(),
         paranoid_mode: config.paranoid_mode,
         update_policy: config.update_policy,
+        beta_updates: config.beta_updates.unwrap_or(false),
         language: config.language.clone(),
     };
     let trusted_drives: Vec<TrustedDriveSummary> = config
@@ -889,6 +895,37 @@ mod tests {
                     .all(|d| !d.options.remember_passphrase),
             "invariants still enforced"
         );
+    }
+
+    #[tokio::test]
+    async fn beta_updates_change_alone_and_show_in_status() {
+        use super::*;
+        let state: SharedState = std::sync::Arc::new(tokio::sync::RwLock::new(
+            crate::state::AgentRuntimeState::new(AgentConfig::default(), None),
+        ));
+        let shown = |status: StatusResponse| {
+            let config = serde_json::to_value(status).unwrap()["config"].clone();
+            serde_json::json!([config["beta_updates"], config["update_policy"]])
+        };
+        let post = |body: serde_json::Value| {
+            update_config(
+                State(state.clone()),
+                Json(serde_json::from_value(body).unwrap()),
+            )
+        };
+
+        let status = get_status(State(state.clone())).await.0;
+        assert_eq!(shown(status), serde_json::json!([false, "security"]));
+        let status = post(serde_json::json!({"beta_updates": true})).await;
+        assert_eq!(
+            shown(status.unwrap().0),
+            serde_json::json!([true, "security"])
+        );
+        let status = post(serde_json::json!({"update_policy": "all"})).await;
+        assert_eq!(shown(status.unwrap().0), serde_json::json!([true, "all"]));
+        let status = post(serde_json::json!({"beta_updates": false})).await;
+        assert_eq!(shown(status.unwrap().0), serde_json::json!([false, "all"]));
+        assert_eq!(state.read().await.config.beta_updates, Some(false));
     }
 
     #[test]

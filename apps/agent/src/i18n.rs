@@ -354,12 +354,13 @@ mod tests {
 
     #[test]
     fn erase_prompts_name_the_word_that_is_accepted() {
-        let en = flatten(EN);
-        for (code, json) in FILES {
-            let loc = flatten(json);
+        // Only offered languages: a barely started file is never shown, so it must not fail CI.
+        let mut checked = BTreeSet::new();
+        for (code, _) in languages() {
+            let strings = catalog(code);
             let get = |k: &str| {
-                loc.get(k)
-                    .or_else(|| en.get(k))
+                strings
+                    .get(k)
                     .unwrap_or_else(|| panic!("{k} missing in en.json"))
             };
             let word = get("erase_word");
@@ -369,6 +370,10 @@ mod tests {
                     "{code}: {k} does not contain {word}"
                 );
             }
+            checked.insert(code);
+        }
+        for code in ["en", "sr", "sv"] {
+            assert!(checked.contains(code), "{code} was not checked");
         }
     }
 

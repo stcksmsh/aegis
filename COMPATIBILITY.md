@@ -13,6 +13,14 @@ Aegis follows SemVer:
 - **Major (x.0):** may change the drive format, repo version or config incompatibly. Only with
   explicit user consent and a migration that keeps a working copy until it succeeds.
 
+The app looks for updates in feeds, one per track:
+
+- `track-X.Y` (fixes for X.Y; not read when `update_policy` is `all`) and `track-X` (newer minors)
+  are read by every X.Y app whose updates are on.
+- `track-beta` is read only by apps from 1.1 on with `beta_updates` on. A pre-release found in any
+  feed is ignored by everyone else, also when they are running one.
+- A feed that is missing or can't be reached is skipped; the others still count.
+
 ## Drive format
 
 `.aegis/drive.json` has a `drive_format` integer (`src/drive.rs`, `DRIVE_FORMAT`).
@@ -67,6 +75,9 @@ Aegis follows SemVer:
   file count of its last finished run. Absent = not held / count unknown (no trigger on the
   next run). Written only when set, never at the top level. 1.0.x keeps `options` untouched
   and ignores them; `options` is new in 1.1, so no released version drops them.
+- `beta_updates` (1.1, optional, top level): whether to get beta versions. Absent = never chosen:
+  off, except that a pre-release turns it on and saves it when it loads the config. A saved value
+  is never changed by Aegis itself. Older versions keep it untouched. **(tested)**
 - `last_runs` (1.1, optional, top level): each backup's last finished run, keyed by backup id,
   so a failed backup's problem survives a restart. Written only when not empty; entries of
   backups no longer set up are dropped on the next run; an entry that doesn't parse is dropped

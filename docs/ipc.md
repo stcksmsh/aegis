@@ -106,8 +106,8 @@ Response fields:
     sets the hold either).
 - `restic_available`: boolean
 - `config`: the app-wide settings: `backup_sources` (folders offered for a new backup),
-  `paranoid_mode`, `update_policy` (`"security" | "all" | "off"`) and `language` (`null` = the
-  computer's language)
+  `paranoid_mode`, `update_policy` (`"security" | "all" | "off"`), `beta_updates` (boolean) and
+  `language` (`null` = the computer's language)
 
 Note: every `drive_id` in requests is a backup id ("instance", see COMPATIBILITY.md). For drives
 set up before 1.0 it equals the drive's own id.
@@ -121,6 +121,7 @@ Request:
   "backup_sources": [{"label": "Documents", "path": "~/Documents"}],
   "paranoid_mode": false,
   "update_policy": "security",
+  "beta_updates": false,
   "language": "sr"
 }
 ```
@@ -134,6 +135,9 @@ see Update Backup.
 `update_policy`: `"security"` (default) installs fixes for this version and newer versions marked
 as security fixes, `"all"` every update within the major version, `"off"` none. Read by the app,
 which never installs during a backup or restore.
+`beta_updates`: also get beta versions: within the major version they install by themselves, one of
+a newer major version is only offered. `update_policy` `"off"` still means none. Until it is set
+it is false, except that a beta version of Aegis turns it on and saves that when it starts.
 `language`: a code from `languages` in `GET /v1/i18n` (`"en"`, `"sr"` (Cyrillic), `"sr-Latn"`,
 `"sv"`, …) or `"system"` (anything else also means the computer's language). Applies right away to notifications, tray, messages and `GET /v1/i18n`.
 

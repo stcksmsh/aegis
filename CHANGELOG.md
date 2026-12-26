@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Backups leave out the contents of folders that programs mark as temporary caches; a marked folder you pick yourself is still backed up.
 - If Aegis is open behind other windows when a problem appears, its taskbar button now flashes.
 - Aegis speaks Spanish.
 - To erase a drive, you type the confirm word in the app's language (for example ELIMINAR in Spanish, RADERA in Swedish); ERASE works only in English.

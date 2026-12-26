@@ -229,6 +229,9 @@ impl Restic {
             args.push("--exclude".to_string());
             args.push(exclude.clone());
         }
+        if !sources.iter().any(|s| is_marked_cache(s)) {
+            args.push("--exclude-caches".to_string());
+        }
         args.push("--".to_string()); // sources are paths, never flags
         for source in sources {
             args.push(source.to_string_lossy().to_string());
@@ -854,6 +857,17 @@ pub(crate) fn restore_subfolder(paths: &[String]) -> Option<String> {
     (!common.is_empty()).then(|| format!("/{}", common.join("/")))
 }
 
+/// True when a picked source is itself marked as a cache: restic would then leave out what the
+/// user chose, so the run skips no caches at all. Restic looks only at an entry's own folder,
+/// so a source deeper below a marked folder needs nothing.
+fn is_marked_cache(source: &Path) -> bool {
+    let dir = match source.parent() {
+        Some(parent) if source.is_file() => parent,
+        _ => source,
+    };
+    dir.join("CACHEDIR.TAG").exists()
+}
+
 /// Turn a full snapshot-internal path into a `--include` pattern for a `snap:subfolder`
 /// restore: made relative to `subfolder` (restic matches `--include` against the
 /// subfolder-relative path, not the full snapshot path), and with glob characters
@@ -1127,6 +1141,93 @@ mod tests {
         assert_eq!(count("Laptop.local"), 1);
         assert_eq!(count("office"), 2);
         let _ = std::fs::remove_dir_all(&work);
+    }
+
+    const CACHE_TAG: &str = "Signature: 8a477f597d28d172789f06886806bc55\n";
+
+    /// Writes `files` under a new folder, backs up `source` (relative to it) and returns the
+    /// snapshot's file paths. None without a restic binary.
+    async fn backed_up(name: &str, files: &[(&str, &str)], source: &str) -> Option<Vec<String>> {
+        let Some(restic) = Restic::for_test("laptop") else {
+            eprintln!("skipping: no restic binary (run scripts/fetch-restic.sh)");
+            return None;
+        };
+        let work = std::env::temp_dir().join(format!("aegis-cache-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&work);
+        for (file, content) in files {
+            let path = work.join("src").join(file);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, content).unwrap();
+        }
+        let (repo, pass) = (work.join("repo"), "cache-test-pass");
+        restic.init_repo(&repo, pass).await.unwrap();
+        let sources = [work.join("src").join(source)];
+        let (tx, rx) = mpsc::channel(1);
+        drop(rx);
+        let cancel = CancellationToken::new();
+        let summary = restic
+            .backup_with_progress(&repo, pass, &sources, &[], &[], tx, cancel)
+            .await
+            .unwrap();
+        let listed = restic
+            .ls_files(&repo, pass, &summary.snapshot_id.unwrap(), &[])
+            .await
+            .unwrap();
+        let _ = std::fs::remove_dir_all(&work);
+        Some(listed.into_iter().map(|e| e.path).collect())
+    }
+
+    fn has(listed: &[String], file: &str) -> bool {
+        listed.iter().any(|p| p.ends_with(&format!("/src/{file}")))
+    }
+
+    #[tokio::test]
+    async fn backup_leaves_out_marked_caches_and_keeps_the_rest_of_a_project() {
+        let files = [
+            ("proj/target/CACHEDIR.TAG", CACHE_TAG),
+            ("proj/target/obj.o", "o"),
+            ("proj/.gitignore", "local.ini\ntarget\n"),
+            ("proj/.git/HEAD", "ref: refs/heads/main\n"),
+            ("proj/local.ini", "key=1"),
+        ];
+        let Some(listed) = backed_up("skip", &files, "proj").await else {
+            return;
+        };
+        assert!(!has(&listed, "proj/target/obj.o"), "{listed:?}");
+        for kept in ["proj/.gitignore", "proj/.git/HEAD", "proj/local.ini"] {
+            assert!(has(&listed, kept), "{kept}: {listed:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_chosen_folder_that_is_marked_or_inside_a_marked_one_is_backed_up() {
+        let files = [
+            ("target/CACHEDIR.TAG", CACHE_TAG),
+            ("target/obj.o", "o"),
+            ("target/sub/kept.txt", "k"),
+        ];
+        for (name, source, expected) in [
+            ("marked", "target", "target/obj.o"),
+            ("below", "target/sub", "target/sub/kept.txt"),
+            ("file", "target/obj.o", "target/obj.o"),
+        ] {
+            let Some(listed) = backed_up(name, &files, source).await else {
+                return;
+            };
+            assert!(has(&listed, expected), "{source}: {listed:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_cache_tag_without_the_signature_skips_nothing() {
+        let files = [
+            ("proj/notes/CACHEDIR.TAG", "my own notes"),
+            ("proj/notes/a.txt", "a"),
+        ];
+        let Some(listed) = backed_up("unsigned", &files, "proj").await else {
+            return;
+        };
+        assert!(has(&listed, "proj/notes/a.txt"), "{listed:?}");
     }
 
     /// A fresh backup opened by `pass`, in its own folder.

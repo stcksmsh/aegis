@@ -514,6 +514,8 @@ required.
 `options` changes only the options sent (the fields of `trusted_drives[].options`):
 
 - `include_patterns` / `exclude_patterns`: back up only / skip files and folders matching these.
+  Folders marked with a standard `CACHEDIR.TAG` file are always left out too (only the folder and
+  the tag are saved), unless one of the backup sources is itself marked: then the marker skips nothing.
 - `retention`: clean up old backups of this computer (never fewer than `min_snapshots`).
 - `quick_verify`: quick check after each backup; `deep_verify`: also read back all data.
 - `delete_oldest_when_full` (default true): before each backup, while the drive has under 10% free,

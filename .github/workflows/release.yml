@@ -125,12 +125,12 @@ jobs:
             Step-by-step help: [User Guide](https://github.com/stcksmsh/aegis/blob/master/docs/USER_GUIDE.md#first-launch-warning)
 
   # Copy the release's latest.json to the update feeds the app polls:
-  # track-X.Y (fixes for X.Y) and track-X (newer minors). Prereleases never do.
+  # track-X.Y (fixes for X.Y) and track-X (newer minors). A prerelease goes only to
+  # track-beta, which only apps with beta updates on read.
   # "[security]" in the release notes or the annotated tag message marks the
   # update as a security release (installs automatically across minors).
   feeds:
     needs: release
-    if: ${{ !contains(github.ref_name, '-') }}
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -150,7 +150,9 @@ jobs:
           fi
           cat "$feed"
           version="${TAG#v}"; major="${version%%.*}"; rest="${version#*.}"; minor="${rest%%.*}"
-          for track in "track-$major.$minor" "track-$major"; do
+          tracks=("track-$major.$minor" "track-$major")
+          case "$TAG" in *-*) tracks=(track-beta) ;; esac
+          for track in "${tracks[@]}"; do
             gh release view "$track" > /dev/null 2>&1 || gh release create "$track" \
               --target "$GITHUB_SHA" --prerelease --latest=false \
               --title "Update feed $track" \

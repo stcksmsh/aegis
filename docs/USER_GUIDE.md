@@ -172,6 +172,9 @@ The gear at the top right opens **Settings**. It holds only what is the same for
 | Fixes install by themselves (recommended) | Aegis installs fixes for the version you have, and newer versions that fix a security problem. |
 | Also install new features | Aegis also installs new versions with new features. |
 | Don't update by itself | Aegis never installs updates by itself. |
+| Try new versions early | A switch, normally off. On, Aegis also installs versions that are still being tried out (betas), before everyone else gets them. They are less tested, so keep another copy of anything important. With "Don't update by itself" chosen, the switch can't be changed and does nothing. |
+
+If you installed a beta version of Aegis yourself, **Try new versions early** starts on. You can turn it off at any time. That never takes you back to an older version: you keep the one you have until a newer finished version comes out.
 
 Aegis never installs an update while a backup or restore is running. <!-- Restore at Microsoft Store launch: If you installed Aegis from the Microsoft Store, the Store updates it, so **Settings** has no **Updates** choices. -->
 

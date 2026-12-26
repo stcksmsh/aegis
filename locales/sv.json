@@ -90,6 +90,8 @@
     "updates_security": "Rättningar installeras av sig själva (rekommenderas)",
     "updates_all": "Installera även nya funktioner",
     "updates_off": "Uppdatera inte av sig själv",
+    "updates_early": "Testa nya versioner tidigt",
+    "updates_early_note": "De här versionerna (beta) är mindre testade, så ha en extra kopia av allt viktigt.",
     "settings_per_backup_hint": "Mappar, påminnelser och rensning hör till varje säkerhetskopia: öppna dess ⋯-meny.",
     "free_and_open_source": "fri och öppen källkod",
     "source_code": "Källkod",

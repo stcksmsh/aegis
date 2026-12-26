@@ -16,8 +16,8 @@ Aegis 1.1.0: UI/flow redesign + trust features + bug reporting + Microsoft Store
 3. 1.1 beta work, in order (updated 2026-12-26). No local cargo builds; CI tests.
    - DONE: skip marked caches #103 (ad35425).
    - DONE: beta engine #104 (05934f7).
-   - IN FLIGHT 2026-12-26: beta switch in Settings (claude/slice-beta-switch): brief .claude/tmp/coord/brief-beta-switch.md in the coordinator's worktree (.claude/worktrees/state-dec25); needs #104 merged.
-   - release.yml: prerelease tags publish latest.json to track-beta (gate file: owner said yes 2026-12-25; hooks may block the edit, then hand him a script). Betas must never write track-X.Y or track-X.
+   - IN FLIGHT 2026-12-26: beta switch PR #105 (claude/slice-beta-switch, d473bb4): verify ok, review clean; look at CI's ui-gallery captures (settings*), then merge when CI is green.
+   - Beta feed: the guard blocks agents from the release workflow, so the owner runs .claude/worktrees/state-dec25/.claude/tmp/coord/relbeta/open-pr.sh (opens claude/slice-beta-feed, merges nothing). Then slice new with a Gate files section, verify, review, CI, merge. Needed before beta.5 is tagged.
    - eo test fix (i18n.rs erase prompt test: offered languages only), then review and merge Weblate #100.
    - Remove "back up only files like these" (include_patterns).
    - Build-folder setting + first-time question; screenshots to the owner before merge.

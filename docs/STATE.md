@@ -15,8 +15,8 @@ Aegis 1.1.0: UI/flow redesign + trust features + bug reporting + Microsoft Store
 2. S14 MS Store MSIX (identity below), S15 release 1.1.0. After: distribution slices (winget, Chocolatey, Scoop, SignPath free OSS signing, Flathub, Snap, AUR, landing page w/ demo GIF), then adoption: quiet launch w/ 5-10 non-tech testers, then Show HN/reddit/It's FOSS/OMG Ubuntu/AlternativeTo/sr-sv-et communities.
 3. 1.1 beta work, in order (updated 2026-12-26). No local cargo builds; CI tests.
    - DONE: skip marked caches #103 (ad35425).
-   - Beta engine PR #104 (claude/slice-beta-engine, head a3fcb47): verify ok, review minor; merge when CI is green, then slice close + delete the remote branch.
-   - Beta switch in Settings: brief .claude/tmp/coord/brief-beta-switch.md in the coordinator's worktree (.claude/worktrees/state-dec25); needs #104 merged.
+   - DONE: beta engine #104 (05934f7).
+   - IN FLIGHT 2026-12-26: beta switch in Settings (claude/slice-beta-switch): brief .claude/tmp/coord/brief-beta-switch.md in the coordinator's worktree (.claude/worktrees/state-dec25); needs #104 merged.
    - release.yml: prerelease tags publish latest.json to track-beta (gate file: owner said yes 2026-12-25; hooks may block the edit, then hand him a script). Betas must never write track-X.Y or track-X.
    - eo test fix (i18n.rs erase prompt test: offered languages only), then review and merge Weblate #100.
    - Remove "back up only files like these" (include_patterns).

@@ -13,9 +13,19 @@ Aegis 1.1.0: UI/flow redesign + trust features + bug reporting + Microsoft Store
 ## Next
 1. Release gate (owner 2026-12-10): beta.1 -> owner installs on this Linux laptop (aegis .deb 1.0.0 installed, not running) and re-adds the USB stick -> owner tests real Windows + Mac -> a non-technical person tries it unaided -> blocking fixes in beta.2 -> owner look-over and "go" -> coordinator bumps version, writes CHANGELOG, tags v1.1.0. S14 (MSIX) runs in parallel. 1.0 users on the "security" policy don't auto-update to 1.1 (by design).
 2. S14 MS Store MSIX (identity below), S15 release 1.1.0. After: distribution slices (winget, Chocolatey, Scoop, SignPath free OSS signing, Flathub, Snap, AUR, landing page w/ demo GIF), then adoption: quiet launch w/ 5-10 non-tech testers, then Show HN/reddit/It's FOSS/OMG Ubuntu/AlternativeTo/sr-sv-et communities.
-3. 1.1 beta work, in order (2026-12-25): skip-caches #103 merged (ad35425); beta updates switch + updater missing-feed fix (two slices: claude/slice-beta-engine in flight 2026-12-26, then the Settings switch); release.yml fills track-beta (coordinator, via GitHub API); eo test fix, then Weblate #100; remove "back up only files like these"; build-folder setting + first-time question (screenshots to the owner before merge). Then ask to tag beta.5; beta.6 should arrive by itself.
+3. 1.1 beta work, in order (updated 2026-12-26). No local cargo builds; CI tests.
+   - DONE: skip marked caches #103 (ad35425).
+   - Beta engine PR #104 (claude/slice-beta-engine, head a3fcb47): verify ok, review minor; merge when CI is green, then slice close + delete the remote branch.
+   - Beta switch in Settings: brief .claude/tmp/coord/brief-beta-switch.md in the coordinator's worktree (.claude/worktrees/state-dec25); needs #104 merged.
+   - release.yml: prerelease tags publish latest.json to track-beta (gate file: owner said yes 2026-12-25; hooks may block the edit, then hand him a script). Betas must never write track-X.Y or track-X.
+   - eo test fix (i18n.rs erase prompt test: offered languages only), then review and merge Weblate #100.
+   - Remove "back up only files like these" (include_patterns).
+   - Build-folder setting + first-time question; screenshots to the owner before merge.
+   - Ask to tag beta.5 (owner installs by hand); beta.6 must then arrive by itself. Bump wix.version too.
 4. ON HOLD until the owner says so ("NO HARD BUILDS", 2026-12-25): build speed measurements. Build speed (owner, relayed by the Nonslop session 2026-12-25): between slices, measure with `cargo build --timings` and a scratch target dir on /secondary: clean, no-op, one-line edit, test build. Candidates: debug = line-tables-only, auto_clean and target dirs, repeated deps across lint/test/check_*, local release profile; sccache only after asking. Go through `nonslop heavy`, one build at a time, not while `pgrep -f 'eval/bench/[r]un.py'` prints a pid, not while Kabl measures, not on a hot CPU (96 C near idle on 2026-12-25). Report a before/after table to the owner; shipped release profile stays as it is.
 5. Open minors:
+   - #104: a newer-major beta already offered in the banner can still be installed by a click after betas are turned off (until restart).
+   - #103: picking a single file inside a marked folder, or a source with an unsigned CACHEDIR.TAG, turns cache skipping off for the whole run (saves more, never less).
    - #52: configs with epoch set but snapshot id None get one extra restore check (harmless); setup_drive wiring of newest_snapshot_epoch tested via helper only.
    - S9b: a recovery passphrase made on another computer typed as 'current' in Change is removed (documented, UI warns).
    - S10 hold wiring in run_backup covered only by e2e; hold/count saved only at run end; removing a folder on purpose still triggers the hold (by choice).
